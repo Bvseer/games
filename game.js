@@ -1,8 +1,8 @@
 // The phone's side: draws the ocean, reads the fingers, and talks either to the shared ocean on the server
 // or to a private one that runs right here when there is no connection.
 import * as THREE from 'three';
-import * as G from './sim.js?v=0.10';
-import { paint, paintDecor, HALF } from './art.js?v=0.10';
+import * as G from './sim.js?v=0.11';
+import { paint, paintDecor, HALF } from './art.js?v=0.11';
 
 const $ = (id) => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI*2, lerp = (a, b, t) => a + (b - a)*t;
 const wrapA = (a) => { a %= TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
@@ -22,7 +22,7 @@ window.addEventListener('resize', resize); resize();
 
 const mkTex = (cv) => { const t = new THREE.CanvasTexture(cv); t.flipY = false; t.premultiplyAlpha = true; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; return t; };
 const SHEET = paint(4096, 1, 2048), DSHEET = paintDecor(1024), TEX = mkTex(SHEET.canvas), DTEX = mkTex(DSHEET.canvas);
-const AT = G.SPECIES.map((S) => SHEET.at[S.id]), GLOW = SHEET.at.glow, ANGLER = G.SPECIES.findIndex((S) => S.id === 'angler');
+const AT = G.SPECIES.map((S) => SHEET.at[S.id]), GLOW = SHEET.at.glow, ANGLER = G.SPECIES.findIndex((S) => S.id === 'angler'), FISHER = G.SP.fisher;
 const PRE = { side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation, transparent: true, depthTest: false, depthWrite: false };
 const U = { uT: { value: 0 }, uCam: { value: new THREE.Vector4() } };
 
@@ -82,6 +82,23 @@ const swimmers = new THREE.Mesh(cg, new THREE.ShaderMaterial({ uniforms: { ...U,
       vec3 c = mix(t.rgb*lit, fog*t.a, fg); c = mix(c, vT.rgb*t.a, vT.a); gl_FragColor = vec4(c, t.a)*vA; }` }));
 swimmers.frustumCulled = false; swimmers.renderOrder = 3; scene.add(swimmers);
 
+// ----- fishermen: the boats come with every look; here they are drawn, with their lines
+const BST = new Map(), BV = [], LMAX = 16, lP = new Float32Array(LMAX*6), lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(lP, 3)); lg.setDrawRange(0, 0);
+const lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xe6eef2, transparent: true, opacity: 0.6, depthTest: false, depthWrite: false })); lines.frustumCulled = false; lines.renderOrder = 2; scene.add(lines);
+let baitHint = false;
+function boats(n, dt) { let li = 0; const still = -Math.PI/4;
+  for (const q of BST.values()) { const B = G.BOATS[q.i], K = G.BOAT[B.k], A = SHEET.at[B.k], v = BV[q.i] || (BV[q.i] = { st: q.st, sunk: -99 }); if (!A || n >= MAXD - 4) continue;
+    if (q.st === 5 && v.st !== 5) v.sunk = T; if (q.st === 1 && v.st !== 1) tone(1500, 1900, 0.07, 0.12, 'square'); v.st = q.st;
+    const bob = Math.sin(T*1.3 + q.i)*0.05, tilt = Math.sin(T*0.9 + q.i*2)*0.025, down = q.st === 5 ? (T - v.sunk)/4.5 : 0;
+    if (down < 1) { cA.set([B.x, bob + down*down*K.len*1.3, K.len, (B.side > 0 ? 0 : Math.PI) + (tilt + down*1.4)*B.side], n*4); cB.set([A.u, A.v, A.w, A.h], n*4); cC.set([still, 0, A.box, 1 - down], n*4); cD.set([0, 0, 0, 0], n*4); cE[n*2] = 0; cE[n*2 + 1] = 0; n++; }
+    if (q.st >= 4) continue;
+    const tip = G.rodTip(B), tx = tip[0], ty = tip[1] + bob; let ex = tx, ey = B.deep - q.up;
+    if (q.st === 3) { const mine = ME.base && ME.base.line > 0 && Math.abs(ME.base.lx - tx) < 0.5, r = mine ? null : ENT.get(q.who); if (mine) { ex = ME.sx + Math.cos(ME.sa)*ME.p.len*0.4; ey = ME.sy + Math.sin(ME.sa)*ME.p.len*0.4; } else if (r) { ex = r.x + Math.cos(r.a)*r.len*0.4; ey = r.y + Math.sin(r.a)*r.len*0.4; } else continue; }
+    else { const H = SHEET.at.bait, sz = K.bait*(q.bait ? 0.75 + 0.1*q.bait : 0.8), sway = Math.sin(T*0.8 + q.i)*0.04*K.bait; ex += sway; if (H) { const bare = !q.bait; cA.set([ex, ey, sz*(q.st === 1 ? 1 + 0.12*Math.sin(T*40) : 1), 0], n*4); cB.set([bare ? H.u2 : H.u, bare ? H.v2 : H.v, H.w, H.h], n*4); cC.set([still, 0, H.box, 1], n*4); cD.set([1, 0.15, 0.1, q.st === 1 ? 0.4 + 0.35*Math.sin(T*40) : 0], n*4); cE[n*2] = 0; cE[n*2 + 1] = 0; n++; }
+      if (!baitHint && q.bait && ME.shown && Math.abs(ex - ME.sx) < VIEW.hw && Math.abs(ey - ME.sy) < VIEW.hh) { baitHint = true; hint('Наживка на крючке — очень сытная. Куснул — сразу отплывай: рыбак подсекает! Вернись после рывка', 7); } ey -= sz*0.5; }
+    if (li < LMAX) { lP.set([tx, -ty, 0, ex, -ey, 0], li*6); li++; } }
+  lg.setDrawRange(0, li*2); lg.attributes.position.needsUpdate = true; return n; }
+
 // ----- bubbles and the dust of the sea
 const PN = 420, pP = new Float32Array(PN*3), pS = new Float32Array(PN*2), PT = [], pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pP, 3)); pg.setAttribute('aS', new THREE.BufferAttribute(pS, 2));
 for (let i = 0; i < PN; i++) PT.push({ life: 0, max: 1, x: 0, y: 0, vx: 0, vy: 0, s: 0, k: 0 });
@@ -105,7 +122,7 @@ const SFX = { bite(big) { noise(0.09, 0.5, big ? 900 : 2200, 300); tone(big ? 16
 // ---------- the line to the ocean. Either kind hands over the same packed looks and takes the same orders.
 let LINK = null, CLK = G.playClock(), SEQ = 0;
 const ENT = new Map(), ROSTER = new Map();
-const ME = { dp: '', gulpT: 0, gulpS: 0, base: null, tick: 0, fresh: false, p: { x: 0, y: 0, a: 0, v: 0, len: 0.5, dash: 1, stun: 0, rest: 0, kx: 0, ky: 0, dashing: false }, sx: 0, sy: 0, sa: 0, ex: 0, ey: 0, log: [], phase: 0, open: 0, id: 0, stage: -1, zone: -1, hp: 3, flash: 0, deadAt: 0, shown: false };
+const ME = { dp: '', gulpT: 0, gulpS: 0, hooked: false, base: null, tick: 0, fresh: false, p: { x: 0, y: 0, a: 0, v: 0, len: 0.5, dash: 1, stun: 0, rest: 0, kx: 0, ky: 0, dashing: false }, sx: 0, sy: 0, sa: 0, ex: 0, ey: 0, log: [], phase: 0, open: 0, id: 0, stage: -1, zone: -1, hp: 3, flash: 0, deadAt: 0, shown: false };
 const SAVE = 'gl_run', WEEK = 7*24*3600*1000;
 function saved() { try { const v = JSON.parse(store.get(SAVE) || 'null'); return v && Date.now() - v.at < WEEK && v.stage >= 0 && v.stage < G.STAGES.length && (v.stage > 0 || v.mass > G.STAGE_LEN[0]**2 + 0.001) ? v : null; } catch (e) { return null; } }
 function localLink() { const O = new G.Ocean(), p = O.join('me', NAME); let acc = 0; ME.id = p.id;
@@ -123,7 +140,7 @@ function netLink(onFail) { const proto = location.protocol === 'https:' ? 'wss:'
   ws.onclose = () => { clearTimeout(timer); if (!L.dead) { L.dead = true; onFail(L.ok ? 'связь оборвалась' : 'нет связи'); } }; return L; }
 function onRoster(list) { ROSTER.clear(); for (const r of list) ROSTER.set(r[0], { name: r[1], stage: r[2], score: r[3], x: r[4], y: r[5], alive: r[6] }); }
 function onLook(buf, now) { const s = G.unpack(buf); if (CLK.off == null || s.tick < ME.tick - 40) { CLK = G.playClock(); ENT.clear(); } G.clockHeard(CLK, s.tick, now); if (s.tick < ME.tick) return;
-  happen(s); ME.base = s.me; ME.tick = s.tick; ME.fresh = true;
+  happen(s); ME.base = s.me; ME.tick = s.tick; ME.fresh = true; BST.clear(); for (const q of s.boats) BST.set(q.i, q);
   for (const e of s.ents) { let r = ENT.get(e.id); if (!r) { r = { id: e.id, h: [], phase: Math.random()*6, born: now, sp: e.sp, fl: e.fl, x: e.x, y: e.y, a: e.a, len: e.len, open: 0 }; ENT.set(e.id, r); } r.sp = e.sp; r.fl = e.fl; r.k = e.k; r.seen = s.tick; r.h.push({ t: s.tick, x: e.x, y: e.y, a: e.a, len: e.len }); if (r.h.length > 6) r.h.shift(); }
   for (const [id, r] of ENT) if (r.seen !== s.tick) { ENT.delete(id); if (now - r.born < 400 || Math.abs(r.x - VIEW.x) > VIEW.hw*1.1 || Math.abs(r.y - VIEW.y) > VIEW.hh*1.1) continue; let by = null, bd = 1e9; for (const e of ENT.values()) { if (e.seen !== s.tick || !(e.fl & 1) || e.len*G.EAT < r.len) continue; const d = Math.hypot(e.x + Math.cos(e.a)*e.len*0.4 - r.x, e.y + Math.sin(e.a)*e.len*0.4 - r.y); if (d < e.len*0.6 + r.len*0.4 && d < bd) { bd = d; by = e; } } if (by) swallow(r, by); } }
 
@@ -149,7 +166,11 @@ function happen(s) { for (const e of s.ev) { const who = ENT.get(e[2]);
     else if (e[0] === 2) { ME.flash = 0.5; shake = 0.7; const th = e[1] >= 3 ? G.THINGS[e[3]] : null; if (th) puff(th.x, th.y - th.h*0.6, 8, Math.max(0.5, ME.p.len*0.5));
       if (e[1] === 1 || e[1] === 5 || e[1] === 6) { SFX.sting(); hint(e[1] === 1 ? 'Медуза жжётся! Её можно есть, только когда вырастешь' : 'Актиния жалит всех, кроме рыбы-клоуна — ему она дом. Кораллы и водоросли безопасны', 3.5); } else { SFX.hurt(); if (e[1] === 3) hint('Морской ёж! Не задевай иглы', 3); if (e[1] === 4) hint('Червь-боббит прячется в песке и хватает тех, кто проплывает над ним', 4); if (e[1] === 0 && ME.p.len < 2.5) hint('Спрячься в кораллах или водорослях — хищник тебя потеряет', 4); $('vig').style.opacity = 0.85; setTimeout(() => { $('vig').style.opacity = 0; }, 260); } if (TG && TG.HapticFeedback) try { TG.HapticFeedback.impactOccurred('heavy'); } catch (x) {} }
     else if (e[0] === 3) { const S = G.SPECIES[G.STAGES[e[1]]]; const el = toast('<canvas width="300" height="152"></canvas>Ты теперь — ' + S.ru + '!<small>ступень ' + (e[1] + 1) + ' из ' + G.STAGES.length + '</small>', 3); thumb(el.querySelector('canvas'), S.i, false); SFX.grow(); puff(ME.sx, ME.sy, 26, ME.p.len*1.6); if (TG && TG.HapticFeedback) try { TG.HapticFeedback.notificationOccurred('success'); } catch (x) {} }
-    else if (e[0] === 4) { const S = G.SPECIES[e[3]] || { ru: e[3] === 250 ? 'морской ёж' : e[3] === 251 ? 'червь-боббит' : 'кто-то' }, pl = e[1] ? ROSTER.get(e[2]) : null; killer = pl ? pl.name + ' (' + S.ru + ')' : S.ru; ME.killSp = e[3]; ME.deadAt = performance.now(); SFX.over(); }
+    else if (e[0] === 4) { const S = G.SPECIES[e[3]] || { ru: e[3] === 250 ? 'морской ёж' : e[3] === 251 ? 'червь-боббит' : e[3] === 252 ? 'рыбак' : 'кто-то' }, pl = e[1] ? ROSTER.get(e[2]) : null; killer = pl ? pl.name + ' (' + S.ru + ')' : S.ru; ME.killSp = e[3]; ME.deadAt = performance.now(); SFX.over(); }
+    else if (e[0] === 6) { const mx = ME.sx + Math.cos(ME.sa)*ME.p.len*0.4, my = ME.sy + Math.sin(ME.sa)*ME.p.len*0.4; puff(mx, my, 5, Math.max(0.3, ME.p.len*0.3), 1, 1.4); ME.open = Math.max(ME.open, 0.2); if (!e[1]) hint('Наживка съедена! Рыбак насадит новую', 3); else if (e[1] === 2) hint('Уходи от крючка — сейчас подсекут! Потом вернись за следующим куском', 4); }
+    else if (e[0] === 7) { const B = G.BOATS[e[2]]; shake = Math.max(shake, 0.6); if (B) { puff(B.x, 0.3, 12, G.BOAT[B.k].len*0.5); puff(B.x, 0.2, 10, G.BOAT[B.k].len*0.4, 1, 1.6); } noise(0.3, 0.7, 900, 120); tone(110, 50, 0.25, 0.3, 'square'); if (!e[1] && B) toast(B.k === 'ship' ? 'Судно потоплено!<small>команда за бортом</small>' : 'Лодка потоплена!<small>рыбак за бортом</small>', 2.6); else hint('Ещё укус — и пойдёт ко дну', 2); }
+    else if (e[0] === 8) { SFX.sting(); ME.flash = 0.45; shake = Math.max(shake, 0.6); $('vig').style.opacity = 0.7; setTimeout(() => { $('vig').style.opacity = 0; }, 260); if (TG && TG.HapticFeedback) try { TG.HapticFeedback.impactOccurred('heavy'); } catch (x) {} }
+    else if (e[0] === 9) { toast(e[1] === 1 ? 'Леска лопнула!<small>ты слишком велик для этой снасти</small>' : e[1] === 2 ? 'Свободен!<small>лодка пошла ко дну</small>' : 'Леска лопнула!<small>ты свободен</small>', 2.2); tone(1200, 200, 0.12, 0.25, 'sawtooth'); noise(0.1, 0.4, 3000, 800); }
     else if (e[0] === 5) { const pl = ROSTER.get(e[2]); toast('Ты съел игрока' + (pl ? ' ' + pl.name : '') + '!', 2.2); } } }
 
 // ---------- fingers
@@ -182,7 +203,7 @@ function orders(now) { let ax = CTL.ax, ay = CTL.ay, dash = CTL.dash;
 // my own fish does not wait for the server: from the last word about it, it is moved on by my own orders up to this very moment
 const TMP = {};
 function predict(now, dt) { const b = ME.base, p = ME.p; if (!b || CLK.off == null) return; const baseAt = CLK.off + ME.tick*G.TICK_MS, f = clamp((now - baseAt)/G.TICK_MS + LINK.lead, 0, 14), n = Math.floor(f), log = ME.log;
-  p.x = b.x; p.y = b.y; p.a = b.a; p.v = b.v; p.len = b.len; p.dash = b.dash; p.stun = b.stun; p.rest = b.rest; p.kx = b.kx; p.ky = b.ky; p.dashing = b.dashing;
+  p.x = b.x; p.y = b.y; p.a = b.a; p.v = b.v; p.len = b.len; p.dash = b.dash; p.stun = b.stun; p.rest = b.rest; p.kx = b.kx; p.ky = b.ky; p.dashing = b.dashing; p.line = b.line; p.lx = b.lx; p.ly = b.ly;
   while (log.length > 1 && (log[1].t - baseAt)/G.TICK_MS + LINK.lead <= 0) log.shift(); let li = 0, inp = log[0] || CTL, px = p.x, py = p.y, pa = p.a;
   if (b.alive) for (let i = 0; i <= n; i++) { while (li + 1 < log.length && (log[li + 1].t - baseAt)/G.TICK_MS + LINK.lead <= i) li++; inp = log[li] || inp; px = p.x; py = p.y; pa = p.a; G.swim(p, inp, G.TICK); }
   const k = f - n, x = lerp(px, p.x, k), y = lerp(py, p.y, k), a = pa + wrapA(p.a - pa)*k;
@@ -204,7 +225,7 @@ function start(kind) { audio(); if (LINK) LINK.close(); ENT.clear(); ROSTER.clea
   if (kind === 'local') { LINK = localLink(); go(); $('net').textContent = ''; }
   else { $('net').textContent = 'Соединяюсь…'; LINK = netLink((why) => { if (RUN && LINK && LINK.kind === 'net') { home(); $('net').textContent = 'Связь с океаном потеряна (' + why + ')'; } else { $('net').textContent = 'Общий океан недоступен (' + why + ') — ныряю в свой'; start('local'); } }); LINK.onOpen = () => { $('net').textContent = ''; go(); }; } }
 function home() { RUN = false; if (LINK) LINK.close(); LINK = null; ENT.clear(); ME.base = null; ME.shown = false; $('hud').classList.add('hide'); $('pad').classList.add('hide'); $('over').classList.add('hide'); $('menu').classList.remove('hide'); ladder(); }
-function over() { const b = ME.base; $('over').classList.remove('hide'); $('pad').classList.add('hide'); thumb($('oPic'), ME.killSp != null && AT[ME.killSp] ? ME.killSp : G.STAGES[b.stage], true); $('oTitle').textContent = 'Тебя съели'; $('oSub').textContent = 'Это был(а) ' + killer;
+function over() { const b = ME.base; $('over').classList.remove('hide'); $('pad').classList.add('hide'); thumb($('oPic'), ME.killSp != null && AT[ME.killSp] ? ME.killSp : G.STAGES[b.stage], true); $('oTitle').textContent = ME.killSp === 252 ? 'Тебя поймали' : 'Тебя съели'; $('oSub').textContent = ME.killSp === 252 ? 'Рыбак вытащил тебя на крючке. Попался — плыви прочь от лодки и жми рывок' : 'Это был(а) ' + killer;
   $('oRows').innerHTML = 'Дорос до: <b>' + G.SPECIES[G.STAGES[b.best]].ru + '</b> (' + (b.best + 1) + ' из ' + G.STAGES.length + ')<br>Очки: <b>' + b.score + '</b> · съел: <b>' + b.eaten + '</b>'; $('oAgain').textContent = b.stage >= 1 ? 'Вернуться (на ступень ниже)' : 'Ещё раз';
   if (b.best > best.stage) { best.stage = b.best; store.set('gl_stage', b.best); } if (b.score > best.score) { best.score = b.score; store.set('gl_score', b.score); } }
 $('goPlay').onclick = () => start(HERE ? 'net' : 'local'); if (!HERE) $('goSolo').classList.add('hide');
@@ -213,7 +234,7 @@ $('oAgain').onclick = () => { if (!LINK) return; LINK.again(); $('over').classLi
 $('mute').onclick = () => { MUTE = !MUTE; store.set('gl_mute', MUTE ? '1' : '0'); $('mute').textContent = MUTE ? '🔇' : '🔊'; }; $('mute').textContent = MUTE ? '🔇' : '🔊';
 
 // the strip at the top: the whole ocean end to end, with me and the others on it
-const MH = 96, mapBg = document.createElement('canvas'); mapBg.width = 720; mapBg.height = MH; { const c = mapBg.getContext('2d'); for (let i = 0; i < 720; i++) { const x = i/720*G.WW, f = G.floorAt(x)/G.DEEP*MH, z = G.zoneOf(x), g = c.createLinearGradient(0, 0, 0, MH); g.addColorStop(0, ['#2aa8b8', '#1a6aa8', '#2a8a78', '#1a4a8a'][z]); g.addColorStop(1, '#061230'); c.fillStyle = g; c.fillRect(i, 0, 1, f); c.fillStyle = ['#d8c890', '#8a8474', '#5a5040', '#30303a'][z]; c.fillRect(i, f, 1, MH - f); } }
+const MH = 96, mapBg = document.createElement('canvas'); mapBg.width = 720; mapBg.height = MH; { const c = mapBg.getContext('2d'); for (let i = 0; i < 720; i++) { const x = i/720*G.WW, f = G.floorAt(x)/G.DEEP*MH, z = G.zoneOf(x), g = c.createLinearGradient(0, 0, 0, MH); g.addColorStop(0, ['#2aa8b8', '#1a6aa8', '#2a8a78', '#1a4a8a'][z]); g.addColorStop(1, '#061230'); c.fillStyle = g; c.fillRect(i, 0, 1, f); c.fillStyle = ['#d8c890', '#8a8474', '#5a5040', '#30303a'][z]; c.fillRect(i, f, 1, MH - f); } c.fillStyle = '#fff'; for (const B of G.BOATS) { const w = B.k === 'ship' ? 9 : 5; c.fillRect(B.x/G.WW*720 - w/2, 0, w, 5); } }
 function drawMap() { const c = $('map').getContext('2d'); c.drawImage(mapBg, 0, 0); for (const [id, r] of ROSTER) { if (id === ME.id || !r.alive) continue; c.fillStyle = '#ffd24a'; c.beginPath(); c.arc(r.x/G.WW*720, r.y/G.DEEP*MH, 5, 0, TAU); c.fill(); } c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.lineWidth = 2; c.beginPath(); c.arc(ME.sx/G.WW*720, ME.sy/G.DEEP*MH, 6, 0, TAU); c.fill(); c.stroke();
   const dp = Math.round(ME.sy), fl = Math.max(0, Math.round(G.floorAt(clamp(ME.sx, 0, G.WW)) - ME.sy)), key = dp + ' ' + fl; if (key !== ME.dp) { ME.dp = key; $('depth').textContent = 'глубина ' + dp + ' м · до дна ' + fl + ' м'; } }
 
@@ -225,12 +246,12 @@ function frame(now) { requestAnimationFrame(frame); if (document.hidden) { last 
   if (RUN && LINK) { LINK.step(dt, now); orders(now); predict(now, dt); const b = ME.base;
     if (b && ME.shown) { const p = ME.p, vh = G.viewH(p.len)*(VIEW.asp > 1.3 ? 0.62 : 1), k = 1 - Math.exp(-dt*1.6); VIEW.hh = lerp(VIEW.hh, vh/2, k); VIEW.hw = VIEW.hh*VIEW.asp;
       const lead = p.v*0.1, tx = ME.sx + Math.cos(ME.sa)*lead, ty = ME.sy + Math.sin(ME.sa)*lead, kk = 1 - Math.exp(-dt*9); VIEW.x = lerp(VIEW.x, tx, Math.abs(tx - VIEW.x) > VIEW.hw*3 ? 1 : kk); VIEW.y = lerp(VIEW.y, ty, Math.abs(ty - VIEW.y) > VIEW.hh*3 ? 1 : kk);
-      { const fl = G.floorAt(clamp(ME.sx, 0, G.WW)), lo = VIEW.hh*0.72, hi = fl - VIEW.hh*0.5; VIEW.y = hi < lo ? (lo + hi)/2 : clamp(VIEW.y, lo, hi); }   // not too much sky, not too much sand
+      { const fl = G.floorAt(clamp(ME.sx, 0, G.WW)), lo = VIEW.hh*0.46, hi = fl - VIEW.hh*0.5; VIEW.y = hi < lo ? (lo + hi)/2 : clamp(VIEW.y, lo, hi); }   // not too much sky, not too much sand
       VIEW.x = clamp(VIEW.x, VIEW.hw*0.6, G.WW - VIEW.hw*0.6);
       // everybody else, at the moment the clock says
       const pt = G.clockNow(CLK, now); order.length = 0; for (const r of ENT.values()) { place(r, pt); order.push(r); } order.sort((a, b) => b.len - a.len);
-      let warn = 0, tags = 0, near = false; const myLen = p.len, mx = ME.sx + Math.cos(ME.sa)*p.len*0.4, my = ME.sy + Math.sin(ME.sa)*p.len*0.4; n = bits(n, dt, false);
-      for (const r of order) { if (n >= MAXD - 1) break; const S = G.SPECIES[r.sp], a = AT[r.sp]; if (!a) continue; const kind = S.kind, puffed = r.fl & 2, open = (r.fl & 1) || puffed; r.phase += dt*(3 + (r.sp1 || 0)*2.2/Math.max(0.3, Math.sqrt(r.len))); if (!(r.phase < 6283)) r.phase = r.phase > 0 ? r.phase - 6283.185 : 0; let ang = r.a, len = r.len, half = a.box, sw = SWING[kind] ?? (0.02 + Math.min(0.05, (r.sp1 || 0)/(G.cruise(r.len)*14)));
+      let warn = 0, tags = 0, near = false; const myLen = p.len, mx = ME.sx + Math.cos(ME.sa)*p.len*0.4, my = ME.sy + Math.sin(ME.sa)*p.len*0.4; n = boats(n, dt); n = bits(n, dt, false);
+      for (const r of order) { if (n >= MAXD - 1) break; const S = G.SPECIES[r.sp], a = AT[r.sp]; if (!a) continue; const kind = S.kind, puffed = r.fl & 2, open = r.sp === FISHER ? Math.sin(T*9 + r.id) > 0 : (r.fl & 1) || puffed; r.phase += dt*(3 + (r.sp1 || 0)*2.2/Math.max(0.3, Math.sqrt(r.len))); if (!(r.phase < 6283)) r.phase = r.phase > 0 ? r.phase - 6283.185 : 0; let ang = r.a, len = r.len, half = a.box, sw = SWING[kind] ?? (0.02 + Math.min(0.05, (r.sp1 || 0)/(G.cruise(r.len)*14)));
         if (kind === 'jelly') { half = a.box*(1 + 0.08*Math.sin(r.phase*0.8)); } if (kind === 'puffer' && puffed) len *= 1.25; const fade = clamp((now - r.born)/300, 0, 1);
         cA.set([r.x, r.y, len, ang], n*4); cB.set([open ? a.u2 : a.u, open ? a.v2 : a.v, a.w, a.h], n*4); cC.set([r.phase, sw, half, fade*((r.fl & 16) ? 0.55 + 0.3*Math.sin(T*18) : 1)*((r.fl & 128) ? 0.5 : 1)], n*4); cD.set([1, 0.2, 0.15, (r.fl & 8) ? 0.18 + 0.12*Math.sin(T*10) : 0], n*4); lump(r, dt, n); n++; if (r.sp === ANGLER && GLOW && n < MAXD - 2) { const ca = Math.cos(ang), sa = Math.sin(ang), up = (ca < 0 ? -1 : 1)*0.262*len, fw = 0.43*len, k = 0.8 + 0.2*Math.sin(T*3.1 + r.id) + 0.08*Math.sin(T*17 + r.id*3); cA.set([r.x + fw*ca + up*sa, r.y + fw*sa - up*ca, len*0.95*k, 0], n*4); cB.set([GLOW.u, GLOW.v, GLOW.w, GLOW.h], n*4); cC.set([0, 0, HALF, fade*0.9], n*4); cD.set([0.55, 1, 0.82, 1], n*4); cE[n*2] = 0; cE[n*2 + 1] = 0; n++; } if (!near && b.alive && Math.hypot(r.x - mx, r.y - my) < myLen*0.42 + r.len*0.45 && G.canEat(myLen, r.sp, r.len, puffed) && !(r.fl & 4)) near = true;
         if ((r.fl & 8) && warn < 4) { const el = warnEls[warn] || (warnEls[warn] = Object.assign(document.createElement('div'), { className: 'warn', textContent: '!' })); if (!el.parentNode) $('tags').appendChild(el); const sx = clamp(((r.x - VIEW.x)/VIEW.hw*0.5 + 0.5)*innerWidth, 20, innerWidth - 20), sy = clamp(((r.y - r.len*0.35 - VIEW.y)/VIEW.hh*0.5 + 0.5)*innerHeight, 110, innerHeight - 130); el.style.left = sx + 'px'; el.style.top = sy + 'px'; el.style.display = ''; warn++; }
@@ -245,6 +266,7 @@ function frame(now) { requestAnimationFrame(frame); if (document.hidden) { last 
       const key = b.stage + '|' + b.hid + '|' + b.hp + '|' + Math.round(b.prog*100) + '|' + b.score + '|' + Math.round(b.dash*25) + '|' + p.dashing;
       if (key !== hudKey) { hudKey = key; if (b.stage !== ME.stage) { ME.stage = b.stage; thumb($('meImg'), G.STAGES[b.stage], false); const nx = G.STAGES[b.stage + 1]; if (nx != null) thumb($('nextImg'), nx, false); else $('nextImg').getContext('2d').clearRect(0, 0, 174, 90); $('meName').innerHTML = G.SPECIES[G.STAGES[b.stage]].ru.replace(/^./, (c) => c.toUpperCase()) + ' <small>' + (b.stage + 1) + '/' + G.STAGES.length + '</small>'; if (b.stage >= 7 && G.zoneOf(ME.sx) === 0) hint('Крупная добыча живёт дальше, в открытом море →', 6); }
         $('hid').classList.toggle('hide', !b.hid); $('barFill').style.width = Math.round(b.prog*100) + '%'; const hs = $('hearts').children; for (let i = 0; i < 3; i++) hs[i].className = i < b.hp ? 'on' : ''; $('score').textContent = b.score; bDash.style.setProperty('--g', Math.round(b.dash*100)); bDash.classList.toggle('on', p.dashing); }
+      { const on = b.alive && b.line > 0; if (on !== ME.hooked) { ME.hooked = on; $('hook').classList.toggle('hide', !on); } if (on) { $('hkS').style.width = Math.round(clamp(b.strain, 0, 1)*100) + '%'; $('hkL').style.width = Math.round(clamp(b.land, 0, 1)*100) + '%'; } }
       const z = G.zoneOf(ME.sx); if (z !== ME.zone) { if (ME.zone >= 0) toast(G.ZONES[z].ru, 1.8); ME.zone = z; }
       if ((mapT -= dt) <= 0) { mapT = 0.3; drawMap(); }
       if (!b.alive && ME.deadAt && now - ME.deadAt > 1300 && $('over').classList.contains('hide')) over();
@@ -264,4 +286,4 @@ function quality(dt, ms, n) { qT += dt; if (qT < 0) return; QF.push(dt); qMs += 
   window.__q = { fps, late, dpr: DPR, ms: qMs/m, n }; qT = 0; qMs = 0; QF.length = 0; }
 $('ver').textContent = 'v' + G.VERSION; { let taps = 0, tapT = 0; $('ver').addEventListener('pointerdown', () => { const t = performance.now(); taps = t - tapT < 600 ? taps + 1 : 1; tapT = t; if (taps >= 3) { taps = 0; STATS = !STATS; store.set('gl_stats', STATS ? '1' : ''); $('stats').textContent = STATS ? 'считаю…' : ''; } }); }
 ladder(); requestAnimationFrame(frame);
-window.__gl = { BITS, G, VIEW, ME, ENT, CTL, start, cg, get LINK() { return LINK; }, R, DECOR_N };
+window.__gl = { SHEET, BITS, G, VIEW, ME, ENT, CTL, start, cg, get LINK() { return LINK; }, R, DECOR_N };

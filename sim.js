@@ -3,7 +3,7 @@
 //
 // Lengths are in metres, y is depth (0 = the surface, growing downwards), angles in radians (0 = to the right, +y = down).
 
-export const VERSION = '0.10';
+export const VERSION = '0.11';
 export const TICK = 1/20, TICK_MS = 50;
 export const WW = 2400, DEEP = 1792;         // the ocean: this long, and never deeper than this
 export const EAT = 0.75;                     // you can swallow what is no longer than this share of you
@@ -78,10 +78,19 @@ export const SPECIES = [
   { id: 'leeds', ru: 'лидсихтис', len: 25, v: 0.6, kind: 'giant', d: [0.05, 0.6], z: [0.3, 1] },
   { id: 'leviathan', ru: 'левиафан Мелвилла', len: 26.5, v: 0.9, kind: 'pred', d: [0.3, 1], z: [0.55, 1] },
   { id: 'blue', ru: 'синий кит', len: 34, v: 0.6, kind: 'giant', d: [0.05, 0.6], z: [0.25, 1] },
+  // the deep and the ancient: more to fear and, later, more to eat
+  { id: 'viper', ru: 'рыба-гадюка', len: 0.62, v: 0.8, kind: 'pred', d: [0.5, 1], z: [0.24, 1] },
+  { id: 'gulper', ru: 'мешкорот', len: 1.9, v: 0.6, kind: 'pred', d: [0.6, 1], z: [0.24, 1] },
+  { id: 'frilled', ru: 'плащеносная акула', len: 2.8, v: 0.7, kind: 'pred', d: [0.6, 1], z: [0.24, 1] },
+  { id: 'krono', ru: 'кронозавр', len: 12.6, v: 0.9, kind: 'pred', d: [0.05, 0.7], z: [0.25, 1] },
+  { id: 'elasmo', ru: 'эласмозавр', len: 15, v: 0.8, kind: 'pred', d: [0.03, 0.5], z: [0.25, 1] },
+  { id: 'csquid', ru: 'колоссальный кальмар', len: 17.5, v: 0.7, kind: 'pred', d: [0.6, 1], z: [0.3, 1] },
+  { id: 'titan', ru: 'ихтиотитан', len: 31, v: 0.9, kind: 'pred', d: [0.05, 0.8], z: [0.3, 1] },
+  { id: 'fisher', ru: 'рыбак', len: 1.75, v: 0.3, kind: 'prey', d: [0, 0.01], out: 1 },
 ];
 export const SP = {}; SPECIES.forEach((s, i) => { s.i = i; SP[s.id] = i; });
 // The ladder the player climbs: each rung is a creature of the list above.
-export const STAGES = ['fry', 'anchovy', 'clown', 'butterfly', 'tang', 'perch', 'mackerel', 'snapper', 'grouper', 'barracuda', 'mahi', 'tuna', 'sail', 'sword', 'xiph', 'reef', 'hammer', 'tiger', 'white', 'orca', 'dunk', 'megalodon', 'mosa', 'leviathan'].map((id) => SP[id]);
+export const STAGES = ['fry', 'anchovy', 'clown', 'butterfly', 'tang', 'perch', 'mackerel', 'snapper', 'grouper', 'barracuda', 'mahi', 'tuna', 'sail', 'sword', 'xiph', 'reef', 'hammer', 'tiger', 'white', 'orca', 'dunk', 'megalodon', 'mosa', 'leviathan', 'titan'].map((id) => SP[id]);
 export const STAGE_LEN = STAGES.map((sp) => SPECIES[sp].len);
 export const MAX_LEN = 60;
 export const stageOf = (len) => { let s = 0; while (s < STAGES.length - 1 && len >= STAGE_LEN[s + 1] - 1e-6) s++; return s; };
@@ -118,6 +127,22 @@ export const THINGS = [], TCELL = 16, TB = [];
     else { const k = r < 0.76 ? 'rock2' : r < 0.95 ? 'tubes2' : 'worm'; put(k, x, k === 'rock2' ? 5 + r2*r2*22 : k === 'worm' ? 1.2 + r2*1.5 : 2 + r2*3, 0, k === 'worm' ? 0.5 : 0.12); x += 4 + r3*9; } }
   for (let i = 0; i < Math.ceil(WW/TCELL); i++) TB.push([]); THINGS.forEach((t, i) => { for (let c = Math.floor((t.x - t.w/2 - 1)/TCELL); c <= Math.floor((t.x + t.w/2 + 1)/TCELL); c++) if (TB[c]) TB[c].push(i); }); }
 
+// ---------- fishermen. A boat stands at the surface with a baited hook let down on a line.
+//   hold: the longest fish the tackle can land (a longer one snaps the line at once) · bite: how long you must be to bite the hull
+//   The bait is three bites of very good food. Every bite is felt above: after a moment the fisherman strikes, and whoever
+//   still has its mouth at the hook is caught on it. So: bite and get away, come back after the jerk. Each next bite is
+//   bigger and the fisherman is quicker. On the hook you lose a heart and are reeled up; pull away (a dash pulls harder)
+//   until the line snaps, or be landed.
+export const BOAT = { skiff: { len: 3.8, hold: 3.2, bite: 3.2, hp: 3, crew: 1, bait: 0.5 }, ship: { len: 15, hold: 11, bite: 9.5, hp: 4, crew: 3, bait: 1.3 } };
+export const BOATS = [];
+{ const hash = (n) => { const q = Math.sin(n*91.7 + 1.3)*43758.5453; return q - Math.floor(q); }, put = (k, x, deep) => { const i = BOATS.length; BOATS.push({ i, k, x, deep: Math.round(clamp(deep, 5, floorAt(x) - 8)), side: i % 2 ? -1 : 1 }); };
+  for (let i = 0; i < 5; i++) { const x = 95 + i*88 + hash(i)*30; put('skiff', x, i % 2 ? 10 + hash(i + 9)*45 : floorAt(x) - 16 - hash(i + 9)*24); }   // over the reef: every other line goes all the way down to the corals
+  for (let i = 0; i < 3; i++) put('ship', WW*(0.33 + i*0.085), [70, 190, 36][i]);
+  for (let i = 0; i < 4; i++) { const x = WW*(0.615 + i*0.042); put('skiff', x, i % 2 ? 12 + hash(i + 20)*40 : floorAt(x) - 40 - hash(i + 20)*30); }
+  for (let i = 0; i < 2; i++) put('ship', WW*(0.91 + i*0.045), [110, 240][i]); }
+// where the line leaves the rod, and where the hook hangs when nothing is going on
+export const rodTip = (B) => [B.x + B.side*BOAT[B.k].len*0.54, -BOAT[B.k].len*0.3];
+export const REEL = 0.45;   // a hooked fish is reeled in at this share of its own cruising speed
 // ---------- how fast things of a given length swim, turn and see
 export const cruise = (len) => 2.2 + 3.1*Math.sqrt(len);   // everything swims at this pace: players, prey and hunters alike
 export const turnRate = (len) => 7.5/Math.pow(len, 0.42);
@@ -135,6 +160,7 @@ export function swim(p, inp, dt) { const m = Math.min(1, Math.hypot(inp.ax, inp.
   p.dashing = going; if (going) { p.dash = Math.max(0, p.dash - dt/DASH_T); p.rest = 0.5; } else if (p.rest > 0) p.rest -= dt; else p.dash = Math.min(1, p.dash + dt/DASH_BACK);
   if (p.stun > 0) p.stun -= dt; want *= slow; p.v += (want - p.v)*Math.min(1, dt*(want > p.v ? 10 : m > 0.05 ? 6 : 1.8));
   p.x += Math.cos(p.a)*p.v*dt + (p.kx || 0)*dt; p.y += Math.sin(p.a)*p.v*dt + (p.ky || 0)*dt; if (p.kx || p.ky) { const f = Math.max(0, 1 - dt*4); p.kx *= f; p.ky *= f; if (Math.abs(p.kx) + Math.abs(p.ky) < 0.05) p.kx = p.ky = 0; }
+  if (p.line > 0) { p.line = Math.max(1.5, p.line - c*REEL*dt); const dx = p.x - p.lx, dy = p.y - p.ly, d = Math.hypot(dx, dy) || 1; p.pull = 0; if (d > p.line) { p.pull = clamp((Math.cos(p.a)*dx + Math.sin(p.a)*dy)/d*p.v/c, 0, 1.8); const k = p.line/d; p.x = p.lx + dx*k; p.y = p.ly + dy*k; } }
   hold(p); }
 // keep a body inside the water: under the surface, over the seabed, between the cliffs
 export function hold(p) { const r = p.len*0.2; p.x = clamp(p.x, r + 2, WW - r - 2); let f = floorAt(p.x) - r - 0.15;
@@ -148,18 +174,44 @@ let rnd = Math.random; const rr = (a, b) => a + rnd()*(b - a);
 export function seed(n) { let a = n >>> 0; rnd = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0)/4294967296; }; }
 
 export class Ocean {
-  constructor() { this.tick = 0; this.P = []; this.N = []; this.nextId = 1; this.grid = Array.from({ length: GW*GH }, () => []); this.used = []; this.stamp = 0; this.wormT = {}; }
+  constructor() { this.tick = 0; this.P = []; this.N = []; this.nextId = 1; this.grid = Array.from({ length: GW*GH }, () => []); this.used = []; this.boats = BOATS.map((B) => ({ hp: BOAT[B.k].hp, bait: 3, st: 0, t: 0, who: null, up: 0, biteT: 0 })); this.stamp = 0; this.wormT = {}; }
   id() { let i = this.nextId; this.nextId = i >= 65000 ? 1 : i + 1; return i; }
 
   // ----- players
-  join(key, name) { const p = { key, name, id: this.id(), isP: true, x: 0, y: 0, a: 0, v: 0, len: STAGE_LEN[0], mass: STAGE_LEN[0]**2, stage: 0, sp: STAGES[0], hp: 3, dash: 1, rest: 0, stun: 0, inv: 0, kx: 0, ky: 0, dashing: false, combo: 0, comboT: 0, score: 0, eaten: 0, best: 0, alive: false, dead: 0, heal: 0, open: 0, hid: false, safe: 0, predT: 0,
+  join(key, name) { const p = { key, name, id: this.id(), isP: true, x: 0, y: 0, a: 0, v: 0, len: STAGE_LEN[0], mass: STAGE_LEN[0]**2, stage: 0, sp: STAGES[0], hp: 3, dash: 1, rest: 0, stun: 0, inv: 0, kx: 0, ky: 0, dashing: false, combo: 0, comboT: 0, score: 0, eaten: 0, best: 0, alive: false, dead: 0, heal: 0, open: 0, hid: false, safe: 0, predT: 0, line: 0, lx: 0, ly: 0, pull: 0, strain: 0, land: 0, nibT: 0,
       inp: { ax: 0, ay: 0, dash: false }, seq: 0, ev: [], asp: 0.5, lag: 0, near: [], hX: new Float32Array(8), hY: new Float32Array(8) }; this.P.push(p); this.rise(p, 0); return p; }
   leave(p) { const i = this.P.indexOf(p); if (i >= 0) this.P.splice(i, 1); }
   // come (back) to life: `stage` rungs up the ladder, somewhere quiet on the coral shelf
-  rise(p, stage) { p.stage = stage; p.sp = STAGES[stage]; p.len = STAGE_LEN[stage]; p.mass = p.len**2; p.hp = 3; p.alive = true; p.dead = 0; p.inv = 3; p.safe = stage < 4 ? 12 : 6; p.predT = 0; p.stun = 0; p.dash = 1; p.v = 0; p.kx = p.ky = 0; p.combo = 0; p.heal = 0;
+  rise(p, stage) { this.unhook(p); p.stage = stage; p.sp = STAGES[stage]; p.len = STAGE_LEN[stage]; p.mass = p.len**2; p.hp = 3; p.alive = true; p.dead = 0; p.inv = 3; p.safe = stage < 4 ? 12 : 6; p.predT = 0; p.stun = 0; p.dash = 1; p.v = 0; p.kx = p.ky = 0; p.combo = 0; p.heal = 0;
     for (let k = 0; k < 20; k++) { p.x = stage < 6 ? rr(80, WW*0.2) : rr(WW*0.25, WW*0.7); const f = floorAt(p.x); p.y = stage < 6 ? f - rr(5, 28) : rr(30, Math.min(520, f - 4 - p.len)); if (!this.N.some((n) => SPECIES[n.sp].kind === 'pred' && n.len*EAT >= p.len && Math.hypot(n.x - p.x, n.y - p.y) < viewH(p.len))) break; } p.a = rnd() < 0.5 ? 0 : Math.PI; hold(p); p.hX.fill(p.x); p.hY.fill(p.y); }
   // lag: how many ticks behind the present this player sees everybody else (its line and its smoothing together)
   order(p, seq, ax, ay, dash, lag, asp) { p.seq = seq; if (lag != null) p.lag = clamp(Math.round(lag) || 0, 0, 7); if (asp) p.asp = clamp(+asp || 0.5, 0.4, 2.4); const m = Math.hypot(ax, ay); if (m > 1) { ax /= m; ay /= m; } p.inp.ax = ax || 0; p.inp.ay = ay || 0; p.inp.dash = !!dash; }
+
+  // ----- boats, bait and hooks
+  unhook(p) { if (p.line > 0) for (const b of this.boats) if (b.who === p) { b.who = null; b.st = 4; b.t = 7; } p.line = 0; p.pull = p.strain = p.land = 0; }
+  boatStep(dt) { const P = this.P;
+    for (const B of BOATS) { const b = this.boats[B.i], K = BOAT[B.k]; if (b.biteT > 0) b.biteT -= dt;
+      if (b.st === 5) { if ((b.t -= dt) <= 0) { b.st = 0; b.hp = K.hp; b.bait = 3; b.up = 0; } continue; }
+      const tip = rodTip(B), hx = tip[0], hy = B.deep - b.up;
+      // a big enough fish bites the hull; when it gives way the crew is in the water
+      if (b.biteT <= 0) for (const p of P) { if (!p.alive || p.len < K.bite || Math.abs(p.x - B.x) > K.len + p.len) continue; const mx = p.x + Math.cos(p.a)*p.len*0.36, my = p.y + Math.sin(p.a)*p.len*0.36; if (Math.abs(mx - B.x) > K.len*0.5 || my > K.len*0.1 + 0.5) continue;
+        b.biteT = 0.7; b.hp -= p.len >= K.bite*2.2 ? K.hp : 1; p.open = 6; p.ev.push([7, Math.max(0, b.hp), B.i, 0]);
+        if (b.hp <= 0) { if (b.who) { const q = b.who; this.unhook(q); q.ev.push([9, 2, B.i, 0]); } b.st = 5; b.t = 80; b.who = null; b.up = 0; p.score += 100*K.crew; for (let i = 0; i < K.crew; i++) { const n = this.spawn(SP.fisher, clamp(B.x + rr(-0.5, 0.5)*K.len, 5, WW - 5), 0.9, 1); if (n) { n.gx = n.x + rr(-6, 6); n.gy = 0.9; n.goT = 3; } } } break; }
+      if (b.st === 5) continue;
+      if (b.st === 3) { const p = b.who; if (!p || !p.alive || p.line <= 0 || P.indexOf(p) < 0) { if (p) { p.line = 0; p.strain = p.land = 0; } b.who = null; b.st = 4; b.t = 7; continue; }
+        const Tb = 3.2 - 2*clamp(p.len/K.hold, 0, 1); p.strain = Math.max(0, p.strain + dt*(p.pull > 0.2 ? p.pull/Tb : -0.12)); p.land += dt/3.8;
+        if (p.strain >= 1) { this.unhook(p); p.inv = Math.max(p.inv, 1.2); p.ev.push([9, 0, B.i, 0]); }
+        else if (p.land >= 1) { this.unhook(p); p.alive = false; p.dead = 0; p.combo = 0; p.ev.push([4, 0, 0, 252]); }
+        continue; }
+      if (b.st === 4) { if ((b.t -= dt) <= 0) { b.st = 0; b.bait = 3; b.up = 0; } continue; }
+      if (b.st === 2) { b.t -= dt; b.up = 1.8*K.bait*Math.sin(Math.PI*clamp(1 - b.t/1.2, 0, 1)); if (b.t <= 0) { b.st = 0; b.up = 0; } continue; }
+      // the bait hangs still (0) or has just been bitten and the strike is coming (1)
+      if (b.bait > 0) for (const p of P) { if (!p.alive || p.line > 0 || p.nibT > 0) continue; const mx = p.x + Math.cos(p.a)*p.len*0.36, my = p.y + Math.sin(p.a)*p.len*0.36; if (Math.hypot(mx - hx, my - hy) > 0.2*K.bait + 0.12 + p.len*0.2) continue;
+        b.bait--; p.nibT = 0.35; p.v *= 0.3; this.gain(p, Math.max(0.4, Math.min(p.len, K.hold)*0.9)*Math.sqrt([0.5, 0.3, 0.2][b.bait]), 0, 0); p.ev.push([6, b.bait, B.i, 0]); if (b.st === 0) { b.st = 1; b.t = [0.42, 0.58, 0.75][b.bait]; } if (!b.bait) break; }
+      if (b.st === 1 && (b.t -= dt) <= 0) { let who = null, bd = 1e9; for (const p of P) { if (!p.alive || p.line > 0) continue; const mx = p.x + Math.cos(p.a)*p.len*0.36, my = p.y + Math.sin(p.a)*p.len*0.36, d = Math.hypot(mx - hx, my - hy); if (d < 0.2*K.bait + 0.3 + p.len*0.3 && d < bd) { bd = d; who = p; } }
+        if (who && who.len > K.hold) { who.ev.push([9, 1, B.i, 0]); b.st = 4; b.t = 7; }   // too big for this tackle: the line parts at once
+        else if (who) { b.st = 3; b.who = who; b.up = 0; who.lx = tip[0]; who.ly = tip[1]; who.line = Math.hypot(who.x - tip[0], who.y - tip[1]) + 0.3; who.strain = who.land = who.pull = 0; if (who.hp > 1) who.hp--; who.heal = 0; who.combo = 0; who.ev.push([8, 0, B.i, 0]); }
+        else if (b.bait > 0) { b.st = 2; b.t = 1.2; } else { b.st = 4; b.t = 7; } } } }
 
   // ----- creatures
   spawn(sp, x, y, k = 1) { if (this.N.length >= MAXN) return null; const S = SPECIES[sp], n = { id: this.id(), sp, x, y, a: rnd() < 0.5 ? 0 : Math.PI, v: 0, len: S.len*k, mode: 0, tm: 0, gx: x, gy: y, goT: 0, tg: null, lead: null, ox: 0, oy: 0, puff: 0, open: 0, far: 0, tired: 0, lunge: 0, lungeCd: 0, hX: new Float32Array(8).fill(x), hY: new Float32Array(8).fill(y), hx: x, hy: y, see: (this.stamp++ % 6) }; this.N.push(n); return n; }
@@ -173,7 +225,7 @@ export class Ocean {
     const area = clamp(hx/hy, 0.6, 1.6), want = [(p.stage < 5 ? 30 : 20)*area, 12*area, 6*area, (p.safe > 0 || this.tick < (p.predT || 0) ? 0 : p.stage < 4 ? 1 : p.stage < 12 ? 2 : 3)*area, 1.2]; if (near > 90) return;
     const zx = p.x/WW, todo = [0, 1, 2, 3, 4].filter((i) => cnt[i] < want[i]).sort((a, b) => cnt[a]/want[a] - cnt[b]/want[b]);
     for (const cls of todo) { const lo = [0.07, 0.3, EAT + 0.02, 1/EAT + 0.03, 1.4][cls]*L, hi = [0.3, EAT, 1/EAT - 0.02, 2.6, 6][cls]*L;
-      const fit = SPECIES.filter((S) => { const l = S.len; if (l*1.2 < lo || l*0.85 > hi) return false; if (cls === 3 && S.kind !== 'pred') return false; if (cls === 4 && S.kind === 'pred') return false; if (cls < 3 && S.kind === 'giant') return false; return !(S.z && (zx < S.z[0] - 0.04 || zx > S.z[1] + 0.04)); });
+      const fit = SPECIES.filter((S) => { const l = S.len; if (l*1.2 < lo || l*0.85 > hi) return false; if (cls === 3 && S.kind !== 'pred') return false; if (cls === 4 && S.kind === 'pred') return false; if (S.out || (cls < 3 && S.kind === 'giant')) return false; return !(S.z && (zx < S.z[0] - 0.04 || zx > S.z[1] + 0.04)); });
       if (!fit.length) continue;
       for (let t = 0; t < 5; t++) { const a = rnd()*TAU, f = rr(1.1, 1.6); let x = p.x + Math.cos(a)*hx*f*(Math.abs(Math.cos(a)) > 0.7 ? 1 : 1.5), y = p.y + Math.sin(a)*hy*f*(Math.abs(Math.sin(a)) > 0.7 ? 1 : 1.5);
         if (y < 0.4 || y > floorAt(clamp(x, 5, WW - 5)) - 0.4) { x = p.x + (Math.cos(a) < 0 ? -1 : 1)*hx*f; y = p.y + rr(-1, 1)*hy; }   // no water there: come in from the side instead
@@ -192,7 +244,7 @@ export class Ocean {
   step() { const dt = TICK, N = this.N, P = this.P, grid = this.grid; this.tick++;
     for (const p of P) if (p.ev.length > 60) p.ev.splice(0, p.ev.length - 60);   // what happened waits here until look() takes it
     // players swim
-    for (const p of P) { if (!p.alive) { p.dead += dt; continue; } swim(p, p.inp, dt); if (p.inv > 0) p.inv -= dt; if (p.safe > 0) p.safe -= dt; if (p.open > 0) p.open--; if (p.comboT > 0 && (p.comboT -= dt) <= 0) p.combo = 0;
+    for (const p of P) { if (!p.alive) { p.dead += dt; continue; } swim(p, p.inp, dt); if (p.nibT > 0) p.nibT -= dt; if (p.inv > 0) p.inv -= dt; if (p.safe > 0) p.safe -= dt; if (p.open > 0) p.open--; if (p.comboT > 0 && (p.comboT -= dt) <= 0) p.combo = 0;
       if (p.hp < 3) { p.heal += dt; if (p.heal > 12) { p.heal = 0; p.hp++; } } this.cover(p); }
     // who is near whom: a grid of cells
     for (const g of this.used) g.length = 0; this.used.length = 0;   // only the cells that held somebody: the deep sea has thousands of them
@@ -206,6 +258,7 @@ export class Ocean {
     const hi = this.tick & 7; for (const n of N) { n.hX[hi] = n.x; n.hY[hi] = n.y; } for (const p of P) { p.hX[hi] = p.x; p.hY[hi] = p.y; }
     // mouths
     for (const p of P) if (p.alive) this.feed(p);
+    this.boatStep(dt);
     // stock the water; forget those nobody can see
     for (const p of P) if (p.alive && (this.tick + p.id) % 2 === 0) this.stock(p);
     if (this.tick % 20 === 0) for (const n of N) { let seen = false; for (const p of P) if (Math.abs(p.x - n.x) < viewH(p.len)*1.5*clamp(p.asp || 0.5, 0.4, 2.4) + n.len && Math.abs(p.y - n.y) < viewH(p.len)*1.5 + n.len) { seen = true; break; } if (seen) n.far = 0; else if (++n.far >= 3) n.gone = true; }
@@ -254,12 +307,12 @@ export class Ocean {
     else if (n.lead && !n.lead.gone) { const l = n.lead; tx = l.x + n.ox - Math.cos(l.a)*n.len; ty = l.y + n.oy; const d = Math.hypot(tx - n.x, ty - n.y); sp = Math.min(c*1.1, l.v*0.9 + d*1.2); }
     else { const d = Math.hypot(tx - n.x, ty - n.y); if (d < n.len*0.6 + 0.3) sp = c*0.08; }
     const da = wrapA(Math.atan2(ty - n.y, tx - n.x) - n.a), w = turn*dt; n.a = wrapA(n.a + clamp(da, -w, w)); n.v += (sp*Math.max(0.3, Math.cos(da*0.5)) - n.v)*Math.min(1, dt*3.5);
-    n.x += Math.cos(n.a)*n.v*dt; n.y += Math.sin(n.a)*n.v*dt; if (K === 'crab') { n.x = clamp(n.x, 4, WW - 4); if (Math.abs(slopeAt(n.x)) > 1.2) { n.x -= Math.cos(n.a)*n.v*dt; n.gx = n.hx; } n.y = floorAt(n.x) - n.len*0.25; } else hold(n); }
+    n.x += Math.cos(n.a)*n.v*dt; n.y += Math.sin(n.a)*n.v*dt; if (K === 'crab') { n.x = clamp(n.x, 4, WW - 4); if (Math.abs(slopeAt(n.x)) > 1.2) { n.x -= Math.cos(n.a)*n.v*dt; n.gx = n.hx; } n.y = floorAt(n.x) - n.len*0.25; } else { hold(n); if (S.out && n.y > 1.4) n.y = 1.4; } }
 
   // a player's mouth: swallow what fits, get hurt by what does not
   feed(p) { const mx = p.x + Math.cos(p.a)*p.len*0.36, my = p.y + Math.sin(p.a)*p.len*0.36, L = p.len, hi = (this.tick - p.lag) & 7;
     for (const n of p.near) { if (n.gone) continue; const nx = n.hX[hi], ny = n.hY[hi], dx = nx - mx, dy = ny - my, reach = L*0.33 + n.len*0.36; if (dx > reach + L || dx < -reach - L) continue; const K = SPECIES[n.sp].kind, d = Math.hypot(dx, dy), puffed = n.puff > 0 && n.puff < 2.9;
-      if (canEat(L, n.sp, n.len, puffed)) { if (d < reach) { n.gone = true; this.gain(p, n.len, n.id, n.sp); } else if (d < reach*2.2) p.open = 3; continue; }
+      if (canEat(L, n.sp, n.len, puffed)) { if (d < reach) { n.gone = true; this.gain(p, n.sp === SP.fisher ? Math.max(n.len, L*0.5) : n.len, n.id, n.sp); } else if (d < reach*2.2) p.open = 3; continue; }
       if (p.inv > 0) continue; const body = Math.hypot(nx - p.x, ny - p.y);
       if ((K === 'jelly' || K === 'sting') && body < L*0.3 + n.len*0.42) { p.stun = 1.5; p.inv = 2.2; p.combo = 0; p.ev.push([2, 1, n.id, 0]); }
       else if (K === 'puffer' && puffed && body < L*0.3 + n.len*0.75) this.hurt(p, n, 2); }
@@ -274,34 +327,40 @@ export class Ocean {
 
   roster() { return this.P.map((p) => [p.id, p.name, p.stage, p.score, Math.round(p.x), Math.round(p.y), p.alive ? 1 : 0]); }
   // ----- what one player is told: its own state exactly, and whoever is in sight, packed tightly.
-  // 72 bytes about itself, then 12 bytes per creature, then 6 bytes per thing that just happened to it.
+  // 92 bytes about itself, then 12 bytes per creature, 6 bytes per thing that just happened to it, 6 bytes per boat in sight.
   look(p) { const vh = viewH(p.len), hy = vh*0.72, hx = vh*clamp(p.asp || 0.5, 0.4, 2.4)*0.72, out = [], minLen = p.len*0.03;
     if (p.alive || p.dead < 4) { for (const n of p.near) if (!n.gone && n.len >= minLen && Math.abs(n.x - p.x) < hx + n.len && Math.abs(n.y - p.y) < hy + n.len) out.push(n);
       for (const q of this.P) if (q !== p && q.alive && Math.abs(q.x - p.x) < hx*1.2 + q.len && Math.abs(q.y - p.y) < hy*1.2 + q.len) out.push(q); }
     if (out.length > 170) { out.sort((a, b) => b.len - a.len); out.length = 170; }
-    const ev = p.ev, buf = new ArrayBuffer(72 + out.length*12 + ev.length*6), v = new DataView(buf);
+    const bs = []; for (const B of BOATS) { const b = this.boats[B.i]; if (b.who === p || (Math.abs(B.x - p.x) < hx*1.3 + BOAT[B.k].len && p.y - hy*1.3 < B.deep + 4)) bs.push(B); }
+    const ev = p.ev, buf = new ArrayBuffer(HEAD + out.length*12 + ev.length*6 + bs.length*6), v = new DataView(buf);
     v.setUint8(0, 1); v.setUint8(1, (p.alive ? 1 : 0) | (p.hid ? 4 : 0) | (p.dashing ? 8 : 0) | (p.open > 0 ? 16 : 0)); v.setUint16(2, p.seq & 65535, true); v.setUint32(4, this.tick, true);
     const next = p.stage < STAGES.length - 1 ? STAGE_LEN[p.stage + 1] : MAX_LEN, base = STAGE_LEN[p.stage], prog = clamp((p.mass - base*base)/(next*next - base*base), 0, 1), fs = [p.x, p.y, p.a, p.v, p.len, p.dash, prog, Math.max(0, p.stun), Math.max(0, p.inv), Math.max(0, p.rest), p.kx, p.ky];
-    for (let i = 0; i < 12; i++) v.setFloat32(8 + i*4, fs[i], true);
+    for (let i = 0; i < 12; i++) v.setFloat32(8 + i*4, fs[i], true); v.setUint8(71, bs.length); v.setFloat32(72, p.line, true); v.setFloat32(76, p.lx, true); v.setFloat32(80, p.ly, true); v.setFloat32(84, p.strain, true); v.setFloat32(88, p.land, true);
     v.setUint8(56, p.hp); v.setUint8(57, p.stage); v.setUint16(58, p.combo, true); v.setUint16(60, out.length, true); v.setUint16(62, ev.length, true); v.setUint32(64, p.score >>> 0, true); v.setUint16(68, Math.min(65535, p.eaten), true); v.setUint8(70, p.best);
-    let o = 72;
+    let o = HEAD;
     for (const n of out) { const fl = (n.open > 0 ? 1 : 0) | (n.puff > 0 && n.puff < 2.9 ? 2 : 0) | (n.isP ? 4 : 0) | (n.mode === 2 && n.tg === p ? 8 : 0) | (n.inv > 0 ? 16 : 0) | (n.mode === 1 ? 32 : 0) | (n.isP && n.dashing ? 64 : 0) | (n.isP && n.hid ? 128 : 0);
       v.setUint16(o, n.id, true); v.setUint8(o + 2, n.sp); v.setUint8(o + 3, fl); v.setUint16(o + 4, clamp(Math.round(n.x/WW*65535), 0, 65535), true); v.setUint16(o + 6, clamp(Math.round(n.y/DEEP*65535), 0, 65535), true); v.setUint16(o + 8, Math.min(65535, Math.round(n.len*500)), true);
       v.setUint8(o + 10, Math.round(((n.a % TAU) + TAU) % TAU/TAU*256) & 255); v.setUint8(o + 11, n.isP ? n.hp : Math.min(255, Math.round(n.v*8))); o += 12; }
     for (const e of ev) { v.setUint8(o, e[0]); v.setUint8(o + 1, e[1]); v.setUint16(o + 2, e[2], true); v.setUint16(o + 4, e[3], true); o += 6; }
+    for (const B of bs) { const b = this.boats[B.i]; v.setUint8(o, B.i); v.setUint8(o + 1, b.st | (b.bait << 3) | (Math.max(0, b.hp) << 5)); v.setUint16(o + 2, Math.round(clamp(b.up, 0, 600)*100), true); v.setUint16(o + 4, b.who ? b.who.id : 0, true); o += 6; }
     ev.length = 0; return buf; }
 }
 
+const HEAD = 92;
 // Read what look() packed: { tick, seq, me: {...}, ents: [{ id, sp, fl, x, y, len, a, k }], ev: [[type, a, b, c]] }
 // ent flags: 1 mouth open, 2 puffed up, 4 a player, 8 hunting you, 16 cannot be hurt now, 32 fleeing, 64 dashing
 // events: [1, combo, id, points] ate · [2, why, id, thing] hurt (0 bitten, 1 stung by a jelly, 2 pricked, 3 urchin, 4 worm, 5 anemone, 6 fire coral) · [3, stage] grew into the next creature
-//         [4, byPlayer, id, species] eaten · [5, 0, id] you ate a player
+//         [4, byPlayer, id, species] eaten (species 250 urchin, 251 worm, 252 landed by a fisherman) · [5, 0, id] you ate a player
+//         [6, baitLeft, boat] bit the bait · [7, hullLeft, boat] bit a boat · [8, 0, boat] hooked · [9, why, boat] the line parted (0 you broke it, 1 you are too big for it, 2 the boat sank)
+// boats: [{ i, st (0 waiting, 1 about to strike, 2 jerking, 3 playing a fish, 4 no bait, 5 sunk), bait, hp, up, who }]
 export function unpack(buf) { const v = new DataView(buf), fl = v.getUint8(1), f = (i) => v.getFloat32(8 + i*4, true);
-  const me = { alive: !!(fl & 1), hid: !!(fl & 4), dashing: !!(fl & 8), open: !!(fl & 16), x: f(0), y: f(1), a: f(2), v: f(3), len: f(4), dash: f(5), prog: f(6), stun: f(7), inv: f(8), rest: f(9), kx: f(10), ky: f(11), hp: v.getUint8(56), stage: v.getUint8(57), combo: v.getUint16(58, true), score: v.getUint32(64, true), eaten: v.getUint16(68, true), best: v.getUint8(70) };
-  const n = v.getUint16(60, true), ne = v.getUint16(62, true), ents = new Array(n), ev = []; let o = 72;
+  const me = { alive: !!(fl & 1), hid: !!(fl & 4), dashing: !!(fl & 8), open: !!(fl & 16), x: f(0), y: f(1), a: f(2), v: f(3), len: f(4), dash: f(5), prog: f(6), stun: f(7), inv: f(8), rest: f(9), kx: f(10), ky: f(11), hp: v.getUint8(56), stage: v.getUint8(57), combo: v.getUint16(58, true), score: v.getUint32(64, true), eaten: v.getUint16(68, true), best: v.getUint8(70), line: v.getFloat32(72, true), lx: v.getFloat32(76, true), ly: v.getFloat32(80, true), strain: v.getFloat32(84, true), land: v.getFloat32(88, true) };
+  const n = v.getUint16(60, true), ne = v.getUint16(62, true), nb = v.getUint8(71), ents = new Array(n), ev = [], boats = []; let o = HEAD;
   for (let i = 0; i < n; i++) { ents[i] = { id: v.getUint16(o, true), sp: v.getUint8(o + 2), fl: v.getUint8(o + 3), x: v.getUint16(o + 4, true)/65535*WW, y: v.getUint16(o + 6, true)/65535*DEEP, len: v.getUint16(o + 8, true)/500, a: v.getUint8(o + 10)/256*TAU, k: v.getUint8(o + 11) }; o += 12; }
   for (let i = 0; i < ne; i++) { ev.push([v.getUint8(o), v.getUint8(o + 1), v.getUint16(o + 2, true), v.getUint16(o + 4, true)]); o += 6; }
-  return { tick: v.getUint32(4, true), seq: v.getUint16(2, true), me, ents, ev }; }
+  for (let i = 0; i < nb; i++) { const f = v.getUint8(o + 1); boats.push({ i: v.getUint8(o), st: f & 7, bait: (f >> 3) & 3, hp: f >> 5, up: v.getUint16(o + 2, true)/100, who: v.getUint16(o + 4, true) }); o += 6; }
+  return { tick: v.getUint32(4, true), seq: v.getUint16(2, true), me, ents, ev, boats }; }
 
 // ---------- the phone's clock for showing what the server sends: a little behind, evenly, however unevenly it arrives
 export function playClock() { return { off: null, a: 1e15, b: 1e15, turn: 0, jit: 0, depth: 2, last: 0 }; }
