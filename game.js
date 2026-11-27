@@ -1,8 +1,8 @@
 // The phone's side: draws the ocean, reads the fingers, and talks either to the shared ocean on the server
 // or to a private one that runs right here when there is no connection.
 import * as THREE from 'three';
-import * as G from './sim.js?v=0.11';
-import { paint, paintDecor, HALF } from './art.js?v=0.11';
+import * as G from './sim.js?v=0.12';
+import { paint, paintDecor, HALF } from './art.js?v=0.12';
 
 const $ = (id) => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI*2, lerp = (a, b, t) => a + (b - a)*t;
 const wrapA = (a) => { a %= TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
@@ -23,6 +23,8 @@ window.addEventListener('resize', resize); resize();
 const mkTex = (cv) => { const t = new THREE.CanvasTexture(cv); t.flipY = false; t.premultiplyAlpha = true; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; return t; };
 const SHEET = paint(4096, 1, 2048), DSHEET = paintDecor(1024), TEX = mkTex(SHEET.canvas), DTEX = mkTex(DSHEET.canvas);
 const AT = G.SPECIES.map((S) => SHEET.at[S.id]), GLOW = SHEET.at.glow, ANGLER = G.SPECIES.findIndex((S) => S.id === 'angler'), FISHER = G.SP.fisher;
+const UPDOWN = new Set(['dolphin', 'orca', 'sperm', 'leviathan', 'basilo', 'blue', 'fisher']), JET = new Set(['squid', 'gsquid', 'csquid']), OARS = new Set(['turtle', 'krono', 'elasmo']);
+const WAY = G.SPECIES.map((S) => S.kind === 'drift' || S.kind === 'crab' || S.kind === 'jelly' ? 3 : JET.has(S.id) ? 2 : OARS.has(S.id) ? 4 : UPDOWN.has(S.id) ? 0 : 1);
 const PRE = { side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation, transparent: true, depthTest: false, depthWrite: false };
 const U = { uT: { value: 0 }, uCam: { value: new THREE.Vector4() } };
 
@@ -67,18 +69,29 @@ function plantDecor() { const list = G.THINGS.map((t) => ({ a: DSHEET.at[t.k], x
 const DECOR_N = plantDecor();
 
 // ----- everything that swims: one batch, refilled every frame
-const MAXD = 260, cg = new THREE.InstancedBufferGeometry(), cq = new THREE.PlaneGeometry(HALF*2, 2, 18, 1); cg.index = cq.index; cg.setAttribute('position', cq.attributes.position);
+const MAXD = 260, cg = new THREE.InstancedBufferGeometry(), cq = new THREE.PlaneGeometry(HALF*2, 2, 18, 4); cg.index = cq.index; cg.setAttribute('position', cq.attributes.position);
 const cA = new Float32Array(MAXD*4), cB = new Float32Array(MAXD*4), cC = new Float32Array(MAXD*4), cD = new Float32Array(MAXD*4), cE = new Float32Array(MAXD*2);
 const ia = (arr) => { const a = new THREE.InstancedBufferAttribute(arr, 4); a.setUsage(THREE.DynamicDrawUsage); return a; };
 const aA = ia(cA), aB = ia(cB), aC = ia(cC), aD = ia(cD); cg.setAttribute('aPos', aA); cg.setAttribute('aUV', aB); cg.setAttribute('aFx', aC); cg.setAttribute('aTint', aD); const aE = new THREE.InstancedBufferAttribute(cE, 2); aE.setUsage(THREE.DynamicDrawUsage); cg.setAttribute('aGulp', aE); cg.instanceCount = 0;
 const swimmers = new THREE.Mesh(cg, new THREE.ShaderMaterial({ uniforms: { ...U, uTex: { value: TEX } }, ...PRE,
-  // aPos: x, depth, length, angle · aUV: the sticker · aFx: tail phase, tail swing, half height (in lengths), opacity · aTint: flash colour rgb + strength · aGulp: where along the body the swallowed lump is, and how big
-  vertexShader: `attribute vec4 aPos; attribute vec4 aUV; attribute vec4 aFx; attribute vec4 aTint; attribute vec2 aGulp; varying vec2 vUv; varying float vD; varying float vA; varying vec4 vT;
-    void main(){ float tail = 1.0 - smoothstep(-0.5, 0.2, position.x), ca = cos(aPos.w), sa = sin(aPos.w), fl = ca < 0.0 ? -1.0 : 1.0;
-      vec2 l = vec2(position.x*(1.0 - 0.06*tail*(0.5 + 0.5*sin(aFx.x*2.0))), (position.y*aFx.z*(1.0 + aGulp.y*exp(-pow((position.x - aGulp.x)*8.0, 2.0))) + sin(aFx.x + position.x*6.5)*aFx.y*tail)*fl)*aPos.z;
+  // How each one swims is in aFx.y: a whole number for the way + the size of the stroke.
+  //   0 up and down (whales, dolphins) · 1 side to side (fish, sharks, sea lizards): seen from the side that is a tail fin that narrows and
+  //   widens and light running along the flank, with only a little rise and fall · 2 a squid's pulse · 3 does not bend · 4 rows with paddles
+  //   Fish and whales also ripple their fins: the outer rows of the picture sway a little.
+  // aPos: x, depth, length, angle · aUV: the sticker · aFx: tail phase, way + stroke, half height (in lengths), opacity · aTint: flash colour rgb + strength · aGulp: where along the body the swallowed lump is, and how big
+  vertexShader: `attribute vec4 aPos; attribute vec4 aUV; attribute vec4 aFx; attribute vec4 aTint; attribute vec2 aGulp; varying vec2 vUv; varying float vD; varying float vA; varying vec4 vT; varying float vS;
+    void main(){ float tail = 1.0 - smoothstep(-0.5, 0.2, position.x), ca = cos(aPos.w), sa = sin(aPos.w), fl = ca < 0.0 ? -1.0 : 1.0, way = floor(aFx.y + 0.001), amp = aFx.y - way;
+      float up = step(way, 0.5), side = step(0.5, way)*step(way, 1.5), jet = step(1.5, way)*step(way, 2.5), oar = step(3.5, way), ph = aFx.x + position.x*6.5, wv = sin(ph);
+      float x = position.x, y = position.y*aFx.z*(1.0 + aGulp.y*exp(-pow((position.x - aGulp.x)*8.0, 2.0)));
+      x *= 1.0 - up*0.06*tail*(0.5 + 0.5*sin(aFx.x*2.0)); y += up*wv*amp*tail;
+      x += side*tail*tail*amp*1.3*wv*wv; y += side*wv*amp*tail*0.34; vS = side*clamp(3.2*amp*tail*cos(ph), -0.2, 0.2);
+      float edge = smoothstep(0.5, 1.0, abs(position.y)), mid = 1.0 - smoothstep(0.24, 0.44, position.x); x += (up + side)*edge*mid*(0.01 + amp*0.2)*sin(aFx.x*1.7 + position.x*11.0 + sign(position.y)*1.3);
+      float arms = smoothstep(0.1, 0.5, position.x); y *= 1.0 + jet*(0.05*sin(aFx.x) + 0.3*arms*sin(aFx.x - 1.2)); x *= 1.0 + jet*0.03*sin(aFx.x - 0.6);
+      y *= 1.0 + oar*edge*0.24*sin(aFx.x*0.8 + position.x*3.0); x += oar*edge*0.025*sin(aFx.x*0.8 + 1.0);
+      vec2 l = vec2(x, y*fl)*aPos.z;
       vec2 w = vec2(aPos.x + l.x*ca + l.y*sa, -aPos.y - l.x*sa + l.y*ca); vUv = vec2(aUV.x + (position.x/${(HALF*2).toFixed(2)} + 0.5)*aUV.z, aUV.y + (0.5 - position.y*0.5)*aUV.w); vD = aPos.y; vA = aFx.w; vT = aTint; gl_Position = projectionMatrix*viewMatrix*vec4(w, 0.0, 1.0); }`,
-  fragmentShader: `precision highp float; uniform sampler2D uTex; varying vec2 vUv; varying float vD; varying float vA; varying vec4 vT;
-    void main(){ vec4 t = texture2D(uTex, vUv); float lit = 1.0 - 0.36*smoothstep(${D(30)}, ${D(220)}, vD); vec3 fog = vec3(0.03, 0.17, 0.32)*(1.0 - 0.6*smoothstep(${D(40)}, ${D(220)}, vD)); float fg = 0.1 + 0.1*smoothstep(${D(40)}, ${D(200)}, vD);
+  fragmentShader: `precision highp float; uniform sampler2D uTex; varying vec2 vUv; varying float vD; varying float vA; varying vec4 vT; varying float vS;
+    void main(){ vec4 t = texture2D(uTex, vUv); t.rgb *= 1.0 + vS; float lit = 1.0 - 0.36*smoothstep(${D(30)}, ${D(220)}, vD); vec3 fog = vec3(0.03, 0.17, 0.32)*(1.0 - 0.6*smoothstep(${D(40)}, ${D(220)}, vD)); float fg = 0.1 + 0.1*smoothstep(${D(40)}, ${D(200)}, vD);
       vec3 c = mix(t.rgb*lit, fog*t.a, fg); c = mix(c, vT.rgb*t.a, vT.a); gl_FragColor = vec4(c, t.a)*vA; }` }));
 swimmers.frustumCulled = false; swimmers.renderOrder = 3; scene.add(swimmers);
 
@@ -86,15 +99,15 @@ swimmers.frustumCulled = false; swimmers.renderOrder = 3; scene.add(swimmers);
 const BST = new Map(), BV = [], LMAX = 16, lP = new Float32Array(LMAX*6), lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(lP, 3)); lg.setDrawRange(0, 0);
 const lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xe6eef2, transparent: true, opacity: 0.6, depthTest: false, depthWrite: false })); lines.frustumCulled = false; lines.renderOrder = 2; scene.add(lines);
 let baitHint = false;
-function boats(n, dt) { let li = 0; const still = -Math.PI/4;
+function boats(n, dt) { let li = 0; const still = 0;
   for (const q of BST.values()) { const B = G.BOATS[q.i], K = G.BOAT[B.k], A = SHEET.at[B.k], v = BV[q.i] || (BV[q.i] = { st: q.st, sunk: -99 }); if (!A || n >= MAXD - 4) continue;
     if (q.st === 5 && v.st !== 5) v.sunk = T; if (q.st === 1 && v.st !== 1) tone(1500, 1900, 0.07, 0.12, 'square'); v.st = q.st;
     const bob = Math.sin(T*1.3 + q.i)*0.05, tilt = Math.sin(T*0.9 + q.i*2)*0.025, down = q.st === 5 ? (T - v.sunk)/4.5 : 0;
-    if (down < 1) { cA.set([B.x, bob + down*down*K.len*1.3, K.len, (B.side > 0 ? 0 : Math.PI) + (tilt + down*1.4)*B.side], n*4); cB.set([A.u, A.v, A.w, A.h], n*4); cC.set([still, 0, A.box, 1 - down], n*4); cD.set([0, 0, 0, 0], n*4); cE[n*2] = 0; cE[n*2 + 1] = 0; n++; }
+    if (down < 1) { cA.set([B.x, bob + down*down*K.len*1.3, K.len, (B.side > 0 ? 0 : Math.PI) + (tilt + down*1.4)*B.side], n*4); cB.set([A.u, A.v, A.w, A.h], n*4); cC.set([still, 3, A.box, 1 - down], n*4); cD.set([0, 0, 0, 0], n*4); cE[n*2] = 0; cE[n*2 + 1] = 0; n++; }
     if (q.st >= 4) continue;
     const tip = G.rodTip(B), tx = tip[0], ty = tip[1] + bob; let ex = tx, ey = B.deep - q.up;
     if (q.st === 3) { const mine = ME.base && ME.base.line > 0 && Math.abs(ME.base.lx - tx) < 0.5, r = mine ? null : ENT.get(q.who); if (mine) { ex = ME.sx + Math.cos(ME.sa)*ME.p.len*0.4; ey = ME.sy + Math.sin(ME.sa)*ME.p.len*0.4; } else if (r) { ex = r.x + Math.cos(r.a)*r.len*0.4; ey = r.y + Math.sin(r.a)*r.len*0.4; } else continue; }
-    else { const H = SHEET.at.bait, sz = K.bait*(q.bait ? 0.75 + 0.1*q.bait : 0.8), sway = Math.sin(T*0.8 + q.i)*0.04*K.bait; ex += sway; if (H) { const bare = !q.bait; cA.set([ex, ey, sz*(q.st === 1 ? 1 + 0.12*Math.sin(T*40) : 1), 0], n*4); cB.set([bare ? H.u2 : H.u, bare ? H.v2 : H.v, H.w, H.h], n*4); cC.set([still, 0, H.box, 1], n*4); cD.set([1, 0.15, 0.1, q.st === 1 ? 0.4 + 0.35*Math.sin(T*40) : 0], n*4); cE[n*2] = 0; cE[n*2 + 1] = 0; n++; }
+    else { const H = SHEET.at.bait, sz = K.bait*(q.bait ? 0.75 + 0.1*q.bait : 0.8), sway = Math.sin(T*0.8 + q.i)*0.04*K.bait; ex += sway; if (H) { const bare = !q.bait; cA.set([ex, ey, sz*(q.st === 1 ? 1 + 0.12*Math.sin(T*40) : 1), 0], n*4); cB.set([bare ? H.u2 : H.u, bare ? H.v2 : H.v, H.w, H.h], n*4); cC.set([still, 3, H.box, 1], n*4); cD.set([1, 0.15, 0.1, q.st === 1 ? 0.4 + 0.35*Math.sin(T*40) : 0], n*4); cE[n*2] = 0; cE[n*2 + 1] = 0; n++; }
       if (!baitHint && q.bait && ME.shown && Math.abs(ex - ME.sx) < VIEW.hw && Math.abs(ey - ME.sy) < VIEW.hh) { baitHint = true; hint('Наживка на крючке — очень сытная. Куснул — сразу отплывай: рыбак подсекает! Вернись после рывка', 7); } ey -= sz*0.5; }
     if (li < LMAX) { lP.set([tx, -ty, 0, ex, -ey, 0], li*6); li++; } }
   lg.setDrawRange(0, li*2); lg.attributes.position.needsUpdate = true; return n; }
@@ -153,7 +166,7 @@ function bits(n, dt, mine) { for (let i = BITS.length - 1; i >= 0; i--) { const 
     let x, y, sc = 1, al = 1, hs = 1; if (u < 0.45) { let k = u/0.45; k = k*k*(3 - 2*k); x = lerp(m.x0, tx, k); y = lerp(m.y0, ty, k); } else { const k = (u - 0.45)/0.55; x = lerp(tx, hx, k); y = lerp(ty, hy, k); sc = 1 - 0.55*k; al = 1 - clamp((k - 0.5)/0.5, 0, 1); const eb = (AT[mine ? G.STAGES[ME.base.stage] : e.sp] || a).box; hs = lerp(1, Math.min(1, eb*el*0.6/(a.box*m.len*sc)), Math.min(1, k*3)); }
     const to = Math.cos(m.a0 - ea) >= 0 ? ea : ea + Math.PI, ang = m.a0 + wrapA(to - m.a0)*Math.min(1, u/0.4); m.phase += dt*24;
     if (!m.done && u >= 0.7) { m.done = true; const big = m.k > 0.4; puff(tx, ty, big ? 7 : 2, el*0.3); if (big) puff(tx, ty, 5, el*0.3, 1, 1.4); const s = clamp(0.12 + m.k*0.5, 0.12, 0.45); if (mine) { SFX.gulp(el > 4); ME.gulpT = GULP; ME.gulpS = Math.max(ME.gulpT > 0 ? ME.gulpS || 0 : 0, s); } else { e.gulpT = GULP; e.gulpS = s; } }
-    cA.set([x, y, m.len*sc, ang], n*4); cB.set([a.u, a.v, a.w, a.h], n*4); cC.set([m.phase, 0.075*hs, a.box*hs, al], n*4); cD.set([0, 0, 0, 0], n*4); cE[n*2] = 0; cE[n*2 + 1] = 0; n++; } return n; }
+    cA.set([x, y, m.len*sc, ang], n*4); cB.set([a.u, a.v, a.w, a.h], n*4); cC.set([m.phase, WAY[m.sp] + (WAY[m.sp] === 3 ? 0 : 0.075*hs), a.box*hs, al], n*4); cD.set([0, 0, 0, 0], n*4); cE[n*2] = 0; cE[n*2 + 1] = 0; n++; } return n; }
 // the lump: it starts behind the head and runs towards the belly, swelling and settling
 function lump(o, dt, n) { if (o.gulpT > 0) { o.gulpT -= dt; const k = 1 - Math.max(0, o.gulpT)/GULP; cE[n*2] = 0.3 - 0.4*k; cE[n*2 + 1] = (o.gulpS || 0.15)*Math.sin(Math.PI*Math.min(1, k)); } else { cE[n*2] = 0; cE[n*2 + 1] = 0; } }
 let RUN = false, shake = 0, toastT = 0, hintT = 0, comboT = 0, best = { stage: +(store.get('gl_stage') || 0), score: +(store.get('gl_score') || 0) }, lastScore = 0, killer = '';
@@ -253,13 +266,13 @@ function frame(now) { requestAnimationFrame(frame); if (document.hidden) { last 
       let warn = 0, tags = 0, near = false; const myLen = p.len, mx = ME.sx + Math.cos(ME.sa)*p.len*0.4, my = ME.sy + Math.sin(ME.sa)*p.len*0.4; n = boats(n, dt); n = bits(n, dt, false);
       for (const r of order) { if (n >= MAXD - 1) break; const S = G.SPECIES[r.sp], a = AT[r.sp]; if (!a) continue; const kind = S.kind, puffed = r.fl & 2, open = r.sp === FISHER ? Math.sin(T*9 + r.id) > 0 : (r.fl & 1) || puffed; r.phase += dt*(3 + (r.sp1 || 0)*2.2/Math.max(0.3, Math.sqrt(r.len))); if (!(r.phase < 6283)) r.phase = r.phase > 0 ? r.phase - 6283.185 : 0; let ang = r.a, len = r.len, half = a.box, sw = SWING[kind] ?? (0.02 + Math.min(0.05, (r.sp1 || 0)/(G.cruise(r.len)*14)));
         if (kind === 'jelly') { half = a.box*(1 + 0.08*Math.sin(r.phase*0.8)); } if (kind === 'puffer' && puffed) len *= 1.25; const fade = clamp((now - r.born)/300, 0, 1);
-        cA.set([r.x, r.y, len, ang], n*4); cB.set([open ? a.u2 : a.u, open ? a.v2 : a.v, a.w, a.h], n*4); cC.set([r.phase, sw, half, fade*((r.fl & 16) ? 0.55 + 0.3*Math.sin(T*18) : 1)*((r.fl & 128) ? 0.5 : 1)], n*4); cD.set([1, 0.2, 0.15, (r.fl & 8) ? 0.18 + 0.12*Math.sin(T*10) : 0], n*4); lump(r, dt, n); n++; if (r.sp === ANGLER && GLOW && n < MAXD - 2) { const ca = Math.cos(ang), sa = Math.sin(ang), up = (ca < 0 ? -1 : 1)*0.262*len, fw = 0.43*len, k = 0.8 + 0.2*Math.sin(T*3.1 + r.id) + 0.08*Math.sin(T*17 + r.id*3); cA.set([r.x + fw*ca + up*sa, r.y + fw*sa - up*ca, len*0.95*k, 0], n*4); cB.set([GLOW.u, GLOW.v, GLOW.w, GLOW.h], n*4); cC.set([0, 0, HALF, fade*0.9], n*4); cD.set([0.55, 1, 0.82, 1], n*4); cE[n*2] = 0; cE[n*2 + 1] = 0; n++; } if (!near && b.alive && Math.hypot(r.x - mx, r.y - my) < myLen*0.42 + r.len*0.45 && G.canEat(myLen, r.sp, r.len, puffed) && !(r.fl & 4)) near = true;
+        cA.set([r.x, r.y, len, ang], n*4); cB.set([open ? a.u2 : a.u, open ? a.v2 : a.v, a.w, a.h], n*4); cC.set([r.phase, (kind === 'puffer' && puffed ? 3 : WAY[r.sp]) + Math.min(0.2, sw), half, fade*((r.fl & 16) ? 0.55 + 0.3*Math.sin(T*18) : 1)*((r.fl & 128) ? 0.5 : 1)], n*4); cD.set([1, 0.2, 0.15, (r.fl & 8) ? 0.18 + 0.12*Math.sin(T*10) : 0], n*4); lump(r, dt, n); n++; if (r.sp === ANGLER && GLOW && n < MAXD - 2) { const ca = Math.cos(ang), sa = Math.sin(ang), up = (ca < 0 ? -1 : 1)*0.262*len, fw = 0.43*len, k = 0.8 + 0.2*Math.sin(T*3.1 + r.id) + 0.08*Math.sin(T*17 + r.id*3); cA.set([r.x + fw*ca + up*sa, r.y + fw*sa - up*ca, len*0.95*k, 0], n*4); cB.set([GLOW.u, GLOW.v, GLOW.w, GLOW.h], n*4); cC.set([0, 3, HALF, fade*0.9], n*4); cD.set([0.55, 1, 0.82, 1], n*4); cE[n*2] = 0; cE[n*2 + 1] = 0; n++; } if (!near && b.alive && Math.hypot(r.x - mx, r.y - my) < myLen*0.42 + r.len*0.45 && G.canEat(myLen, r.sp, r.len, puffed) && !(r.fl & 4)) near = true;
         if ((r.fl & 8) && warn < 4) { const el = warnEls[warn] || (warnEls[warn] = Object.assign(document.createElement('div'), { className: 'warn', textContent: '!' })); if (!el.parentNode) $('tags').appendChild(el); const sx = clamp(((r.x - VIEW.x)/VIEW.hw*0.5 + 0.5)*innerWidth, 20, innerWidth - 20), sy = clamp(((r.y - r.len*0.35 - VIEW.y)/VIEW.hh*0.5 + 0.5)*innerHeight, 110, innerHeight - 130); el.style.left = sx + 'px'; el.style.top = sy + 'px'; el.style.display = ''; warn++; }
         if ((r.fl & 4) && tags < 8) { const el = tagEls[tags] || (tagEls[tags] = Object.assign(document.createElement('div'), { className: 'tag' })); if (!el.parentNode) $('tags').appendChild(el); const ro = ROSTER.get(r.id); el.textContent = ro ? ro.name : ''; el.style.color = r.len*G.EAT >= myLen ? '#ff9a8a' : myLen*G.EAT >= r.len ? '#b8ffa0' : '#fff'; el.style.left = ((r.x - VIEW.x)/VIEW.hw*0.5 + 0.5)*innerWidth + 'px'; el.style.top = ((r.y - r.len*0.4 - VIEW.y)/VIEW.hh*0.5 + 0.5)*innerHeight + 'px'; el.style.display = ''; tags++; } }
       for (let i = warn; i < warnEls.length; i++) warnEls[i].style.display = 'none'; for (let i = tags; i < tagEls.length; i++) tagEls[i].style.display = 'none';
       // me, on top of everyone
       if (b.alive) { const sp = G.STAGES[b.stage], a = AT[sp]; ME.phase += dt*(3 + p.v*2.2/Math.max(0.3, Math.sqrt(p.len))); if (!(ME.phase < 6283)) ME.phase = ME.phase > 0 ? ME.phase - 6283.185 : 0; if (ME.open > 0) ME.open -= dt; if (ME.flash > 0) ME.flash -= dt; n = bits(n, dt, true); const open = ME.open > 0 || near, inv = b.inv > 0.05;
-        cA.set([ME.sx, ME.sy, p.len, ME.sa], n*4); cB.set([open ? a.u2 : a.u, open ? a.v2 : a.v, a.w, a.h], n*4); cC.set([ME.phase, 0.022 + Math.min(0.05, p.v/(G.cruise(p.len)*14)), a.box, (inv ? 0.75 + 0.25*Math.sin(T*16) : 1)*(b.hid ? 0.6 : 1)], n*4); cD.set([1, 0.15, 0.1, clamp(ME.flash*1.6, 0, 0.7)], n*4); lump(ME, dt, n); n++;
+        cA.set([ME.sx, ME.sy, p.len, ME.sa], n*4); cB.set([open ? a.u2 : a.u, open ? a.v2 : a.v, a.w, a.h], n*4); cC.set([ME.phase, WAY[sp] + 0.022 + Math.min(0.05, p.v/(G.cruise(p.len)*14)), a.box, (inv ? 0.75 + 0.25*Math.sin(T*16) : 1)*(b.hid ? 0.6 : 1)], n*4); cD.set([1, 0.15, 0.1, clamp(ME.flash*1.6, 0, 0.7)], n*4); lump(ME, dt, n); n++;
         { const el = $('me'); if (meT > 0) { meT -= dt; el.style.display = ''; el.style.left = ((ME.sx - VIEW.x)/VIEW.hw*0.5 + 0.5)*innerWidth + 'px'; el.style.top = ((ME.sy - p.len*0.45 - VIEW.y)/VIEW.hh*0.5 + 0.5)*innerHeight + 'px'; el.style.opacity = Math.min(1, meT); } else el.style.display = 'none'; }
         if (p.dashing && Math.random() < dt*40) puff(ME.sx - Math.cos(ME.sa)*p.len*0.45, ME.sy - Math.sin(ME.sa)*p.len*0.45, 1, p.len*0.35); }
       // the panel
