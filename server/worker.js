@@ -54,8 +54,8 @@ export class Sea {
   onMessage(ws, data) { const v = this.socks.get(ws); if (!v || typeof data !== 'string' || data.length > 300) return; let m; try { m = JSON.parse(data); } catch (e) { return; } v.seen = Date.now(); const p = v.p;
     if (m.t === 'o') this.O && this.O.order(p, m.s | 0, (+m.x || 0)/100, (+m.y || 0)/100, !!m.d, +m.l || 0, (+m.a || 50)/100);
     else if (m.t === 'p') this.send(ws, { t: 'q', c: m.c });
-    else if (m.t === 'again' && this.O && !p.alive && p.dead > 0.8) this.O.rise(p, Math.max(0, p.stage - 3)); }
-  keep(v) { const p = v.p; return this.state.storage.put('u:' + v.id, { at: Date.now(), stage: p.alive ? p.stage : Math.max(0, p.stage - 3), mass: p.alive ? p.mass : 0, score: p.score, best: p.best, eaten: p.eaten }); }
+    else if (m.t === 'again' && this.O && !p.alive && p.dead > 0.8) this.O.rise(p, Math.max(0, p.stage - 1)); }
+  keep(v) { const p = v.p; return this.state.storage.put('u:' + v.id, { at: Date.now(), stage: p.alive ? p.stage : Math.max(0, p.stage - 1), mass: p.alive ? p.mass : 0, score: p.score, best: p.best, eaten: p.eaten }); }
   leave(ws) { const v = this.socks.get(ws); if (!v) return; this.socks.delete(ws); try { ws.close(); } catch (e) {} this.keep(v).catch(() => {}); if (this.O) this.O.leave(v.p);
     if (!this.socks.size) { clearInterval(this.timer); this.timer = null; this.O = null; } }
   tick() { const O = this.O; if (!O) return; const t = Date.now(); this.acc += Math.min(400, t - this.last); this.last = t; let n = 0;

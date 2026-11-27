@@ -1,8 +1,8 @@
 // The phone's side: draws the ocean, reads the fingers, and talks either to the shared ocean on the server
 // or to a private one that runs right here when there is no connection.
 import * as THREE from 'three';
-import * as G from './sim.js?v=0.3';
-import { paint, paintDecor, HALF } from './art.js?v=0.3';
+import * as G from './sim.js?v=0.4';
+import { paint, paintDecor, HALF } from './art.js?v=0.4';
 
 const $ = (id) => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI*2, lerp = (a, b, t) => a + (b - a)*t;
 const wrapA = (a) => { a %= TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
@@ -108,7 +108,7 @@ const ENT = new Map(), ROSTER = new Map();
 const ME = { base: null, tick: 0, fresh: false, p: { x: 0, y: 0, a: 0, v: 0, len: 0.5, dash: 1, stun: 0, rest: 0, kx: 0, ky: 0, dashing: false }, sx: 0, sy: 0, sa: 0, ex: 0, ey: 0, log: [], phase: 0, open: 0, id: 0, stage: -1, zone: -1, hp: 3, flash: 0, deadAt: 0, shown: false };
 function localLink() { const O = new G.Ocean(), p = O.join('me', NAME); let acc = 0; ME.id = p.id;
   return { kind: 'local', lead: 0, rtt: 0, O, p, step(dt, now) { acc = Math.min(acc + dt, 0.25); while (acc >= G.TICK) { acc -= G.TICK; O.step(); if (O.tick % 2 === 0 || p.ev.length) onLook(O.look(p), now); if (O.tick % 20 === 0) onRoster(O.roster()); } },
-    order(seq, ax, ay, dash, lag) { O.order(p, seq, ax, ay, dash, lag, VIEW.asp); }, again() { O.rise(p, Math.max(0, p.stage - 3)); }, close() {} }; }
+    order(seq, ax, ay, dash, lag) { O.order(p, seq, ax, ay, dash, lag, VIEW.asp); }, again() { O.rise(p, Math.max(0, p.stage - 1)); }, close() {} }; }
 function netLink(onFail) { const proto = location.protocol === 'https:' ? 'wss:' : 'ws:', init = TG ? TG.initData : 'guest:' + (store.get('gl_guest') || (() => { const g = Math.random().toString(36).slice(2, 10); store.set('gl_guest', g); return g; })()) + ':' + NAME;
   const L = { kind: 'net', lead: 2, rtt: 120, rA: 1e9, rB: 1e9, rT: 0, ok: false, ws: null, pingT: 0, step(dt, now) { if (L.ok && now - L.pingT > 1500) { L.pingT = now; L.send({ t: 'p', c: now }); } },
     send(m) { if (L.ws && L.ws.readyState === 1) L.ws.send(JSON.stringify(m)); }, order(seq, ax, ay, dash, lag) { L.send({ t: 'o', s: seq, x: Math.round(ax*100), y: Math.round(ay*100), d: dash ? 1 : 0, l: lag, a: Math.round(VIEW.asp*100) }); }, again() { L.send({ t: 'again' }); }, close() { L.dead = true; try { L.ws.close(); } catch (e) {} } };
@@ -180,7 +180,7 @@ function start(kind) { audio(); if (LINK) LINK.close(); ENT.clear(); ROSTER.clea
   else { $('net').textContent = 'Соединяюсь…'; LINK = netLink((why) => { if (RUN && LINK && LINK.kind === 'net') { home(); $('net').textContent = 'Связь с океаном потеряна (' + why + ')'; } else { $('net').textContent = 'Общий океан недоступен (' + why + ') — ныряю в свой'; start('local'); } }); LINK.onOpen = () => { $('net').textContent = ''; go(); }; } }
 function home() { RUN = false; if (LINK) LINK.close(); LINK = null; ENT.clear(); ME.base = null; ME.shown = false; $('hud').classList.add('hide'); $('pad').classList.add('hide'); $('over').classList.add('hide'); $('menu').classList.remove('hide'); ladder(); }
 function over() { const b = ME.base; $('over').classList.remove('hide'); $('pad').classList.add('hide'); thumb($('oPic'), ME.killSp != null && AT[ME.killSp] ? ME.killSp : G.STAGES[b.stage], true); $('oTitle').textContent = 'Тебя съели'; $('oSub').textContent = 'Это был(а) ' + killer;
-  $('oRows').innerHTML = 'Дорос до: <b>' + G.SPECIES[G.STAGES[b.best]].ru + '</b> (' + (b.best + 1) + ' из ' + G.STAGES.length + ')<br>Очки: <b>' + b.score + '</b> · съел: <b>' + b.eaten + '</b>'; $('oAgain').textContent = b.stage >= 3 ? 'Вернуться (на 3 ступени ниже)' : 'Ещё раз';
+  $('oRows').innerHTML = 'Дорос до: <b>' + G.SPECIES[G.STAGES[b.best]].ru + '</b> (' + (b.best + 1) + ' из ' + G.STAGES.length + ')<br>Очки: <b>' + b.score + '</b> · съел: <b>' + b.eaten + '</b>'; $('oAgain').textContent = b.stage >= 1 ? 'Вернуться (на ступень ниже)' : 'Ещё раз';
   if (b.best > best.stage) { best.stage = b.best; store.set('gl_stage', b.best); } if (b.score > best.score) { best.score = b.score; store.set('gl_score', b.score); } }
 const HERE = /workers\.dev$|^localhost$|^127\./.test(location.hostname);   // anywhere else (a preview page) there is no server: dive into the private ocean at once
 $('goPlay').onclick = () => start(HERE ? 'net' : 'local'); if (!HERE) $('goSolo').classList.add('hide'); $('goSolo').onclick = () => start('local'); $('oMenu').onclick = home; $('quit').onclick = home;
