@@ -1,8 +1,8 @@
 // The phone's side: draws the ocean, reads the fingers, and talks either to the shared ocean on the server
 // or to a private one that runs right here when there is no connection.
 import * as THREE from 'three';
-import * as G from './sim.js?v=0.1';
-import { paint, paintDecor, HALF } from './art.js?v=0.1';
+import * as G from './sim.js?v=0.2';
+import { paint, paintDecor, HALF } from './art.js?v=0.2';
 
 const $ = (id) => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI*2, lerp = (a, b, t) => a + (b - a)*t;
 const wrapA = (a) => { a %= TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
@@ -131,30 +131,33 @@ function pop(x, y, text, col) { const el = document.createElement('div'); el.cla
 function happen(s) { for (const e of s.ev) { const who = ENT.get(e[2]);
     if (e[0] === 1) { const x = who ? who.x : ME.sx, y = who ? who.y : ME.sy, big = who && who.len > ME.p.len*0.45; puff(x, y, big ? 9 : 4, ME.p.len*0.5); if (big) puff(x, y, 6, ME.p.len*0.35, 1, 1.5); pop(x, y, '+' + e[3]); SFX.bite(ME.p.len > 4); ME.open = 0.22; if (big) shake = Math.max(shake, 0.25); if (e[1] >= 3) { const c = $('combo'); c.textContent = 'x' + e[1]; c.classList.add('on'); comboT = 1.2; } if (who) ENT.delete(e[2]); }
     else if (e[0] === 2) { ME.flash = 0.5; shake = 0.7; const th = e[1] >= 3 ? G.THINGS[e[3]] : null; if (th) puff(th.x, th.y - th.h*0.6, 8, Math.max(0.5, ME.p.len*0.5));
-      if (e[1] === 1 || e[1] === 5 || e[1] === 6) { SFX.sting(); hint(e[1] === 1 ? 'Медуза жжётся! Её можно есть, только когда вырастешь' : e[1] === 5 ? 'Актиния жалит всех, кроме рыбы-клоуна — ему она дом' : 'Огненный коралл жжётся — не задевай жёлтые ветки', 3.5); } else { SFX.hurt(); if (e[1] === 3) hint('Морской ёж! Не задевай иглы', 3); if (e[1] === 4) hint('Червь-боббит прячется в песке и хватает тех, кто проплывает над ним', 4); if (e[1] === 0 && ME.p.len < 2.5) hint('Спрячься в кораллах или водорослях — хищник тебя потеряет', 4); $('vig').style.opacity = 0.85; setTimeout(() => { $('vig').style.opacity = 0; }, 260); } if (TG && TG.HapticFeedback) try { TG.HapticFeedback.impactOccurred('heavy'); } catch (x) {} }
+      if (e[1] === 1 || e[1] === 5 || e[1] === 6) { SFX.sting(); hint(e[1] === 1 ? 'Медуза жжётся! Её можно есть, только когда вырастешь' : 'Актиния жалит всех, кроме рыбы-клоуна — ему она дом. Кораллы и водоросли безопасны', 3.5); } else { SFX.hurt(); if (e[1] === 3) hint('Морской ёж! Не задевай иглы', 3); if (e[1] === 4) hint('Червь-боббит прячется в песке и хватает тех, кто проплывает над ним', 4); if (e[1] === 0 && ME.p.len < 2.5) hint('Спрячься в кораллах или водорослях — хищник тебя потеряет', 4); $('vig').style.opacity = 0.85; setTimeout(() => { $('vig').style.opacity = 0; }, 260); } if (TG && TG.HapticFeedback) try { TG.HapticFeedback.impactOccurred('heavy'); } catch (x) {} }
     else if (e[0] === 3) { const S = G.SPECIES[G.STAGES[e[1]]]; const el = toast('<canvas width="300" height="152"></canvas>Ты теперь — ' + S.ru + '!<small>ступень ' + (e[1] + 1) + ' из ' + G.STAGES.length + '</small>', 3); thumb(el.querySelector('canvas'), S.i, false); SFX.grow(); puff(ME.sx, ME.sy, 26, ME.p.len*1.6); if (TG && TG.HapticFeedback) try { TG.HapticFeedback.notificationOccurred('success'); } catch (x) {} }
     else if (e[0] === 4) { const S = G.SPECIES[e[3]] || { ru: e[3] === 250 ? 'морской ёж' : e[3] === 251 ? 'червь-боббит' : 'кто-то' }, pl = e[1] ? ROSTER.get(e[2]) : null; killer = pl ? pl.name + ' (' + S.ru + ')' : S.ru; ME.killSp = e[3]; ME.deadAt = performance.now(); SFX.over(); }
     else if (e[0] === 5) { const pl = ROSTER.get(e[2]); toast('Ты съел игрока' + (pl ? ' ' + pl.name : '') + '!', 2.2); } } }
 
 // ---------- fingers
-const CTL = { ax: 0, ay: 0, dash: false, id: -1, ox: 0, oy: 0, keys: {}, mouse: false, sentAt: 0, last: '' };
+const CTL = { ax: 0, ay: 0, dash: false, id: -1, ox: 0, oy: 0, keys: {}, mouse: false, mx: -1, my: -1, md: false, sentAt: 0, last: '' };
 const pad = $('pad'), stick = $('stick'), knob = $('knob');
-pad.addEventListener('pointerdown', (e) => { audio(); if (e.target.closest('#bDash')) return; if (CTL.id !== -1) return; CTL.id = e.pointerId; CTL.ox = e.clientX; CTL.oy = e.clientY; CTL.mouse = e.pointerType === 'mouse'; if (!CTL.mouse) { stick.classList.remove('hide'); stick.style.left = e.clientX + 'px'; stick.style.top = e.clientY + 'px'; knob.style.transform = ''; } else aim(e); try { pad.setPointerCapture(e.pointerId); } catch (x) {} });
+pad.addEventListener('pointerdown', (e) => { audio(); if (e.target.closest('#bDash')) return; if (e.pointerType === 'mouse') { CTL.mouse = true; CTL.mx = e.clientX; CTL.my = e.clientY; CTL.md = true; return; } CTL.mouse = false; if (CTL.id !== -1) return; CTL.id = e.pointerId; CTL.ox = e.clientX; CTL.oy = e.clientY; CTL.mouse = e.pointerType === 'mouse'; if (!CTL.mouse) { stick.classList.remove('hide'); stick.style.left = e.clientX + 'px'; stick.style.top = e.clientY + 'px'; knob.style.transform = ''; } else aim(e); try { pad.setPointerCapture(e.pointerId); } catch (x) {} });
 function aim(e) { if (CTL.mouse) { const dx = e.clientX - innerWidth/2, dy = e.clientY - innerHeight/2, m = Math.hypot(dx, dy), k = Math.min(1, m/(Math.min(innerWidth, innerHeight)*0.22)); CTL.ax = m ? dx/m*k : 0; CTL.ay = m ? dy/m*k : 0; return; }
   let dx = e.clientX - CTL.ox, dy = e.clientY - CTL.oy; const m = Math.hypot(dx, dy), Rr = 48; if (m > Rr) { CTL.ox += dx*(1 - Rr/m)*0.6; CTL.oy += dy*(1 - Rr/m)*0.6; stick.style.left = CTL.ox + 'px'; stick.style.top = CTL.oy + 'px'; dx = e.clientX - CTL.ox; dy = e.clientY - CTL.oy; } const mm = Math.hypot(dx, dy), k = Math.min(1, mm/Rr); CTL.ax = mm > 4 ? dx/mm*k : 0; CTL.ay = mm > 4 ? dy/mm*k : 0; knob.style.transform = 'translate(' + clamp(dx, -Rr, Rr) + 'px,' + clamp(dy, -Rr, Rr) + 'px)'; }
-pad.addEventListener('pointermove', (e) => { if (e.pointerId === CTL.id) aim(e); });
-const up = (e) => { if (e.pointerId !== CTL.id) return; CTL.id = -1; CTL.ax = CTL.ay = 0; stick.classList.add('hide'); };
+pad.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') { CTL.mouse = true; CTL.mx = e.clientX; CTL.my = e.clientY; return; } if (e.pointerId === CTL.id) aim(e); });
+window.addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse') CTL.md = false; }); document.addEventListener('mouseleave', () => { CTL.mx = -1; });
+const up = (e) => { if (e.pointerType === 'mouse') { CTL.md = false; return; } if (e.pointerId !== CTL.id) return; CTL.id = -1; CTL.ax = CTL.ay = 0; stick.classList.add('hide'); };
 pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up);
 const bDash = $('bDash'); bDash.addEventListener('pointerdown', (e) => { audio(); e.preventDefault(); CTL.dash = true; try { bDash.setPointerCapture(e.pointerId); } catch (x) {} }); for (const ev of ['pointerup', 'pointercancel']) bDash.addEventListener(ev, () => { CTL.dash = false; });
-window.addEventListener('keydown', (e) => { CTL.keys[e.code] = true; if (e.code === 'Space') e.preventDefault(); }); window.addEventListener('keyup', (e) => { CTL.keys[e.code] = false; });
+window.addEventListener('keydown', (e) => { CTL.keys[e.code] = true; if (RUN && (e.code === 'Space' || e.code.startsWith('Arrow'))) e.preventDefault(); }); window.addEventListener('keyup', (e) => { CTL.keys[e.code] = false; if (RUN && e.code === 'Space') e.preventDefault(); });
 window.addEventListener('contextmenu', (e) => e.preventDefault());
-function orders(now) { let ax = CTL.ax, ay = CTL.ay, dash = CTL.dash; const K = CTL.keys, kx = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0), ky = (K.KeyS || K.ArrowDown ? 1 : 0) - (K.KeyW || K.ArrowUp ? 1 : 0); if (kx || ky) { const m = Math.hypot(kx, ky); ax = kx/m; ay = ky/m; } if (K.Space || K.ShiftLeft || K.ShiftRight) dash = true;
+function orders(now) { let ax = CTL.ax, ay = CTL.ay, dash = CTL.dash;
+  if (CTL.mouse) { ax = ay = 0; if (CTL.mx >= 0 && ME.shown) { const fx = ((ME.sx - VIEW.x)/VIEW.hw*0.5 + 0.5)*innerWidth, fy = ((ME.sy - VIEW.y)/VIEW.hh*0.5 + 0.5)*innerHeight, dx = CTL.mx - fx, dy = CTL.my - fy, m = Math.hypot(dx, dy), full = Math.min(innerWidth, innerHeight)*0.16, dead = Math.max(10, innerHeight/(VIEW.hh*2)*ME.p.len*0.35); if (m > dead) { const k = Math.min(1, (m - dead)/full); ax = dx/m*k; ay = dy/m*k; } } dash = dash || CTL.md; }
+  const K = CTL.keys, kx = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0), ky = (K.KeyS || K.ArrowDown ? 1 : 0) - (K.KeyW || K.ArrowUp ? 1 : 0); if (kx || ky) { const m = Math.hypot(kx, ky); ax = kx/m; ay = ky/m; } if (K.Space || K.ShiftLeft || K.ShiftRight) dash = true;
   const key = Math.round(ax*20) + ',' + Math.round(ay*20) + ',' + (dash ? 1 : 0); if (key !== CTL.last || now - CTL.sentAt > 120) { if (key !== CTL.last && now - CTL.sentAt < 45) return; CTL.last = key; CTL.sentAt = now; SEQ = (SEQ + 1) & 65535; ME.log.push({ t: now, ax, ay, dash }); if (ME.log.length > 80) ME.log.shift();
     LINK.order(SEQ, ax, ay, dash, clamp(Math.round(CLK.depth + LINK.lead), 0, 7)); } }
 
 // my own fish does not wait for the server: from the last word about it, it is moved on by my own orders up to this very moment
 const TMP = {};
-function predict(now, dt) { const b = ME.base, p = ME.p; if (!b || CLK.off == null) return; const baseAt = CLK.off + ME.tick*G.TICK_MS, f = clamp((now - baseAt)/G.TICK_MS + LINK.lead, 0, 30), n = Math.floor(f), log = ME.log;
+function predict(now, dt) { const b = ME.base, p = ME.p; if (!b || CLK.off == null) return; const baseAt = CLK.off + ME.tick*G.TICK_MS, f = clamp((now - baseAt)/G.TICK_MS + LINK.lead, 0, 14), n = Math.floor(f), log = ME.log;
   p.x = b.x; p.y = b.y; p.a = b.a; p.v = b.v; p.len = b.len; p.dash = b.dash; p.stun = b.stun; p.rest = b.rest; p.kx = b.kx; p.ky = b.ky; p.dashing = b.dashing;
   while (log.length > 1 && (log[1].t - baseAt)/G.TICK_MS + LINK.lead <= 0) log.shift(); let li = 0, inp = log[0] || CTL, px = p.x, py = p.y, pa = p.a;
   if (b.alive) for (let i = 0; i <= n; i++) { while (li + 1 < log.length && (log[li + 1].t - baseAt)/G.TICK_MS + LINK.lead <= i) li++; inp = log[li] || inp; px = p.x; py = p.y; pa = p.a; G.swim(p, inp, G.TICK); }
@@ -171,7 +174,7 @@ const SWING = { drift: 0, jelly: 0, crab: 0.01, turtle: 0.015, giant: 0.022 };
 function ladder() { const el = $('ladder'); el.innerHTML = ''; G.STAGES.forEach((sp, i) => { const cv = document.createElement('canvas'); cv.width = 124; cv.height = 62; if (i <= best.stage) cv.className = 'on'; thumb(cv, sp, false); cv.title = G.SPECIES[sp].ru; el.appendChild(cv); });
   $('rec').textContent = best.score ? 'Рекорд: ' + G.SPECIES[G.STAGES[best.stage]].ru + ' · ' + best.score + ' очков' : ''; }
 function start(kind) { audio(); if (LINK) LINK.close(); ENT.clear(); ROSTER.clear(); CLK = G.playClock(); ME.base = null; ME.tick = 0; ME.shown = false; ME.log.length = 0; ME.stage = -1; ME.zone = -1; ME.deadAt = 0; ME.ex = ME.ey = 0; lastScore = 0;
-  const go = () => { RUN = true; $('menu').classList.add('hide'); $('over').classList.add('hide'); $('hud').classList.remove('hide'); $('pad').classList.remove('hide'); hint(matchMedia('(pointer: coarse)').matches ? 'Веди пальцем — куда плыть. Ешь тех, кто меньше тебя' : 'Зажми мышь или WASD — плыть, пробел — рывок', 6); };
+  const go = () => { RUN = true; $('menu').classList.add('hide'); $('over').classList.add('hide'); $('hud').classList.remove('hide'); $('pad').classList.remove('hide'); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); meT = 6; hint(matchMedia('(pointer: coarse)').matches ? 'Веди пальцем — куда плыть. Ешь тех, кто меньше тебя' : 'Рыба плывёт за курсором. Клик или пробел — рывок. Ешь тех, кто меньше', 7); };
   if (kind === 'local') { LINK = localLink(); go(); $('net').textContent = ''; }
   else { $('net').textContent = 'Соединяюсь…'; LINK = netLink((why) => { if (RUN && LINK && LINK.kind === 'net') { home(); $('net').textContent = 'Связь с океаном потеряна (' + why + ')'; } else { $('net').textContent = 'Общий океан недоступен (' + why + ') — ныряю в свой'; start('local'); } }); LINK.onOpen = () => { $('net').textContent = ''; go(); }; } }
 function home() { RUN = false; if (LINK) LINK.close(); LINK = null; ENT.clear(); ME.base = null; ME.shown = false; $('hud').classList.add('hide'); $('pad').classList.add('hide'); $('over').classList.add('hide'); $('menu').classList.remove('hide'); ladder(); }
@@ -180,7 +183,7 @@ function over() { const b = ME.base; $('over').classList.remove('hide'); $('pad'
   if (b.best > best.stage) { best.stage = b.best; store.set('gl_stage', b.best); } if (b.score > best.score) { best.score = b.score; store.set('gl_score', b.score); } }
 const HERE = /workers\.dev$|^localhost$|^127\./.test(location.hostname);   // anywhere else (a preview page) there is no server: dive into the private ocean at once
 $('goPlay').onclick = () => start(HERE ? 'net' : 'local'); if (!HERE) $('goSolo').classList.add('hide'); $('goSolo').onclick = () => start('local'); $('oMenu').onclick = home; $('quit').onclick = home;
-$('oAgain').onclick = () => { if (!LINK) return; LINK.again(); $('over').classList.add('hide'); $('pad').classList.remove('hide'); ME.deadAt = 0; ME.shown = false; };
+$('oAgain').onclick = () => { if (!LINK) return; LINK.again(); $('over').classList.add('hide'); $('pad').classList.remove('hide'); ME.deadAt = 0; ME.shown = false; meT = 5; $('oAgain').blur(); };
 $('mute').onclick = () => { MUTE = !MUTE; store.set('gl_mute', MUTE ? '1' : '0'); $('mute').textContent = MUTE ? '🔇' : '🔊'; }; $('mute').textContent = MUTE ? '🔇' : '🔊';
 
 // the strip at the top: the whole ocean end to end, with me and the others on it
@@ -188,27 +191,28 @@ const mapBg = document.createElement('canvas'); mapBg.width = 720; mapBg.height 
 function drawMap() { const c = $('map').getContext('2d'); c.drawImage(mapBg, 0, 0); for (const [id, r] of ROSTER) { if (id === ME.id || !r.alive) continue; c.fillStyle = '#ffd24a'; c.beginPath(); c.arc(r.x/G.WW*720, r.y/G.DEEP*40, 4, 0, TAU); c.fill(); } c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.lineWidth = 2; c.beginPath(); c.arc(ME.sx/G.WW*720, ME.sy/G.DEEP*40, 5, 0, TAU); c.fill(); c.stroke(); }
 
 // ---------- a frame
-let last = performance.now(), T = 0, mapT = 0, hudKey = '', warnEls = [], tagEls = [];
+let last = performance.now(), T = 0, mapT = 0, hudKey = '', warnEls = [], tagEls = [], meT = 0;
 const order = [];
 function frame(now) { requestAnimationFrame(frame); if (document.hidden) { last = now; return; } if (CAP && now - last < CAP) return; const dt = Math.min(0.1, (now - last)/1000), t0 = performance.now(); last = now; T += dt; U.uT.value = T;
   let n = 0;
   if (RUN && LINK) { LINK.step(dt, now); orders(now); predict(now, dt); const b = ME.base;
     if (b && ME.shown) { const p = ME.p, vh = G.viewH(p.len)*(VIEW.asp > 1.3 ? 0.62 : 1), k = 1 - Math.exp(-dt*1.6); VIEW.hh = lerp(VIEW.hh, vh/2, k); VIEW.hw = VIEW.hh*VIEW.asp;
-      const lead = p.len*0.6, tx = ME.sx + Math.cos(ME.sa)*lead*clamp(p.v/G.cruise(p.len), 0, 1.2), ty = ME.sy + Math.sin(ME.sa)*lead*clamp(p.v/G.cruise(p.len), 0, 1.2), kk = 1 - Math.exp(-dt*5); VIEW.x = lerp(VIEW.x, tx, Math.abs(tx - VIEW.x) > VIEW.hw*3 ? 1 : kk); VIEW.y = lerp(VIEW.y, ty, Math.abs(ty - VIEW.y) > VIEW.hh*3 ? 1 : kk);
+      const lead = p.v*0.1, tx = ME.sx + Math.cos(ME.sa)*lead, ty = ME.sy + Math.sin(ME.sa)*lead, kk = 1 - Math.exp(-dt*9); VIEW.x = lerp(VIEW.x, tx, Math.abs(tx - VIEW.x) > VIEW.hw*3 ? 1 : kk); VIEW.y = lerp(VIEW.y, ty, Math.abs(ty - VIEW.y) > VIEW.hh*3 ? 1 : kk);
       { const fl = G.floorAt(clamp(VIEW.x, 0, G.WW)), lo = VIEW.hh*0.72, hi = fl - VIEW.hh*0.5; VIEW.y = hi < lo ? (lo + hi)/2 : clamp(VIEW.y, lo, hi); }   // not too much sky, not too much sand
       VIEW.x = clamp(VIEW.x, VIEW.hw*0.6, G.WW - VIEW.hw*0.6);
       // everybody else, at the moment the clock says
       const pt = G.clockNow(CLK, now); order.length = 0; for (const r of ENT.values()) { place(r, pt); order.push(r); } order.sort((a, b) => b.len - a.len);
       let warn = 0, tags = 0; const myLen = p.len;
-      for (const r of order) { if (n >= MAXD - 1) break; const S = G.SPECIES[r.sp], a = AT[r.sp]; if (!a) continue; const kind = S.kind, puffed = r.fl & 2, open = (r.fl & 1) || puffed; r.phase += dt*(3 + (r.sp1 || 0)*5/Math.max(0.3, r.len)); let ang = r.a, len = r.len, half = a.box, sw = SWING[kind] ?? (0.02 + Math.min(0.05, (r.sp1 || 0)/(G.cruise(r.len)*14)));
+      for (const r of order) { if (n >= MAXD - 1) break; const S = G.SPECIES[r.sp], a = AT[r.sp]; if (!a) continue; const kind = S.kind, puffed = r.fl & 2, open = (r.fl & 1) || puffed; r.phase += dt*(3 + (r.sp1 || 0)*2.2/Math.max(0.3, Math.sqrt(r.len))); if (!(r.phase < 6283)) r.phase = r.phase > 0 ? r.phase - 6283.185 : 0; let ang = r.a, len = r.len, half = a.box, sw = SWING[kind] ?? (0.02 + Math.min(0.05, (r.sp1 || 0)/(G.cruise(r.len)*14)));
         if (kind === 'jelly') { half = a.box*(1 + 0.08*Math.sin(r.phase*0.8)); } if (kind === 'puffer' && puffed) len *= 1.25; const fade = clamp((now - r.born)/300, 0, 1);
         cA.set([r.x, r.y, len, ang], n*4); cB.set([open ? a.u2 : a.u, open ? a.v2 : a.v, a.w, a.h], n*4); cC.set([r.phase, sw, half, fade*((r.fl & 16) ? 0.55 + 0.3*Math.sin(T*18) : 1)*((r.fl & 128) ? 0.5 : 1)], n*4); cD.set([1, 0.2, 0.15, (r.fl & 8) ? 0.18 + 0.12*Math.sin(T*10) : 0], n*4); n++;
         if ((r.fl & 8) && warn < 4) { const el = warnEls[warn] || (warnEls[warn] = Object.assign(document.createElement('div'), { className: 'warn', textContent: '!' })); if (!el.parentNode) $('tags').appendChild(el); const sx = clamp(((r.x - VIEW.x)/VIEW.hw*0.5 + 0.5)*innerWidth, 20, innerWidth - 20), sy = clamp(((r.y - r.len*0.35 - VIEW.y)/VIEW.hh*0.5 + 0.5)*innerHeight, 110, innerHeight - 130); el.style.left = sx + 'px'; el.style.top = sy + 'px'; el.style.display = ''; warn++; }
         if ((r.fl & 4) && tags < 8) { const el = tagEls[tags] || (tagEls[tags] = Object.assign(document.createElement('div'), { className: 'tag' })); if (!el.parentNode) $('tags').appendChild(el); const ro = ROSTER.get(r.id); el.textContent = ro ? ro.name : ''; el.style.color = r.len*G.EAT >= myLen ? '#ff9a8a' : myLen*G.EAT >= r.len ? '#b8ffa0' : '#fff'; el.style.left = ((r.x - VIEW.x)/VIEW.hw*0.5 + 0.5)*innerWidth + 'px'; el.style.top = ((r.y - r.len*0.4 - VIEW.y)/VIEW.hh*0.5 + 0.5)*innerHeight + 'px'; el.style.display = ''; tags++; } }
       for (let i = warn; i < warnEls.length; i++) warnEls[i].style.display = 'none'; for (let i = tags; i < tagEls.length; i++) tagEls[i].style.display = 'none';
       // me, on top of everyone
-      if (b.alive) { const sp = G.STAGES[b.stage], a = AT[sp]; ME.phase += dt*(4 + p.v*5/Math.max(0.3, p.len)); if (ME.open > 0) ME.open -= dt; if (ME.flash > 0) ME.flash -= dt; const open = ME.open > 0 || b.open, inv = b.inv > 0.05;
+      if (b.alive) { const sp = G.STAGES[b.stage], a = AT[sp]; ME.phase += dt*(4 + p.v*2.2/Math.max(0.3, Math.sqrt(p.len))); if (!(ME.phase < 6283)) ME.phase = ME.phase > 0 ? ME.phase - 6283.185 : 0; if (ME.open > 0) ME.open -= dt; if (ME.flash > 0) ME.flash -= dt; const open = ME.open > 0 || b.open, inv = b.inv > 0.05;
         cA.set([ME.sx, ME.sy, p.len, ME.sa], n*4); cB.set([open ? a.u2 : a.u, open ? a.v2 : a.v, a.w, a.h], n*4); cC.set([ME.phase, 0.022 + Math.min(0.05, p.v/(G.cruise(p.len)*14)), a.box, (inv ? 0.75 + 0.25*Math.sin(T*16) : 1)*(b.hid ? 0.6 : 1)], n*4); cD.set([1, 0.15, 0.1, clamp(ME.flash*1.6, 0, 0.7)], n*4); n++;
+        { const el = $('me'); if (meT > 0) { meT -= dt; el.style.display = ''; el.style.left = ((ME.sx - VIEW.x)/VIEW.hw*0.5 + 0.5)*innerWidth + 'px'; el.style.top = ((ME.sy - p.len*0.45 - VIEW.y)/VIEW.hh*0.5 + 0.5)*innerHeight + 'px'; el.style.opacity = Math.min(1, meT); } else el.style.display = 'none'; }
         if (p.dashing && Math.random() < dt*40) puff(ME.sx - Math.cos(ME.sa)*p.len*0.45, ME.sy - Math.sin(ME.sa)*p.len*0.45, 1, p.len*0.35); }
       // the panel
       const key = b.stage + '|' + b.hid + '|' + b.hp + '|' + Math.round(b.prog*100) + '|' + b.score + '|' + Math.round(b.dash*25) + '|' + p.dashing;
@@ -229,8 +233,8 @@ function frame(now) { requestAnimationFrame(frame); if (document.hidden) { last 
 const QF = []; let qT = -1, qMs = 0, CAP = 0, STATS = !!store.get('gl_stats');
 function quality(dt, ms, n) { qT += dt; if (qT < 0) return; QF.push(dt); qMs += ms; if (qT < 2) return; const m = QF.length, fps = m/qT; QF.sort((a, b) => a - b); const base = QF[Math.floor(m*0.2)], late = QF.filter((d) => d > base*1.6).length/m, slow = base > 0.0225;
   if ((late > 0.08 || slow) && m > 20 && !window.__noAdapt) { if (!slow && !CAP && base < 0.013) CAP = 12.5; else if (DPR > 1) { DPR = Math.max(1, DPR - 0.25); resize(); } }
-  if (STATS) $('stats').textContent = 'v' + G.VERSION + ' · ' + Math.round(fps) + ' fps · late ' + Math.round(late*100) + '% · ' + DPR.toFixed(2) + 'x' + (CAP ? ' · 60' : '') + ' · кадр ' + (qMs/m).toFixed(1) + ' мс · существ ' + n + (LINK && LINK.kind === 'net' ? ' · пинг ' + Math.round(LINK.rtt) + ' · запас ' + Math.round(CLK.depth*G.TICK_MS) + ' мс' : LINK ? ' · свой океан' : '');
+  if (STATS) $('stats').textContent = 'v' + G.VERSION + ' · ' + Math.round(fps) + ' fps · late ' + Math.round(late*100) + '% · ' + DPR.toFixed(2) + 'x' + (CAP ? ' · 60' : '') + ' · кадр ' + (qMs/m).toFixed(1) + ' мс · существ ' + n + (ME.base ? ' · я ' + [ME.sx, ME.sy, ME.p.len, ME.sa, ME.phase, VIEW.x, VIEW.y, VIEW.hh].map((v) => (+v).toFixed(1)).join(' ') + (ME.base.alive ? '' : ' мёртв') + (ME.base.hid ? ' скрыт' : '') : '') + (LINK && LINK.kind === 'net' ? ' · пинг ' + Math.round(LINK.rtt) + ' · запас ' + Math.round(CLK.depth*G.TICK_MS) + ' мс' : LINK ? ' · свой океан' : '');
   window.__q = { fps, late, dpr: DPR, ms: qMs/m, n }; qT = 0; qMs = 0; QF.length = 0; }
 $('ver').textContent = 'v' + G.VERSION; { let taps = 0, tapT = 0; $('ver').addEventListener('pointerdown', () => { const t = performance.now(); taps = t - tapT < 600 ? taps + 1 : 1; tapT = t; if (taps >= 3) { taps = 0; STATS = !STATS; store.set('gl_stats', STATS ? '1' : ''); $('stats').textContent = STATS ? 'считаю…' : ''; } }); }
 ladder(); requestAnimationFrame(frame);
-window.__gl = { G, VIEW, ME, ENT, CTL, start, get LINK() { return LINK; }, R, DECOR_N };
+window.__gl = { G, VIEW, ME, ENT, CTL, start, cg, get LINK() { return LINK; }, R, DECOR_N };

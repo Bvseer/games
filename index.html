@@ -31,6 +31,7 @@
   #hint { position: absolute; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 150px); text-align: center; font-size: 14px; font-weight: 600; text-shadow: 0 1px 4px #000c; opacity: 0; transition: opacity .4s; }
   #hint.on { opacity: .95; }
   #hid { position: absolute; left: 0; right: 0; top: calc(env(safe-area-inset-top) + var(--tg-top, 0px) + 84px); text-align: center; font-size: 13px; font-weight: 700; color: #c8ffd8; text-shadow: 0 1px 4px #000c; }
+  #me { position: absolute; transform: translate(-50%, -100%); font-size: 18px; color: #fff; text-shadow: 0 1px 4px #000c; pointer-events: none; }
   #combo { position: absolute; left: 0; right: 0; top: 36%; text-align: center; font-size: 26px; font-weight: 900; color: #ffe27a; text-shadow: 0 2px 6px #000b; opacity: 0; transition: opacity .2s; }
   #combo.on { opacity: 1; }
   #vig { position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 90px 30px #c00000; opacity: 0; transition: opacity .25s; }
@@ -66,7 +67,7 @@
     <div id="right"><div id="hearts"><i>❤</i><i>❤</i><i>❤</i></div><div id="score">0</div></div></div>
   <canvas id="map" width="720" height="40"></canvas>
   <div id="btns"><button id="mute">🔊</button><button id="quit">✕</button></div>
-  <div id="hid" class="hide">🪸 ты в укрытии — хищники не видят</div><div id="toast"></div><div id="combo"></div><div id="hint"></div><div id="tags"></div>
+  <div id="hid" class="hide">🪸 ты в укрытии — хищники не видят</div><div id="me" style="display:none">▼</div><div id="toast"></div><div id="combo"></div><div id="hint"></div><div id="tags"></div>
 </div>
 <div id="menu" class="screen">
   <h1>Глубина</h1>
@@ -84,6 +85,6 @@
   <button id="oMenu" class="ghost">В меню</button>
 </div>
 <div id="ver"></div><div id="stats"></div>
-<script type="module" src="./game.js?v=0.1"></script>
+<script type="module" src="./game.js?v=0.2"></script>
 </body>
 </html>

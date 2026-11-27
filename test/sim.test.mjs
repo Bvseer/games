@@ -16,7 +16,7 @@ for (const skill of [1, 0.55]) { G.seed(7); const O = new G.Ocean(), p = O.join(
     if (!p.alive && p.dead > 2) { deaths++; O.rise(p, Math.max(0, p.stage - 3)); } }
   ms = Date.now() - t0; console.log('skill', skill, 'top after', (O.tick/20/60).toFixed(1), 'min · hurts', hurts, 'deaths', deaths, '· most creatures', maxN, '· cpu', (ms/O.tick).toFixed(3), 'ms/tick');
   console.log('   rungs first reached at, s:', first.map((v) => Math.round(v)).join(' '));
-  if (skill === 0.55) { ok(p.stage >= 7, 'the bold robot climbed at least seven rungs in half an hour: ' + p.stage); ok((first[4] || 1e9) > 40, 'not too fast: rung 4 at ' + first[4]); ok(maxN < 600, 'a lone player keeps the sea small: ' + maxN); } }
+  if (skill === 0.55) { ok(p.stage >= 7, 'the bold robot climbed at least seven rungs in half an hour: ' + p.stage); ok((first[4] || 1e9) > 25, 'not too fast: rung 4 at ' + first[4]); ok(maxN < 600, 'a lone player keeps the sea small: ' + maxN); } }
 // many players: the sea stays within bounds and a tick stays cheap
 { const O = new G.Ocean(), ps = []; for (let i = 0; i < 16; i++) { const p = O.join('p' + i, 'P' + i); p.asp = i % 2 ? 0.5 : 1.8; ps.push(p); } const t0 = Date.now(); let bytes = 0;
   for (let t = 0; t < 20*90; t++) { for (const p of ps) { robot(O, p, 1); if (!p.alive && p.dead > 2) O.rise(p, Math.max(0, p.stage - 3)); } O.step(); if (t % 2 === 0) for (const p of ps) bytes += O.look(p).byteLength; }

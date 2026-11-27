@@ -3,12 +3,12 @@
 //
 // Lengths are in metres, y is depth (0 = the surface, growing downwards), angles in radians (0 = to the right, +y = down).
 
-export const VERSION = '0.1';
+export const VERSION = '0.2';
 export const TICK = 1/20, TICK_MS = 50;
 export const WW = 2400, DEEP = 256;          // the ocean: this long, and never deeper than this
 export const EAT = 0.75;                     // you can swallow what is no longer than this share of you
 export const MAXP = 24, MAXN = 1400;
-export const GROW = 0.1;                    // how much of what you swallow becomes you
+export const GROW = 0.065;                   // how much of what you swallow becomes you
 
 // ---------- who lives here. len = body length; v = how brisk (1 = like a player of that size); kind decides the behaviour
 //   drift: floats;  prey: wanders and runs from the bigger;  school: prey that keeps together;  pred: hunts the smaller
@@ -101,16 +101,16 @@ export const zoneOf = (x) => { const z = x/WW; for (let i = 0; i < ZONES.length;
 //   hide: a fish no longer than this share of the thing's width is out of the hunters' sight inside it
 //   sting: stuns · prick, bite: cost a heart · max: only those shorter than this (in widths) are touched
 export const THING = { coral1: { tall: 1, hide: 0.55 }, coral2: { tall: 1, hide: 0.55 }, coral3: { tall: 1, hide: 0.55 }, fan1: { tall: 1, hide: 0.4 }, fan2: { tall: 1, hide: 0.4 }, brain: { tall: 0.6 }, tubes: { tall: 1, hide: 0.3 }, tubes2: { tall: 1, hide: 0.3 },
-  anem: { tall: 1, sting: 1, max: 1.8, home: 'clown' }, anem2: { tall: 1, sting: 1, max: 1.8, home: 'clown' }, grass: { tall: 1, hide: 0.4 }, grass2: { tall: 1, hide: 0.4 }, rock1: { tall: 0.66 }, rock2: { tall: 0.84 }, rock3: { tall: 0.46 },
+  anem: { tall: 1, sting: 1, max: 1.3, home: 'clown' }, anem2: { tall: 1, sting: 1, max: 1.3, home: 'clown' }, grass: { tall: 1, hide: 0.4 }, grass2: { tall: 1, hide: 0.4 }, rock1: { tall: 0.66 }, rock2: { tall: 0.84 }, rock3: { tall: 0.46 },
   kelp: { tall: 4, hide: 0.85 }, kelp2: { tall: 4, hide: 0.85 }, fire: { tall: 0.9, sting: 1, max: 2.2 }, urchin: { tall: 0.8, prick: 1, max: 6 }, worm: { tall: 1.6, bite: 1, max: 2.2 } };
 export const THINGS = [], TCELL = 16, TB = [];
 { const hash = (n) => { const q = Math.sin(n*127.1 + 3.7)*43758.5453; return q - Math.floor(q); }, put = (k, x, w, sway, sink = 0.12) => { THINGS.push({ k, x, y: floorAt(x) + w*sink, w, h: w*THING[k].tall, sway, ph: hash(x)*6 }); };
   for (let x = 6, i = 0; x < WW - 6; i++) { const z = zoneOf(x), r = hash(i*1.37), r2 = hash(i*2.11 + 5), r3 = hash(i*0.73 + 9);
-    if (z === 0) { const k = ['coral1', 'coral2', 'coral3', 'fan1', 'fan2', 'brain', 'tubes', 'tubes2', 'anem', 'anem2', 'grass', 'grass2', 'rock3', 'rock1', 'coral3', 'coral1', 'fire', 'urchin', 'worm', 'coral2'][Math.floor(r*20)];
-      const w = k.startsWith('rock') ? 1.5 + r2*5 : k.startsWith('coral') ? 1.4 + r2*2.6 : k.startsWith('fan') ? 1 + r2*1.8 : k === 'urchin' ? 0.45 + r2*0.4 : k === 'worm' ? 0.5 + r2*0.3 : k === 'fire' ? 1 + r2*1.4 : 0.7 + r2*1.3; put(k, x, w, k.startsWith('grass') ? 0.08 : k.startsWith('anem') ? 0.05 : k.startsWith('fan') ? 0.02 : 0, k === 'worm' ? 0.5 : 0.12); x += 0.7 + r3*1.6; }
-    else if (z === 1) { const k = r < 0.55 ? ['rock1', 'rock2', 'rock3'][Math.floor(r2*3)] : r < 0.7 ? 'tubes' : r < 0.85 ? 'grass2' : r < 0.93 ? 'urchin' : 'worm'; put(k, x, k.startsWith('rock') ? 3 + r2*10 : k === 'urchin' ? 0.6 + r2*0.8 : k === 'worm' ? 0.8 + r2*0.6 : 1 + r2*2.5, k === 'grass2' ? 0.08 : 0, k === 'worm' ? 0.5 : 0.12); x += 3 + r3*8; }
-    else if (z === 2) { const k = r < 0.7 ? (r2 < 0.5 ? 'kelp' : 'kelp2') : r < 0.82 ? 'rock1' : r < 0.92 ? 'grass' : 'urchin'; put(k, x, k.startsWith('kelp') ? 3 + r3*4.5 : k === 'rock1' ? 3 + r2*7 : k === 'urchin' ? 0.7 + r2 : 1.5 + r2*2, k.startsWith('kelp') ? 0.05 : k === 'grass' ? 0.08 : 0, k.startsWith('kelp') ? 0.02 : 0.12); x += 1.3 + r3*2.4; }
-    else { const k = r < 0.72 ? 'rock2' : r < 0.9 ? 'tubes2' : 'worm'; put(k, x, k === 'rock2' ? 5 + r2*r2*22 : k === 'worm' ? 1.2 + r2*1.5 : 2 + r2*3, 0, k === 'worm' ? 0.5 : 0.12); x += 4 + r3*9; } }
+    if (z === 0) { const k = r3 < 0.012 ? 'worm' : ['coral1', 'coral2', 'coral3', 'fan1', 'fan2', 'brain', 'tubes', 'tubes2', 'coral1', 'coral2', 'grass', 'grass2', 'rock3', 'rock1', 'coral3', 'grass', 'brain', 'grass2', 'rock3', 'coral2', 'fan1', 'coral3', 'anem', 'urchin', 'anem2'][Math.floor(r*25)];
+      const w = k.startsWith('rock') ? 1.5 + r2*5 : k.startsWith('coral') ? 1.4 + r2*2.6 : k.startsWith('fan') ? 1 + r2*1.8 : k === 'urchin' ? 0.45 + r2*0.4 : k === 'worm' ? 0.5 + r2*0.3 : 0.7 + r2*1.3; put(k, x, w, k.startsWith('grass') ? 0.08 : k.startsWith('anem') ? 0.05 : k.startsWith('fan') ? 0.02 : 0, k === 'worm' ? 0.5 : 0.12); x += 0.7 + r3*1.6; }
+    else if (z === 1) { const k = r < 0.6 ? ['rock1', 'rock2', 'rock3'][Math.floor(r2*3)] : r < 0.76 ? 'tubes' : r < 0.94 ? 'grass2' : r < 0.98 ? 'urchin' : 'worm'; put(k, x, k.startsWith('rock') ? 3 + r2*10 : k === 'urchin' ? 0.6 + r2*0.8 : k === 'worm' ? 0.8 + r2*0.6 : 1 + r2*2.5, k === 'grass2' ? 0.08 : 0, k === 'worm' ? 0.5 : 0.12); x += 3 + r3*8; }
+    else if (z === 2) { const k = r < 0.72 ? (r2 < 0.5 ? 'kelp' : 'kelp2') : r < 0.84 ? 'rock1' : r < 0.97 ? 'grass' : 'urchin'; put(k, x, k.startsWith('kelp') ? 3 + r3*4.5 : k === 'rock1' ? 3 + r2*7 : k === 'urchin' ? 0.7 + r2 : 1.5 + r2*2, k.startsWith('kelp') ? 0.05 : k === 'grass' ? 0.08 : 0, k.startsWith('kelp') ? 0.02 : 0.12); x += 1.3 + r3*2.4; }
+    else { const k = r < 0.76 ? 'rock2' : r < 0.95 ? 'tubes2' : 'worm'; put(k, x, k === 'rock2' ? 5 + r2*r2*22 : k === 'worm' ? 1.2 + r2*1.5 : 2 + r2*3, 0, k === 'worm' ? 0.5 : 0.12); x += 4 + r3*9; } }
   for (let i = 0; i < Math.ceil(WW/TCELL); i++) TB.push([]); THINGS.forEach((t, i) => { for (let c = Math.floor((t.x - t.w/2 - 1)/TCELL); c <= Math.floor((t.x + t.w/2 + 1)/TCELL); c++) if (TB[c]) TB[c].push(i); }); }
 
 // ---------- how fast things of a given length swim, turn and see
@@ -126,9 +126,9 @@ export function canEat(len, sp, elen, puffed) { const k = SPECIES[sp].kind; if (
 // p: { x, y, a, v, len, dash, stun, rest }   inp: { ax, ay (a stick, length 0..1), dash }
 export function swim(p, inp, dt) { const m = Math.min(1, Math.hypot(inp.ax, inp.ay)), c = cruise(p.len), slow = p.stun > 0 ? 0.35 : 1; let want = c*0.1;
   let going = !!inp.dash && m > 0.05 && p.stun <= 0 && (p.dashing ? p.dash > 0 : p.dash > 0.2);
-  if (m > 0.05) { const da = wrapA(Math.atan2(inp.ay, inp.ax) - p.a), w = turnRate(p.len)*(going ? 0.7 : 1)*slow*dt; p.a = wrapA(p.a + clamp(da, -w, w)); want = c*(0.2 + 0.8*m)*(going ? DASH : 1)*Math.max(0.35, Math.cos(da*0.5)); }
+  if (m > 0.05) { const da = wrapA(Math.atan2(inp.ay, inp.ax) - p.a), w = turnRate(p.len)*1.35*(going ? 0.8 : 1)*slow*dt; p.a = wrapA(p.a + clamp(da, -w, w)); want = c*(0.15 + 0.85*m)*(going ? DASH : 1)*Math.max(0.6, Math.cos(da*0.5)); }
   p.dashing = going; if (going) { p.dash = Math.max(0, p.dash - dt/DASH_T); p.rest = 0.5; } else if (p.rest > 0) p.rest -= dt; else p.dash = Math.min(1, p.dash + dt/DASH_BACK);
-  if (p.stun > 0) p.stun -= dt; want *= slow; p.v += (want - p.v)*Math.min(1, dt*(want > p.v ? 6 : 3.5));
+  if (p.stun > 0) p.stun -= dt; want *= slow; p.v += (want - p.v)*Math.min(1, dt*(want > p.v ? 10 : 6));
   p.x += Math.cos(p.a)*p.v*dt + (p.kx || 0)*dt; p.y += Math.sin(p.a)*p.v*dt + (p.ky || 0)*dt; if (p.kx || p.ky) { const f = Math.max(0, 1 - dt*4); p.kx *= f; p.ky *= f; if (Math.abs(p.kx) + Math.abs(p.ky) < 0.05) p.kx = p.ky = 0; }
   hold(p); }
 // keep a body inside the water: under the surface, over the seabed, between the cliffs
@@ -145,11 +145,11 @@ export class Ocean {
   id() { let i = this.nextId; this.nextId = i >= 65000 ? 1 : i + 1; return i; }
 
   // ----- players
-  join(key, name) { const p = { key, name, id: this.id(), isP: true, x: 0, y: 0, a: 0, v: 0, len: STAGE_LEN[0], mass: STAGE_LEN[0]**2, stage: 0, sp: STAGES[0], hp: 3, dash: 1, rest: 0, stun: 0, inv: 0, kx: 0, ky: 0, dashing: false, combo: 0, comboT: 0, score: 0, eaten: 0, best: 0, alive: false, dead: 0, heal: 0, open: 0, hid: false,
+  join(key, name) { const p = { key, name, id: this.id(), isP: true, x: 0, y: 0, a: 0, v: 0, len: STAGE_LEN[0], mass: STAGE_LEN[0]**2, stage: 0, sp: STAGES[0], hp: 3, dash: 1, rest: 0, stun: 0, inv: 0, kx: 0, ky: 0, dashing: false, combo: 0, comboT: 0, score: 0, eaten: 0, best: 0, alive: false, dead: 0, heal: 0, open: 0, hid: false, safe: 0, predT: 0,
       inp: { ax: 0, ay: 0, dash: false }, seq: 0, ev: [], asp: 0.5, lag: 0, near: [], hX: new Float32Array(8), hY: new Float32Array(8) }; this.P.push(p); this.rise(p, 0); return p; }
   leave(p) { const i = this.P.indexOf(p); if (i >= 0) this.P.splice(i, 1); }
   // come (back) to life: `stage` rungs up the ladder, somewhere quiet on the coral shelf
-  rise(p, stage) { p.stage = stage; p.sp = STAGES[stage]; p.len = STAGE_LEN[stage]; p.mass = p.len**2; p.hp = 3; p.alive = true; p.dead = 0; p.inv = 3; p.stun = 0; p.dash = 1; p.v = 0; p.kx = p.ky = 0; p.combo = 0; p.heal = 0;
+  rise(p, stage) { p.stage = stage; p.sp = STAGES[stage]; p.len = STAGE_LEN[stage]; p.mass = p.len**2; p.hp = 3; p.alive = true; p.dead = 0; p.inv = 3; p.safe = stage < 4 ? 12 : 6; p.predT = 0; p.stun = 0; p.dash = 1; p.v = 0; p.kx = p.ky = 0; p.combo = 0; p.heal = 0;
     for (let k = 0; k < 20; k++) { p.x = stage < 6 ? rr(80, WW*0.2) : rr(WW*0.25, WW*0.7); p.y = rr(6, floorAt(p.x) - 4 - p.len); if (!this.N.some((n) => SPECIES[n.sp].kind === 'pred' && n.len*EAT >= p.len && Math.hypot(n.x - p.x, n.y - p.y) < viewH(p.len))) break; } p.a = rnd() < 0.5 ? 0 : Math.PI; hold(p); p.hX.fill(p.x); p.hY.fill(p.y); }
   // lag: how many ticks behind the present this player sees everybody else (its line and its smoothing together)
   order(p, seq, ax, ay, dash, lag, asp) { p.seq = seq; if (lag != null) p.lag = clamp(Math.round(lag) || 0, 0, 7); if (asp) p.asp = clamp(+asp || 0.5, 0.4, 2.4); const m = Math.hypot(ax, ay); if (m > 1) { ax /= m; ay /= m; } p.inp.ax = ax || 0; p.inp.ay = ay || 0; p.inp.dash = !!dash; }
@@ -163,7 +163,7 @@ export class Ocean {
   // sight and taken away when nobody is near, so a big ocean costs no more than the players in it.
   stock(p) { const L = p.len, vh = viewH(L), hy = vh*0.5, hx = vh*clamp(p.asp || 0.5, 0.4, 2.4)*0.5, cnt = [0, 0, 0, 0, 0]; let near = 0;
     for (const n of p.near) { if (Math.abs(n.x - p.x) > hx*1.8 || Math.abs(n.y - p.y) > hy*1.8) continue; near++; const r = n.len/L, K = SPECIES[n.sp].kind; cnt[r <= 0.3 ? 0 : r <= EAT ? 1 : r < 1/EAT ? 2 : (K === 'pred' ? 3 : 4)]++; }
-    const area = clamp(hx/hy, 0.6, 1.6), want = [(p.stage < 5 ? 30 : 20)*area, 12*area, 6*area, (p.stage < 2 ? 1 : p.stage < 9 ? 2 : 3)*area, 1.2]; if (near > 90) return;
+    const area = clamp(hx/hy, 0.6, 1.6), want = [(p.stage < 5 ? 30 : 20)*area, 12*area, 6*area, (p.safe > 0 || this.tick < (p.predT || 0) ? 0 : p.stage < 4 ? 1 : p.stage < 12 ? 2 : 3)*area, 1.2]; if (near > 90) return;
     const zx = p.x/WW, todo = [0, 1, 2, 3, 4].filter((i) => cnt[i] < want[i]).sort((a, b) => cnt[a]/want[a] - cnt[b]/want[b]);
     for (const cls of todo) { const lo = [0.07, 0.3, EAT + 0.02, 1/EAT + 0.03, 1.4][cls]*L, hi = [0.3, EAT, 1/EAT - 0.02, 2.6, 6][cls]*L;
       const fit = SPECIES.filter((S) => { const l = S.len; if (l*1.2 < lo || l*0.85 > hi) return false; if (cls === 3 && S.kind !== 'pred') return false; if (cls === 4 && S.kind === 'pred') return false; if (cls < 3 && S.kind === 'giant') return false; return !(S.z && (zx < S.z[0] - 0.04 || zx > S.z[1] + 0.04)); });
@@ -174,7 +174,7 @@ export class Ocean {
         if (this.P.some((q) => q !== p && q.alive && Math.abs(q.x - x) < viewH(q.len)*0.6 && Math.abs(q.y - y) < viewH(q.len)*0.6)) continue;
         const ok = fit.filter((S) => S.kind === 'crab' ? onFloor : dz >= S.d[0] - 0.12 && dz <= S.d[1] + 0.12); if (!ok.length) continue;
         const S = ok[Math.floor(rnd()*ok.length)], k = clamp(rr(lo, hi)/S.len, 0.85, 1.2), len = S.len*k; if (S.kind === 'crab') y = fl - len*0.25; else y = clamp(y, len*0.3 + 0.3, fl - len*0.3 - 0.3);
-        const first = this.spawn(S.i, x, y, k); if (!first) return; first.hx = x; first.hy = y;
+        const first = this.spawn(S.i, x, y, k); if (!first) return; first.hx = x; first.hy = y; if (cls === 3) p.predT = this.tick + 20*(p.stage < 4 ? 14 : p.stage < 12 ? 9 : 6);   // the next hunter does not come at once
         if (S.kind !== 'crab' && S.id !== 'eel' && S.kind !== 'drift' && S.kind !== 'jelly') { const side = cls === 3 ? (rnd() < 0.5 ? -1 : 1)*rr(0.55, 1) : rr(-0.8, 0.8);   // the newcomer first swims across what the player sees (a hunter: along its edge), then lives its own life
           first.gx = clamp(p.x + rr(-0.8, 0.8)*hx, 5, WW - 5); first.gy = clamp(p.y + side*hy, len*0.3 + 0.3, floorAt(first.gx) - len*0.3 - 0.3); first.goT = 4 + Math.hypot(first.gx - x, first.gy - y)/(cruise(len)*S.v*0.38); first.a = Math.atan2(first.gy - y, first.gx - x); }
         const grp = S.n || (p.stage >= 9 ? S.pack : null); if (grp) { const m = Math.floor(rr(grp[0], grp[1] + 1)) - 1; for (let i = 0; i < m; i++) { const o = this.spawn(S.i, x + rr(-1, 1)*len*2.2, clamp(y + rr(-1, 1)*len*1.4, 0.5, fl - 0.5), k*rr(0.9, 1.05)); if (!o) break; o.lead = first; o.ox = rr(-1, 1)*len*(1.5 + m*0.22); o.oy = rr(-1, 1)*len*(0.8 + m*0.1); } }
@@ -184,8 +184,8 @@ export class Ocean {
   step() { const dt = TICK, N = this.N, P = this.P, grid = this.grid; this.tick++;
     for (const p of P) if (p.ev.length > 60) p.ev.splice(0, p.ev.length - 60);   // what happened waits here until look() takes it
     // players swim
-    for (const p of P) { if (!p.alive) { p.dead += dt; continue; } swim(p, p.inp, dt); if (p.inv > 0) p.inv -= dt; if (p.open > 0) p.open--; if (p.comboT > 0 && (p.comboT -= dt) <= 0) p.combo = 0;
-      if (p.hp < 3) { p.heal += dt; if (p.heal > 16) { p.heal = 0; p.hp++; } } this.cover(p); }
+    for (const p of P) { if (!p.alive) { p.dead += dt; continue; } swim(p, p.inp, dt); if (p.inv > 0) p.inv -= dt; if (p.safe > 0) p.safe -= dt; if (p.open > 0) p.open--; if (p.comboT > 0 && (p.comboT -= dt) <= 0) p.combo = 0;
+      if (p.hp < 3) { p.heal += dt; if (p.heal > 12) { p.heal = 0; p.hp++; } } this.cover(p); }
     // who is near whom: a grid of cells
     for (const g of grid) g.length = 0;
     for (const n of N) grid[clamp(Math.floor(n.x/CELL), 0, GW - 1) + clamp(Math.floor(n.y/CELL), 0, GH - 1)*GW].push(n);
@@ -208,7 +208,7 @@ export class Ocean {
     for (const i of cell) { const t = THINGS[i], K = THING[t.k], dx = Math.abs(p.x - t.x), top = t.y - t.h; if (dx > t.w*0.5 + L*0.25 || p.y < top - L*0.25) continue;
       if (K.hide && L <= t.w*K.hide && dx < t.w*0.42 && p.y > top + t.h*0.08) p.hid = true;
       else if (K.home === me && dx < t.w*0.6) p.hid = true;   // a clownfish is at home in an anemone
-      else if (p.inv <= 0 && L <= t.w*(K.max || 0) && dx < t.w*0.36 + L*0.15 && p.y > top + t.h*0.25 - L*0.15) {
+      else if (p.inv <= 0 && L <= t.w*(K.max || 0) && dx < t.w*0.26 + L*0.1 && p.y > top + t.h*0.35 - L*0.1) {   // only a real touch counts
         if (K.sting) { p.stun = 1.6; p.inv = 2.4; p.combo = 0; p.ev.push([2, K.home ? 5 : 6, 0, i]); }
         else if (K.prick) this.hurt(p, { x: t.x, y: t.y, id: 0, sp: 250 }, 3, i);
         else if (K.bite && (this.wormT[i] || 0) < this.tick) { this.wormT[i] = this.tick + 60; this.hurt(p, { x: t.x, y: t.y, id: 0, sp: 251 }, 4, i); } } } }
@@ -217,17 +217,17 @@ export class Ocean {
   think(n, S) { const K = S.kind; let danger = null, dd = 1e9, prey = null, pd = 1e9; if (K === 'drift') return;
     for (const p of this.P) { if (!p.alive) continue; const d = Math.hypot(p.x - n.x, p.y - n.y);
       if (canEat(p.len, n.sp, n.len, n.puff > 0.3) || (K === 'puffer' && p.len*EAT >= n.len)) { if (d < dd) { dd = d; danger = p; } }
-      else if (K === 'pred' && n.len*EAT >= p.len && p.inv <= 0 && !p.hid && p.len > n.len*0.12) { if (d < pd) { pd = d; prey = p; } } }
+      else if (K === 'pred' && n.len*EAT >= p.len && p.inv <= 0 && !p.hid && p.safe <= 0 && p.len > n.len*0.12) { if (d < pd) { pd = d; prey = p; } } }
     const eyes = 5 + n.len*3.2;
     if (K === 'puffer') { if (danger && dd < 2.2 + danger.len*1.6 && n.puff <= 0 && n.tired <= 0) { n.puff = 3.2; n.tired = 7; } if (n.tired > 0) n.tired -= TICK*6; }
     if (K === 'jelly' || K === 'giant' || K === 'turtle' || K === 'sting') { n.mode = 0; }
     else if (danger && dd < eyes*(K === 'school' ? 0.75 : 0.6) + danger.len && K !== 'crab') { n.mode = 1; n.tg = danger; n.tm = 1.2; }
     else if (K === 'crab') { n.mode = danger && dd < 4 + danger.len ? 1 : 0; n.tg = danger; }
-    else if (prey && pd < eyes*(S.id === 'eel' ? 0.45 : prey.stage < 6 ? 0.55 : 0.85) && n.tired <= 0 && n.mode !== 2) { n.mode = 2; n.tg = prey; n.tm = 3.6; }
+    else if (prey && pd < eyes*(S.id === 'eel' ? 0.45 : prey.stage < 4 ? 0.4 : prey.stage < 12 ? 0.6 : 0.85) && n.tired <= 0 && n.mode !== 2) { n.mode = 2; n.tg = prey; n.tm = 2.6; }
     else if (K === 'pred' && n.mode === 0 && n.tired <= 0 && rnd() < 0.2) {   // nothing of the players' around: snap at a smaller neighbour, so the sea looks alive
       const g = this.grid[clamp(Math.floor(n.x/CELL), 0, GW - 1) + clamp(Math.floor(n.y/CELL), 0, GH - 1)*GW]; for (let k = 0; k < 4 && g.length; k++) { const o = g[Math.floor(rnd()*g.length)]; if (o !== n && !o.gone && o.len <= n.len*0.6 && o.len >= n.len*0.12 && SPECIES[o.sp].kind !== 'jelly' && Math.hypot(o.x - n.x, o.y - n.y) < eyes) { n.mode = 3; n.tg = o; n.tm = 2.5; break; } } }
     if (n.tired > 0 && K !== 'puffer') n.tired -= TICK*6;
-    if ((n.mode === 1 || n.mode === 2 || n.mode === 3) && ((n.tm -= TICK*6) <= 0 || !n.tg || n.tg.gone || n.tg.alive === false)) { if (n.mode === 2) n.tired = 3; if (n.mode === 3) n.tired = 1.5; n.mode = 0; n.tg = null; }
+    if ((n.mode === 1 || n.mode === 2 || n.mode === 3) && ((n.tm -= TICK*6) <= 0 || !n.tg || n.tg.gone || n.tg.alive === false)) { if (n.mode === 2) n.tired = 5; if (n.mode === 3) n.tired = 1.5; n.mode = 0; n.tg = null; }
     if (n.mode === 2 && n.tg && (n.tg.inv > 0 || n.tg.hid || n.len*EAT < n.tg.len)) { n.mode = 0; n.tired = n.tg.hid ? 3.5 : 1.5; n.tg = null; }   // lost it: the prey is in a thicket
     // a new place to stroll to
     if (n.mode === 0 && (n.goT -= TICK*6) <= 0) { n.goT = rr(2, 5); if (n.lead && !n.lead.gone) return; n.lead = null; const span = 6 + n.len*7;
@@ -238,9 +238,9 @@ export class Ocean {
     if (K === 'drift') { n.x += Math.sin(this.tick*0.02 + n.id)*0.12*dt; n.y += Math.cos(this.tick*0.017 + n.id*1.7)*0.1*dt; return; }
     if (K === 'jelly') { n.y += Math.sin(this.tick*0.05 + n.id)*0.35*dt; n.x += Math.cos(this.tick*0.013 + n.id)*0.2*dt; n.a = 0; hold(n); return; }
     if (n.mode === 1 && n.tg) { const dx = n.x - n.tg.x, dy = n.y - n.tg.y, d = Math.hypot(dx, dy) || 1, f = floorAt(n.x); tx = n.x + dx/d*8; ty = n.y + dy/d*8 + (n.y < 2 ? 3 : n.y > f - 2 ? -3 : 0); if (n.x < 12) tx = n.x + 8; if (n.x > WW - 12) tx = n.x - 8; sp = c*(K === 'crab' ? 1.6 : 1.02); turn *= 1.6; if (K === 'crab') ty = floorAt(tx); }
-    else if (n.mode === 2 && n.tg) { const p = n.tg, lead = 0.25, d = Math.hypot(p.x - n.x, p.y - n.y), pc = cruise(p.len); tx = p.x + Math.cos(p.a)*p.v*lead; ty = p.y + Math.sin(p.a)*p.v*lead; sp = Math.min(c*1.1, pc*0.93); turn *= 1.25;
-      if (n.lunge > 0) { n.lunge -= dt; sp = pc*1.45; } else if (d < n.len*1.5 + p.len + 1 && n.lungeCd <= 0) { n.lunge = 0.55; n.lungeCd = 2.6; } if (n.lungeCd > 0) n.lungeCd -= dt;
-      if (d < n.len*0.5 + p.len*0.3) { const hi = (this.tick - p.lag) & 7, mx = n.hX[hi] + Math.cos(n.a)*n.len*0.4, my = n.hY[hi] + Math.sin(n.a)*n.len*0.4; if (Math.hypot(p.x - mx, p.y - my) < n.len*0.2 + p.len*0.3 && p.inv <= 0) { this.hurt(p, n, 0); n.open = 6; n.mode = 0; n.tg = null; n.tired = 2.5; } }
+    else if (n.mode === 2 && n.tg) { const p = n.tg, lead = 0.25, d = Math.hypot(p.x - n.x, p.y - n.y), pc = cruise(p.len); tx = p.x + Math.cos(p.a)*p.v*lead; ty = p.y + Math.sin(p.a)*p.v*lead; sp = Math.min(c*1.1, pc*0.88); turn *= 1.2;
+      if (n.lunge > 0) { n.lunge -= dt; sp = pc*1.3; } else if (d < n.len*1.5 + p.len + 1 && n.lungeCd <= 0) { n.lunge = 0.45; n.lungeCd = 3.5; } if (n.lungeCd > 0) n.lungeCd -= dt;
+      if (d < n.len*0.5 + p.len*0.3) { const hi = (this.tick - p.lag) & 7, mx = n.hX[hi] + Math.cos(n.a)*n.len*0.4, my = n.hY[hi] + Math.sin(n.a)*n.len*0.4; if (Math.hypot(p.x - mx, p.y - my) < n.len*0.2 + p.len*0.3 && p.inv <= 0) { this.hurt(p, n, 0); n.open = 6; n.mode = 0; n.tg = null; n.tired = 7; } }
       else if (d < n.len*1.4 + 1) n.open = 3; }
     else if (n.mode === 3 && n.tg) { const o = n.tg; tx = o.x; ty = o.y; sp = c; if (Math.hypot(o.x - n.x, o.y - n.y) < n.len*0.45) { o.gone = true; n.open = 6; n.mode = 0; n.tg = null; n.tired = 4; } }
     else if (n.lead && !n.lead.gone) { const l = n.lead; tx = l.x + n.ox - Math.cos(l.a)*n.len; ty = l.y + n.oy; const d = Math.hypot(tx - n.x, ty - n.y); sp = Math.min(c*1.1, l.v*0.9 + d*1.2); }
@@ -257,7 +257,7 @@ export class Ocean {
       else if (K === 'puffer' && puffed && body < L*0.3 + n.len*0.75) this.hurt(p, n, 2); }
     // players bite players: the clearly bigger one wins a heart off the smaller
     for (const q of this.P) { if (q === p || !q.alive || q.inv > 0 || q.hid || L*EAT < q.len) continue; if (Math.hypot(q.hX[hi] - mx, q.hY[hi] - my) < L*0.24 + q.len*0.3) { p.open = 6; const dead = this.hurt(q, p, 0); this.gain(p, q.len*(dead ? 1.3 : 0.6), q.id, q.sp); if (dead) p.ev.push([5, 0, q.id, 0]); } } }
-  gain(p, len, id, sp) { p.combo = Math.min(99, p.combo + 1); p.comboT = 2.2; const mult = 1 + Math.min(p.combo - 1, 10)*0.08, eff = GROW*Math.pow(0.95, p.stage), m = len*len; p.mass += m*eff*mult; p.eaten++; const pts = Math.max(1, Math.round(m*12*mult)); p.score += pts; p.open = 5;
+  gain(p, len, id, sp) { p.combo = Math.min(99, p.combo + 1); p.comboT = 2.2; const mult = 1 + Math.min(p.combo - 1, 10)*0.08, eff = GROW*Math.pow(0.955, p.stage), m = len*len; p.mass += m*eff*mult; p.eaten++; const pts = Math.max(1, Math.round(m*12*mult)); p.score += pts; p.open = 5;
     p.len = Math.min(MAX_LEN, Math.sqrt(p.mass)); p.ev.push([1, Math.min(255, p.combo), id, Math.min(65535, pts)]);
     const s = stageOf(p.len); if (s > p.stage) { p.stage = s; p.sp = STAGES[s]; p.hp = Math.min(3, p.hp + 1); p.inv = Math.max(p.inv, 2); p.score += 100*s; p.ev.push([3, s, 0, 0]); } if (p.stage > p.best) p.best = p.stage; }
   // why: 0 bitten, 2 pricked by a porcupine fish, 3 by a sea urchin, 4 bitten by a bobbit worm. Returns true if that was the last heart.
@@ -297,6 +297,7 @@ export function unpack(buf) { const v = new DataView(buf), fl = v.getUint8(1), f
 
 // ---------- the phone's clock for showing what the server sends: a little behind, evenly, however unevenly it arrives
 export function playClock() { return { off: null, a: 1e15, b: 1e15, turn: 0, jit: 0, depth: 2, last: 0 }; }
-export function clockHeard(C, tick, now) { const o = now - tick*TICK_MS; if (now - C.turn > 4000) { C.turn = now; C.b = C.a; C.a = 1e15; } if (o < C.a) C.a = o; const best = Math.min(C.a, C.b); C.off = best; const late = o - best; C.jit = Math.max(late, C.jit*0.985); C.depth = clamp(1.6 + C.jit/TICK_MS*1.1, 1.8, 7); C.last = now; }
+export function clockHeard(C, tick, now) { const o = now - tick*TICK_MS; if (now - C.turn > 4000) { C.turn = now; C.b = C.a; C.a = 1e15; } if (o - Math.min(C.a, C.b) > 350) { C.a = C.b = o; C.jit = 0; }   // the stream stopped for a while (the phone slept, the page was hidden): this is a new beginning
+  if (o < C.a) C.a = o; const best = Math.min(C.a, C.b); C.off = best; const late = o - best; C.jit = Math.max(late, C.jit*0.985); C.depth = clamp(1.6 + C.jit/TICK_MS*1.1, 1.8, 7); C.last = now; }
 // which (fractional) tick to show now
 export function clockNow(C, now) { return C.off == null ? 0 : (now - C.off)/TICK_MS - C.depth; }
