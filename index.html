@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Глубина</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script type="importmap">{ "imports": { "three": "./lib/three.module.js" } }</script>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #06243a; color: #fff; font: 15px/1.35 -apple-system, "SF Pro Text", Roboto, "Segoe UI", sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; overscroll-behavior: none; }
+  canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hide { display: none !important; }
+  /* ---- the panel during play */
+  #hud { position: fixed; inset: 0; pointer-events: none; padding: calc(env(safe-area-inset-top) + var(--tg-top, 0px) + 8px) 10px 0; }
+  #top { display: flex; align-items: center; gap: 8px; }
+  .pic { width: 58px; height: 30px; flex: none; }
+  #grow { flex: 1; min-width: 0; }
+  #meName { font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 3px #0009; }
+  #meName small { font-weight: 500; opacity: .8; }
+  #bar { height: 8px; border-radius: 5px; background: #0006; overflow: hidden; margin-top: 3px; box-shadow: inset 0 0 0 1px #fff3; }
+  #barFill { height: 100%; width: 0; background: linear-gradient(90deg, #4fd2a0, #b6f06a); border-radius: 5px; transition: width .25s; }
+  #right { text-align: right; flex: none; text-shadow: 0 1px 3px #0009; }
+  #hearts { font-size: 15px; letter-spacing: 1px; } #hearts i { font-style: normal; opacity: .25; } #hearts i.on { opacity: 1; }
+  #score { font-weight: 700; font-variant-numeric: tabular-nums; }
+  #map { display: block; width: 100%; height: 20px; margin-top: 6px; border-radius: 6px; opacity: .85; }
+  #btns { position: absolute; right: 10px; top: calc(env(safe-area-inset-top) + var(--tg-top, 0px) + 78px); display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
+  #btns button { width: 36px; height: 36px; border-radius: 10px; border: 0; background: #0005; color: #fff; font-size: 16px; }
+  #toast { position: absolute; left: 0; right: 0; top: 24%; text-align: center; font-size: 22px; font-weight: 800; text-shadow: 0 2px 8px #000c; opacity: 0; transition: opacity .35s; padding: 0 16px; }
+  #toast.on { opacity: 1; } #toast small { display: block; font-size: 14px; font-weight: 600; opacity: .9; margin-top: 4px; } #toast canvas { display: block; margin: 0 auto 6px; width: 150px; height: 76px; }
+  #hint { position: absolute; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 150px); text-align: center; font-size: 14px; font-weight: 600; text-shadow: 0 1px 4px #000c; opacity: 0; transition: opacity .4s; }
+  #hint.on { opacity: .95; }
+  #hid { position: absolute; left: 0; right: 0; top: calc(env(safe-area-inset-top) + var(--tg-top, 0px) + 84px); text-align: center; font-size: 13px; font-weight: 700; color: #c8ffd8; text-shadow: 0 1px 4px #000c; }
+  #combo { position: absolute; left: 0; right: 0; top: 36%; text-align: center; font-size: 26px; font-weight: 900; color: #ffe27a; text-shadow: 0 2px 6px #000b; opacity: 0; transition: opacity .2s; }
+  #combo.on { opacity: 1; }
+  #vig { position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 90px 30px #c00000; opacity: 0; transition: opacity .25s; }
+  .pop { position: absolute; font-weight: 800; font-size: 15px; color: #d8ffb0; text-shadow: 0 1px 3px #000c; transform: translate(-50%, -50%); pointer-events: none; transition: transform .7s ease-out, opacity .7s ease-in; }
+  .tag { position: absolute; font-weight: 700; font-size: 12px; text-shadow: 0 1px 3px #000c; transform: translate(-50%, -100%); white-space: nowrap; pointer-events: none; }
+  .warn { position: absolute; width: 26px; height: 26px; margin: -13px; border-radius: 50%; background: #e02a2ad0; color: #fff; font-weight: 900; text-align: center; line-height: 26px; pointer-events: none; }
+  #pad { position: fixed; inset: 0; }
+  #stick { position: absolute; width: 110px; height: 110px; margin: -55px; border-radius: 50%; background: #ffffff18; box-shadow: inset 0 0 0 2px #fff4; pointer-events: none; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: #ffffffb0; }
+  #bDash { position: absolute; right: 18px; bottom: calc(env(safe-area-inset-bottom) + 34px); width: 86px; height: 86px; border-radius: 50%; border: 0; color: #fff; font-weight: 800; font-size: 13px; background: conic-gradient(#35c8ff calc(var(--g, 100)*1%), #0006 0); padding: 0; pointer-events: auto; }
+  #bDash span { position: absolute; inset: 6px; border-radius: 50%; background: #0a3a5ccc; display: flex; align-items: center; justify-content: center; flex-direction: column; line-height: 1.1; } #bDash b { font-size: 24px; }
+  #bDash.on span { background: #1f7fc0; }
+  /* ---- the menu and the cards */
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; background: linear-gradient(#04233dcc, #021223ee); text-align: center; overflow-y: auto; }
+  h1 { font-size: 44px; margin: 0 0 4px; letter-spacing: 1px; text-shadow: 0 3px 14px #000a; } .sub { opacity: .85; margin-bottom: 18px; max-width: 330px; }
+  .big { font-size: 19px; font-weight: 800; padding: 15px 34px; border-radius: 16px; border: 0; color: #04233d; background: linear-gradient(#aef3ff, #4fc6f0); box-shadow: 0 6px 18px #0008; min-width: 230px; margin: 5px; }
+  .ghost { font-size: 15px; font-weight: 700; padding: 11px 22px; border-radius: 13px; border: 0; color: #fff; background: #ffffff22; margin: 5px; min-width: 230px; }
+  #ladder { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; max-width: 520px; margin: 14px 0 6px; } #ladder canvas { width: 62px; height: 31px; opacity: .35; } #ladder canvas.on { opacity: 1; }
+  #rec { opacity: .85; font-size: 14px; margin-top: 6px; } #net { opacity: .7; font-size: 13px; margin-top: 10px; min-height: 18px; }
+  #ver { position: fixed; right: 8px; bottom: calc(env(safe-area-inset-bottom) + 6px); font-size: 11px; opacity: .5; padding: 6px; }
+  #stats { position: fixed; left: 0; right: 0; bottom: 2px; z-index: 50; text-align: center; font: 10px/1.2 ui-monospace, Menlo, monospace; text-shadow: 0 0 3px #000, 0 0 3px #000; pointer-events: none; padding: 0 6px; }
+  #oPic { width: 220px; height: 110px; } #oTitle { font-size: 26px; font-weight: 800; margin: 6px 0 2px; } #oRows { margin: 10px 0 14px; font-size: 16px; } #oRows b { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="pad" class="hide"><div id="stick" class="hide"><div id="knob"></div></div><button id="bDash"><span><b>💨</b>РЫВОК</span></button></div>
+<div id="vig"></div>
+<div id="hud" class="hide">
+  <div id="top"><canvas id="meImg" class="pic" width="174" height="90"></canvas>
+    <div id="grow"><div id="meName"></div><div id="bar"><div id="barFill"></div></div></div>
+    <canvas id="nextImg" class="pic" width="174" height="90"></canvas>
+    <div id="right"><div id="hearts"><i>❤</i><i>❤</i><i>❤</i></div><div id="score">0</div></div></div>
+  <canvas id="map" width="720" height="40"></canvas>
+  <div id="btns"><button id="mute">🔊</button><button id="quit">✕</button></div>
+  <div id="hid" class="hide">🪸 ты в укрытии — хищники не видят</div><div id="toast"></div><div id="combo"></div><div id="hint"></div><div id="tags"></div>
+</div>
+<div id="menu" class="screen">
+  <h1>Глубина</h1>
+  <div class="sub">Ты малёк. Ешь тех, кто меньше, уходи от тех, кто больше — и вырасти до вершины пищевой цепочки.</div>
+  <button id="goPlay" class="big">Нырнуть</button>
+  <button id="goSolo" class="ghost">Свой океан (без сети)</button>
+  <div id="ladder"></div>
+  <div id="rec"></div><div id="net"></div>
+</div>
+<div id="over" class="screen hide">
+  <canvas id="oPic" width="440" height="220"></canvas>
+  <div id="oTitle"></div><div id="oSub" class="sub" style="margin-bottom:0"></div>
+  <div id="oRows"></div>
+  <button id="oAgain" class="big">Ещё раз</button>
+  <button id="oMenu" class="ghost">В меню</button>
+</div>
+<div id="ver"></div><div id="stats"></div>
+<script type="module" src="./game.js?v=0.1"></script>
+</body>
+</html>

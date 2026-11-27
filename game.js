@@ -1,0 +1,235 @@
+// The phone's side: draws the ocean, reads the fingers, and talks either to the shared ocean on the server
+// or to a private one that runs right here when there is no connection.
+import * as THREE from 'three';
+import * as G from './sim.js?v=0.1';
+import { paint, paintDecor, HALF } from './art.js?v=0.1';
+
+const $ = (id) => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI*2, lerp = (a, b, t) => a + (b - a)*t;
+const wrapA = (a) => { a %= TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
+const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null, Q = new URLSearchParams(location.search);
+const NAME = (TG && TG.initDataUnsafe && TG.initDataUnsafe.user && (TG.initDataUnsafe.user.first_name || TG.initDataUnsafe.user.username)) || Q.get('name') || 'Рыба';
+if (TG) { try { TG.ready(); TG.expand(); TG.disableVerticalSwipes && TG.disableVerticalSwipes(); TG.requestFullscreen && TG.isVersionAtLeast && TG.isVersionAtLeast('8.0') && /Android|iPhone|iPad/i.test(navigator.userAgent) && TG.requestFullscreen();
+  const top = () => document.documentElement.style.setProperty('--tg-top', ((TG.contentSafeAreaInset && TG.contentSafeAreaInset.top) || 0) + ((TG.safeAreaInset && TG.safeAreaInset.top) || 0) + 'px'); top(); TG.onEvent && TG.onEvent('contentSafeAreaChanged', top); TG.onEvent && TG.onEvent('safeAreaChanged', top); } catch (e) {} }
+
+// ---------- the picture
+const R = new THREE.WebGLRenderer({ canvas: $('c'), antialias: false, powerPreference: 'high-performance' });
+let DPR = Math.min(window.devicePixelRatio || 1, 2), LITE = false;
+const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -10, 10);
+const VIEW = { x: 200, y: 20, hh: 8, hw: 4, asp: 0.5 };   // the middle of the screen in the ocean, and half its height and width in metres
+function resize() { const w = window.innerWidth, h = window.innerHeight; R.setPixelRatio(DPR); R.setSize(w, h, false); VIEW.asp = w/h; }
+window.addEventListener('resize', resize); resize();
+
+const mkTex = (cv) => { const t = new THREE.CanvasTexture(cv); t.flipY = false; t.premultiplyAlpha = true; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; return t; };
+const SHEET = paint(4096, 1, 2048), DSHEET = paintDecor(1024), TEX = mkTex(SHEET.canvas), DTEX = mkTex(DSHEET.canvas);
+const AT = G.SPECIES.map((S) => SHEET.at[S.id]);
+const PRE = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation, transparent: true, depthTest: false, depthWrite: false };
+const U = { uT: { value: 0 }, uCam: { value: new THREE.Vector4() } };
+
+// the water itself, the sky over it, the far hills and the seabed: one picture drawn straight onto the screen
+const SEA = `
+  float hsh(vec2 p){ p = fract(p*vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y)*p.y); }
+  float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f); return mix(mix(hsh(i), hsh(i + vec2(1.0, 0.0)), f.x), mix(hsh(i + vec2(0.0, 1.0)), hsh(i + vec2(1.0, 1.0)), f.x), f.y); }
+  float floorG(float x){ float z = x/${G.WW}.0; float d = 52.0 + smoothstep(0.2, 0.3, z)*88.0 - smoothstep(0.52, 0.6, z)*56.0 + smoothstep(0.76, 0.86, z)*150.0;
+    d += 5.0*sin(x*0.043) + 3.2*sin(x*0.11 + 1.3) + 1.6*sin(x*0.29 + 2.1); d -= 28.0*(1.0 - smoothstep(0.0, 0.02, z)) + 40.0*smoothstep(0.985, 1.0, z); return clamp(d, 16.0, ${G.DEEP - 6}.0); }
+  vec3 waterAt(float x, float d){ float z = x/${G.WW}.0; vec3 top = mix(vec3(0.16, 0.66, 0.74), vec3(0.09, 0.47, 0.72), smoothstep(0.14, 0.3, z)); top = mix(top, vec3(0.12, 0.52, 0.5), smoothstep(0.5, 0.6, z)*(1.0 - smoothstep(0.74, 0.84, z))); top = mix(top, vec3(0.07, 0.33, 0.62), smoothstep(0.76, 0.88, z));
+    vec3 c = mix(top, top*0.42 + vec3(0.0, 0.02, 0.07), smoothstep(0.0, 75.0, d)); return mix(c, vec3(0.008, 0.016, 0.05), smoothstep(60.0, 235.0, d)); }`;
+const bg = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: U, depthTest: false, depthWrite: false,
+  vertexShader: `varying vec2 vP; void main(){ vP = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+  fragmentShader: `precision highp float; uniform vec4 uCam; uniform float uT; varying vec2 vP; ${SEA}
+    void main(){ float x = uCam.x + vP.x*uCam.z, d = uCam.y - vP.y*uCam.w, px = uCam.w*0.003;
+      float wave = sin(x*0.9 + uT*1.3)*0.1 + sin(x*0.37 - uT*0.8)*0.16 + sin(x*0.11 + uT*0.4)*0.25;
+      vec3 c;
+      if (d < wave) { float h = clamp((wave - d)/max(uCam.w*1.2, 6.0), 0.0, 1.0); c = mix(vec3(0.78, 0.9, 0.97), vec3(0.36, 0.63, 0.9), h); c += vec3(1.0, 0.95, 0.8)*exp(-length(vec2((vP.x - 0.35)*uCam.z/uCam.w, vP.y - 0.75))*3.5)*0.5; }
+      else { c = waterAt(x, d);
+        float ray = vn(vec2(x*0.05 + d*0.04 - uT*0.03, uT*0.06)); c += vec3(0.5, 0.78, 0.72)*pow(ray, 3.0)*exp(-d/42.0)*0.6;
+        c += vec3(0.6, 0.85, 0.9)*exp(-(d - wave)/max(px*3.0, 0.05))*0.55 + vec3(0.25, 0.4, 0.4)*exp(-d/7.0)*0.4;
+        // two rows of hills far away: they drift slower than the camera
+        for (int i = 0; i < 2; i++) { float k = i == 0 ? 0.45 : 0.72, xl = x - uCam.x*(1.0 - k), f = floorG(xl)*(0.74 + 0.1*float(i)) - 8.0 + 7.0*sin(xl*0.021*(1.0 + float(i)) + float(i)*2.0) + 3.0*sin(xl*0.07 + float(i)); if (d > f) c = mix(c, c*0.7 + vec3(0.0, 0.01, 0.02), (0.3 + 0.15*float(i))*smoothstep(0.0, 2.0 + uCam.w*0.08, d - f)); }
+        float f = floorG(x);
+        if (d > f) { float t = d - f, z = x/${G.WW}.0; vec3 s = mix(vec3(0.86, 0.8, 0.62), vec3(0.6, 0.57, 0.5), smoothstep(0.18, 0.3, z)); s = mix(s, vec3(0.42, 0.38, 0.3), smoothstep(0.5, 0.6, z)); s = mix(s, vec3(0.22, 0.22, 0.26), smoothstep(0.76, 0.86, z));
+          float n = vn(vec2(x, d)*1.7)*0.5 + vn(vec2(x, d)*6.0)*0.3 + vn(vec2(x*0.3, d*0.3))*0.4; s *= 0.78 + 0.3*n; s *= 1.0 - 0.55*smoothstep(0.0, 22.0, t); s += 0.1*exp(-t*2.5);
+          float lit = 1.0 - 0.72*smoothstep(25.0, 215.0, d); c = mix(s*lit, waterAt(x, d), 0.22 + 0.25*smoothstep(40.0, 200.0, d)); } }
+      gl_FragColor = vec4(c, 1.0); }` }));
+bg.frustumCulled = false; bg.renderOrder = 0; scene.add(bg);
+
+// ----- what stands on the seabed: one batch of stickers
+const hash = (n) => { const s = Math.sin(n*127.1 + 3.7)*43758.5453; return s - Math.floor(s); };
+function plantDecor() { const list = G.THINGS.map((t) => ({ a: DSHEET.at[t.k], x: t.x, y: t.y, w: t.w, h: t.h, sway: t.sway, ph: t.ph })).filter((d) => d.a);
+  const n = list.length, g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1, 1, 6); q.translate(0, 0.5, 0); g.index = q.index; g.setAttribute('position', q.attributes.position);
+  const A = new Float32Array(n*4), B = new Float32Array(n*4), C = new Float32Array(n*2); list.forEach((d, i) => { A.set([d.x, d.y, d.w, d.h], i*4); B.set([d.a.u, d.a.v, d.a.w, d.a.h], i*4); C.set([d.sway, d.ph], i*2); });
+  g.setAttribute('iBox', new THREE.InstancedBufferAttribute(A, 4)); g.setAttribute('iUV', new THREE.InstancedBufferAttribute(B, 4)); g.setAttribute('iSway', new THREE.InstancedBufferAttribute(C, 2)); g.instanceCount = n;
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...U, uTex: { value: DTEX } }, ...PRE,
+    vertexShader: `attribute vec4 iBox; attribute vec4 iUV; attribute vec2 iSway; uniform float uT; varying vec2 vUv; varying float vD;
+      void main(){ float sw = sin(uT*0.9 + iSway.y + position.y*2.0)*iSway.x*position.y*position.y*iBox.w; vec2 w = vec2(iBox.x + position.x*iBox.z + sw, -iBox.y + position.y*iBox.w); vUv = vec2(iUV.x + (position.x + 0.5)*iUV.z, iUV.y + (1.0 - position.y)*iUV.w); vD = iBox.y - position.y*iBox.w; gl_Position = projectionMatrix*viewMatrix*vec4(w, 0.0, 1.0); }`,
+    fragmentShader: `precision highp float; uniform sampler2D uTex; varying vec2 vUv; varying float vD; void main(){ vec4 t = texture2D(uTex, vUv); float lit = 1.0 - 0.7*smoothstep(25.0, 215.0, vD); vec3 fog = vec3(0.03, 0.16, 0.3)*(1.0 - 0.8*smoothstep(40.0, 220.0, vD)); float fg = 0.2 + 0.22*smoothstep(40.0, 200.0, vD); gl_FragColor = vec4(mix(t.rgb*lit, fog*t.a, fg), t.a); }` }));
+  m.frustumCulled = false; m.renderOrder = 1; scene.add(m); return n; }
+const DECOR_N = plantDecor();
+
+// ----- everything that swims: one batch, refilled every frame
+const MAXD = 260, cg = new THREE.InstancedBufferGeometry(), cq = new THREE.PlaneGeometry(HALF*2, 2, 12, 1); cg.index = cq.index; cg.setAttribute('position', cq.attributes.position);
+const cA = new Float32Array(MAXD*4), cB = new Float32Array(MAXD*4), cC = new Float32Array(MAXD*4), cD = new Float32Array(MAXD*4);
+const ia = (arr) => { const a = new THREE.InstancedBufferAttribute(arr, 4); a.setUsage(THREE.DynamicDrawUsage); return a; };
+const aA = ia(cA), aB = ia(cB), aC = ia(cC), aD = ia(cD); cg.setAttribute('aPos', aA); cg.setAttribute('aUV', aB); cg.setAttribute('aFx', aC); cg.setAttribute('aTint', aD); cg.instanceCount = 0;
+const swimmers = new THREE.Mesh(cg, new THREE.ShaderMaterial({ uniforms: { ...U, uTex: { value: TEX } }, ...PRE,
+  // aPos: x, depth, length, angle · aUV: the sticker · aFx: tail phase, tail swing, half height (in lengths), opacity · aTint: flash colour rgb + strength
+  vertexShader: `attribute vec4 aPos; attribute vec4 aUV; attribute vec4 aFx; attribute vec4 aTint; varying vec2 vUv; varying float vD; varying float vA; varying vec4 vT;
+    void main(){ float tail = smoothstep(0.2, -0.5, position.x), ca = cos(aPos.w), sa = sin(aPos.w), fl = ca < 0.0 ? -1.0 : 1.0;
+      vec2 l = vec2(position.x*(1.0 - 0.06*tail*(0.5 + 0.5*sin(aFx.x*2.0))), (position.y*aFx.z + sin(aFx.x + position.x*6.5)*aFx.y*tail)*fl)*aPos.z;
+      vec2 w = vec2(aPos.x + l.x*ca + l.y*sa, -aPos.y - l.x*sa + l.y*ca); vUv = vec2(aUV.x + (position.x/${(HALF*2).toFixed(2)} + 0.5)*aUV.z, aUV.y + (0.5 - position.y*0.5)*aUV.w); vD = aPos.y; vA = aFx.w; vT = aTint; gl_Position = projectionMatrix*viewMatrix*vec4(w, 0.0, 1.0); }`,
+  fragmentShader: `precision highp float; uniform sampler2D uTex; varying vec2 vUv; varying float vD; varying float vA; varying vec4 vT;
+    void main(){ vec4 t = texture2D(uTex, vUv); float lit = 1.0 - 0.62*smoothstep(30.0, 220.0, vD); vec3 fog = vec3(0.03, 0.17, 0.32)*(1.0 - 0.8*smoothstep(40.0, 220.0, vD)); float fg = 0.1 + 0.2*smoothstep(40.0, 200.0, vD);
+      vec3 c = mix(t.rgb*lit, fog*t.a, fg); c = mix(c, vT.rgb*t.a, vT.a); gl_FragColor = vec4(c, t.a)*vA; }` }));
+swimmers.frustumCulled = false; swimmers.renderOrder = 3; scene.add(swimmers);
+
+// ----- bubbles and the dust of the sea
+const PN = 420, pP = new Float32Array(PN*3), pS = new Float32Array(PN*2), PT = [], pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pP, 3)); pg.setAttribute('aS', new THREE.BufferAttribute(pS, 2));
+for (let i = 0; i < PN; i++) PT.push({ life: 0, max: 1, x: 0, y: 0, vx: 0, vy: 0, s: 0, k: 0 });
+const dots = new THREE.Points(pg, new THREE.ShaderMaterial({ uniforms: { uPx: { value: 1 } }, transparent: true, depthTest: false, depthWrite: false,
+  vertexShader: `attribute vec2 aS; uniform float uPx; varying vec2 vS; void main(){ vS = aS; gl_PointSize = max(1.5, position.z*uPx); gl_Position = projectionMatrix*viewMatrix*vec4(position.xy, 0.0, 1.0); }`,
+  fragmentShader: `precision mediump float; varying vec2 vS; void main(){ float d = length(gl_PointCoord - 0.5)*2.0; if (d > 1.0) discard; float a = vS.y > 0.5 ? (1.0 - d)*0.6 : (smoothstep(0.55, 0.9, d)*0.7 + 0.12)*(1.0 - smoothstep(0.9, 1.0, d)) + (1.0 - smoothstep(0.0, 0.25, length(gl_PointCoord - vec2(0.33, 0.33))*2.0))*0.6; gl_FragColor = vec4(0.86, 0.96, 1.0, a*vS.x); }` }));
+dots.frustumCulled = false; dots.renderOrder = 4; scene.add(dots); let pNext = 0;
+// kind 0: a bubble (rises), 1: a speck (drifts)
+function puff(x, y, n, size, kind = 0, spread = 1) { for (let i = 0; i < n; i++) { const p = PT[pNext]; pNext = (pNext + 1) % (PN - 90); p.life = p.max = 0.5 + Math.random()*0.9; p.x = x + (Math.random() - 0.5)*size*spread; p.y = y + (Math.random() - 0.5)*size*spread; p.vx = (Math.random() - 0.5)*size*1.6; p.vy = kind ? (Math.random() - 0.5)*size : -size*(1.2 + Math.random()*2); p.s = size*(0.12 + Math.random()*0.22); p.k = kind; } }
+function dotsStep(dt) { const span = VIEW.hh*2.4; for (let i = PN - 90; i < PN; i++) { const p = PT[i]; if (p.life <= 0 || Math.abs(p.x - VIEW.x) > VIEW.hw*1.3 + 1 || Math.abs(p.y - VIEW.y) > VIEW.hh*1.3 + 1) { p.life = p.max = 1e9; p.x = VIEW.x + (Math.random() - 0.5)*VIEW.hw*2.6; p.y = VIEW.y + (Math.random() - 0.5)*span; p.vx = -0.15 - Math.random()*0.2; p.vy = 0.05 + Math.random()*0.1; p.s = VIEW.hh*(0.006 + Math.random()*0.012); p.k = 1; } }
+  for (let i = 0; i < PN; i++) { const p = PT[i]; if (p.life > 0) { p.life -= dt; p.x += p.vx*dt; p.y += p.vy*dt; if (!p.k && p.y < 0.1) p.life = 0; if (i < PN - 90) { p.vx *= 1 - dt*1.5; } } const on = p.life > 0; pP[i*3] = p.x; pP[i*3 + 1] = -p.y; pP[i*3 + 2] = on ? p.s : 0; pS[i*2] = on ? (i < PN - 90 ? clamp(p.life/p.max*2, 0, 1) : 0.5) : 0; pS[i*2 + 1] = p.k; }
+  pg.attributes.position.needsUpdate = true; pg.attributes.aS.needsUpdate = true; dots.material.uniforms.uPx.value = window.innerHeight*DPR/(VIEW.hh*2); }
+
+// ---------- sound: all of it is made here, nothing is downloaded
+let AC = null, MUTE = store.get('gl_mute') === '1';
+function audio() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (AC && AC.state === 'suspended') AC.resume(); return AC; }
+function tone(f0, f1, t, vol, type = 'sine', when = 0) { const a = AC; if (!a || MUTE) return; const o = a.createOscillator(), g = a.createGain(), T = a.currentTime + when; o.type = type; o.frequency.setValueAtTime(f0, T); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), T + t); g.gain.setValueAtTime(vol, T); g.gain.exponentialRampToValueAtTime(0.001, T + t); o.connect(g).connect(a.destination); o.start(T); o.stop(T + t + 0.02); }
+function noise(t, vol, f0, f1) { const a = AC; if (!a || MUTE) return; const n = Math.floor(a.sampleRate*t), b = a.createBuffer(1, n, a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random()*2 - 1)*(1 - i/n); const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); s.buffer = b; f.type = 'lowpass'; f.frequency.setValueAtTime(f0, a.currentTime); f.frequency.exponentialRampToValueAtTime(f1, a.currentTime + t); g.gain.value = vol; s.connect(f).connect(g).connect(a.destination); s.start(); }
+const SFX = { bite(big) { noise(0.09, 0.5, big ? 900 : 2200, 300); tone(big ? 160 : 320, big ? 70 : 140, 0.09, 0.25, 'triangle'); }, hurt() { noise(0.25, 0.6, 600, 80); tone(140, 50, 0.3, 0.4, 'sawtooth'); }, sting() { tone(900, 300, 0.2, 0.2, 'square'); }, grow() { [392, 523, 659, 784].forEach((f, i) => tone(f, f, 0.22, 0.22, 'triangle', i*0.09)); }, dash() { noise(0.2, 0.25, 500, 2500); }, over() { [330, 262, 196, 131].forEach((f, i) => tone(f, f*0.97, 0.3, 0.25, 'sine', i*0.16)); } };
+
+// ---------- the line to the ocean. Either kind hands over the same packed looks and takes the same orders.
+let LINK = null, CLK = G.playClock(), SEQ = 0;
+const ENT = new Map(), ROSTER = new Map();
+const ME = { base: null, tick: 0, fresh: false, p: { x: 0, y: 0, a: 0, v: 0, len: 0.5, dash: 1, stun: 0, rest: 0, kx: 0, ky: 0, dashing: false }, sx: 0, sy: 0, sa: 0, ex: 0, ey: 0, log: [], phase: 0, open: 0, id: 0, stage: -1, zone: -1, hp: 3, flash: 0, deadAt: 0, shown: false };
+function localLink() { const O = new G.Ocean(), p = O.join('me', NAME); let acc = 0; ME.id = p.id;
+  return { kind: 'local', lead: 0, rtt: 0, O, p, step(dt, now) { acc = Math.min(acc + dt, 0.25); while (acc >= G.TICK) { acc -= G.TICK; O.step(); if (O.tick % 2 === 0 || p.ev.length) onLook(O.look(p), now); if (O.tick % 20 === 0) onRoster(O.roster()); } },
+    order(seq, ax, ay, dash, lag) { O.order(p, seq, ax, ay, dash, lag, VIEW.asp); }, again() { O.rise(p, Math.max(0, p.stage - 3)); }, close() {} }; }
+function netLink(onFail) { const proto = location.protocol === 'https:' ? 'wss:' : 'ws:', init = TG ? TG.initData : 'guest:' + (store.get('gl_guest') || (() => { const g = Math.random().toString(36).slice(2, 10); store.set('gl_guest', g); return g; })()) + ':' + NAME;
+  const L = { kind: 'net', lead: 2, rtt: 120, rA: 1e9, rB: 1e9, rT: 0, ok: false, ws: null, pingT: 0, step(dt, now) { if (L.ok && now - L.pingT > 1500) { L.pingT = now; L.send({ t: 'p', c: now }); } },
+    send(m) { if (L.ws && L.ws.readyState === 1) L.ws.send(JSON.stringify(m)); }, order(seq, ax, ay, dash, lag) { L.send({ t: 'o', s: seq, x: Math.round(ax*100), y: Math.round(ay*100), d: dash ? 1 : 0, l: lag, a: Math.round(VIEW.asp*100) }); }, again() { L.send({ t: 'again' }); }, close() { L.dead = true; try { L.ws.close(); } catch (e) {} } };
+  let ws; try { ws = new WebSocket(proto + '//' + location.host + '/ws?init=' + encodeURIComponent(init)); } catch (e) { setTimeout(() => onFail('нет связи'), 0); return L; } ws.binaryType = 'arraybuffer'; L.ws = ws; const timer = setTimeout(() => { if (!L.ok && !L.dead) { L.dead = true; try { ws.close(); } catch (e) {} onFail('сервер не отвечает'); } }, 6000);
+  ws.onmessage = (e) => { const now = performance.now(); if (typeof e.data !== 'string') return onLook(e.data, now); let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+    if (m.t === 'hi') { L.ok = true; clearTimeout(timer); ME.id = m.id; if (m.v !== G.VERSION) { $('net').textContent = 'Вышла новая версия — обнови страницу'; } L.onOpen && L.onOpen(); } else if (m.t === 'r') onRoster(m.p); else if (m.t === 'q') { const r = now - m.c; if (now - L.rT > 6000) { L.rT = now; L.rB = L.rA; L.rA = 1e9; } if (r < L.rA) L.rA = r; L.rtt = Math.min(L.rA, L.rB); L.lead = clamp(L.rtt/G.TICK_MS + 0.5, 0.5, 10); } else if (m.t === 'no') { L.dead = true; clearTimeout(timer); onFail(m.why || 'не пустили'); } };
+  ws.onclose = () => { clearTimeout(timer); if (!L.dead) { L.dead = true; onFail(L.ok ? 'связь оборвалась' : 'нет связи'); } }; return L; }
+function onRoster(list) { ROSTER.clear(); for (const r of list) ROSTER.set(r[0], { name: r[1], stage: r[2], score: r[3], x: r[4], y: r[5], alive: r[6] }); }
+function onLook(buf, now) { const s = G.unpack(buf); if (CLK.off == null || s.tick < ME.tick - 40) { CLK = G.playClock(); ENT.clear(); } G.clockHeard(CLK, s.tick, now); if (s.tick < ME.tick) return;
+  happen(s); ME.base = s.me; ME.tick = s.tick; ME.fresh = true;
+  for (const e of s.ents) { let r = ENT.get(e.id); if (!r) { r = { id: e.id, h: [], phase: Math.random()*6, born: now, sp: e.sp, fl: e.fl, x: e.x, y: e.y, a: e.a, len: e.len, open: 0 }; ENT.set(e.id, r); } r.sp = e.sp; r.fl = e.fl; r.k = e.k; r.seen = s.tick; r.h.push({ t: s.tick, x: e.x, y: e.y, a: e.a, len: e.len }); if (r.h.length > 6) r.h.shift(); }
+  for (const [id, r] of ENT) if (r.seen !== s.tick) ENT.delete(id); }
+
+// ---------- what has just happened to me
+let RUN = false, shake = 0, toastT = 0, hintT = 0, comboT = 0, best = { stage: +(store.get('gl_stage') || 0), score: +(store.get('gl_score') || 0) }, lastScore = 0, killer = '';
+function thumb(cv, sp, open) { const c = cv.getContext('2d'), a = AT[sp]; c.clearRect(0, 0, cv.width, cv.height); if (!a) return; const W = SHEET.canvas.width, H = SHEET.canvas.height, sw = a.w*W, sh = a.h*H, k = Math.min(cv.width/sw, cv.height/sh); c.drawImage(SHEET.canvas, (open ? a.u2 : a.u)*W, (open ? a.v2 : a.v)*H, sw, sh, (cv.width - sw*k)/2, (cv.height - sh*k)/2, sw*k, sh*k); }
+function toast(html, t = 2.4) { const el = $('toast'); el.innerHTML = html; el.classList.add('on'); toastT = t; return el; }
+function hint(text, t = 5) { const el = $('hint'); el.textContent = text; el.classList.add('on'); hintT = t; }
+function pop(x, y, text, col) { const el = document.createElement('div'); el.className = 'pop'; el.textContent = text; if (col) el.style.color = col; const sx = ((x - VIEW.x)/VIEW.hw*0.5 + 0.5)*innerWidth, sy = ((y - VIEW.y)/VIEW.hh*0.5 + 0.5)*innerHeight; el.style.left = sx + 'px'; el.style.top = sy + 'px'; $('tags').appendChild(el); requestAnimationFrame(() => { el.style.transform = 'translate(-50%, -260%)'; el.style.opacity = '0'; }); setTimeout(() => el.remove(), 750); }
+function happen(s) { for (const e of s.ev) { const who = ENT.get(e[2]);
+    if (e[0] === 1) { const x = who ? who.x : ME.sx, y = who ? who.y : ME.sy, big = who && who.len > ME.p.len*0.45; puff(x, y, big ? 9 : 4, ME.p.len*0.5); if (big) puff(x, y, 6, ME.p.len*0.35, 1, 1.5); pop(x, y, '+' + e[3]); SFX.bite(ME.p.len > 4); ME.open = 0.22; if (big) shake = Math.max(shake, 0.25); if (e[1] >= 3) { const c = $('combo'); c.textContent = 'x' + e[1]; c.classList.add('on'); comboT = 1.2; } if (who) ENT.delete(e[2]); }
+    else if (e[0] === 2) { ME.flash = 0.5; shake = 0.7; const th = e[1] >= 3 ? G.THINGS[e[3]] : null; if (th) puff(th.x, th.y - th.h*0.6, 8, Math.max(0.5, ME.p.len*0.5));
+      if (e[1] === 1 || e[1] === 5 || e[1] === 6) { SFX.sting(); hint(e[1] === 1 ? 'Медуза жжётся! Её можно есть, только когда вырастешь' : e[1] === 5 ? 'Актиния жалит всех, кроме рыбы-клоуна — ему она дом' : 'Огненный коралл жжётся — не задевай жёлтые ветки', 3.5); } else { SFX.hurt(); if (e[1] === 3) hint('Морской ёж! Не задевай иглы', 3); if (e[1] === 4) hint('Червь-боббит прячется в песке и хватает тех, кто проплывает над ним', 4); if (e[1] === 0 && ME.p.len < 2.5) hint('Спрячься в кораллах или водорослях — хищник тебя потеряет', 4); $('vig').style.opacity = 0.85; setTimeout(() => { $('vig').style.opacity = 0; }, 260); } if (TG && TG.HapticFeedback) try { TG.HapticFeedback.impactOccurred('heavy'); } catch (x) {} }
+    else if (e[0] === 3) { const S = G.SPECIES[G.STAGES[e[1]]]; const el = toast('<canvas width="300" height="152"></canvas>Ты теперь — ' + S.ru + '!<small>ступень ' + (e[1] + 1) + ' из ' + G.STAGES.length + '</small>', 3); thumb(el.querySelector('canvas'), S.i, false); SFX.grow(); puff(ME.sx, ME.sy, 26, ME.p.len*1.6); if (TG && TG.HapticFeedback) try { TG.HapticFeedback.notificationOccurred('success'); } catch (x) {} }
+    else if (e[0] === 4) { const S = G.SPECIES[e[3]] || { ru: e[3] === 250 ? 'морской ёж' : e[3] === 251 ? 'червь-боббит' : 'кто-то' }, pl = e[1] ? ROSTER.get(e[2]) : null; killer = pl ? pl.name + ' (' + S.ru + ')' : S.ru; ME.killSp = e[3]; ME.deadAt = performance.now(); SFX.over(); }
+    else if (e[0] === 5) { const pl = ROSTER.get(e[2]); toast('Ты съел игрока' + (pl ? ' ' + pl.name : '') + '!', 2.2); } } }
+
+// ---------- fingers
+const CTL = { ax: 0, ay: 0, dash: false, id: -1, ox: 0, oy: 0, keys: {}, mouse: false, sentAt: 0, last: '' };
+const pad = $('pad'), stick = $('stick'), knob = $('knob');
+pad.addEventListener('pointerdown', (e) => { audio(); if (e.target.closest('#bDash')) return; if (CTL.id !== -1) return; CTL.id = e.pointerId; CTL.ox = e.clientX; CTL.oy = e.clientY; CTL.mouse = e.pointerType === 'mouse'; if (!CTL.mouse) { stick.classList.remove('hide'); stick.style.left = e.clientX + 'px'; stick.style.top = e.clientY + 'px'; knob.style.transform = ''; } else aim(e); try { pad.setPointerCapture(e.pointerId); } catch (x) {} });
+function aim(e) { if (CTL.mouse) { const dx = e.clientX - innerWidth/2, dy = e.clientY - innerHeight/2, m = Math.hypot(dx, dy), k = Math.min(1, m/(Math.min(innerWidth, innerHeight)*0.22)); CTL.ax = m ? dx/m*k : 0; CTL.ay = m ? dy/m*k : 0; return; }
+  let dx = e.clientX - CTL.ox, dy = e.clientY - CTL.oy; const m = Math.hypot(dx, dy), Rr = 48; if (m > Rr) { CTL.ox += dx*(1 - Rr/m)*0.6; CTL.oy += dy*(1 - Rr/m)*0.6; stick.style.left = CTL.ox + 'px'; stick.style.top = CTL.oy + 'px'; dx = e.clientX - CTL.ox; dy = e.clientY - CTL.oy; } const mm = Math.hypot(dx, dy), k = Math.min(1, mm/Rr); CTL.ax = mm > 4 ? dx/mm*k : 0; CTL.ay = mm > 4 ? dy/mm*k : 0; knob.style.transform = 'translate(' + clamp(dx, -Rr, Rr) + 'px,' + clamp(dy, -Rr, Rr) + 'px)'; }
+pad.addEventListener('pointermove', (e) => { if (e.pointerId === CTL.id) aim(e); });
+const up = (e) => { if (e.pointerId !== CTL.id) return; CTL.id = -1; CTL.ax = CTL.ay = 0; stick.classList.add('hide'); };
+pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up);
+const bDash = $('bDash'); bDash.addEventListener('pointerdown', (e) => { audio(); e.preventDefault(); CTL.dash = true; try { bDash.setPointerCapture(e.pointerId); } catch (x) {} }); for (const ev of ['pointerup', 'pointercancel']) bDash.addEventListener(ev, () => { CTL.dash = false; });
+window.addEventListener('keydown', (e) => { CTL.keys[e.code] = true; if (e.code === 'Space') e.preventDefault(); }); window.addEventListener('keyup', (e) => { CTL.keys[e.code] = false; });
+window.addEventListener('contextmenu', (e) => e.preventDefault());
+function orders(now) { let ax = CTL.ax, ay = CTL.ay, dash = CTL.dash; const K = CTL.keys, kx = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0), ky = (K.KeyS || K.ArrowDown ? 1 : 0) - (K.KeyW || K.ArrowUp ? 1 : 0); if (kx || ky) { const m = Math.hypot(kx, ky); ax = kx/m; ay = ky/m; } if (K.Space || K.ShiftLeft || K.ShiftRight) dash = true;
+  const key = Math.round(ax*20) + ',' + Math.round(ay*20) + ',' + (dash ? 1 : 0); if (key !== CTL.last || now - CTL.sentAt > 120) { if (key !== CTL.last && now - CTL.sentAt < 45) return; CTL.last = key; CTL.sentAt = now; SEQ = (SEQ + 1) & 65535; ME.log.push({ t: now, ax, ay, dash }); if (ME.log.length > 80) ME.log.shift();
+    LINK.order(SEQ, ax, ay, dash, clamp(Math.round(CLK.depth + LINK.lead), 0, 7)); } }
+
+// my own fish does not wait for the server: from the last word about it, it is moved on by my own orders up to this very moment
+const TMP = {};
+function predict(now, dt) { const b = ME.base, p = ME.p; if (!b || CLK.off == null) return; const baseAt = CLK.off + ME.tick*G.TICK_MS, f = clamp((now - baseAt)/G.TICK_MS + LINK.lead, 0, 30), n = Math.floor(f), log = ME.log;
+  p.x = b.x; p.y = b.y; p.a = b.a; p.v = b.v; p.len = b.len; p.dash = b.dash; p.stun = b.stun; p.rest = b.rest; p.kx = b.kx; p.ky = b.ky; p.dashing = b.dashing;
+  while (log.length > 1 && (log[1].t - baseAt)/G.TICK_MS + LINK.lead <= 0) log.shift(); let li = 0, inp = log[0] || CTL, px = p.x, py = p.y, pa = p.a;
+  if (b.alive) for (let i = 0; i <= n; i++) { while (li + 1 < log.length && (log[li + 1].t - baseAt)/G.TICK_MS + LINK.lead <= i) li++; inp = log[li] || inp; px = p.x; py = p.y; pa = p.a; G.swim(p, inp, G.TICK); }
+  const k = f - n, x = lerp(px, p.x, k), y = lerp(py, p.y, k), a = pa + wrapA(p.a - pa)*k;
+  if (ME.fresh) { ME.fresh = false; if (ME.shown) { ME.ex = ME.sx - x; ME.ey = ME.sy - y; if (Math.hypot(ME.ex, ME.ey) > Math.max(4, p.len*4)) ME.ex = ME.ey = 0; } }
+  const d = Math.exp(-dt*10); ME.ex *= d; ME.ey *= d; ME.sx = x + ME.ex; ME.sy = y + ME.ey; ME.sa = a; ME.shown = true; }
+
+// where a creature is at playing time `pt` (in ticks): between two words about it, or a little past the last one
+function place(r, pt) { const h = r.h; let i = h.length - 1; while (i > 0 && h[i].t > pt) i--; const a = h[i], b = h[Math.min(i + 1, h.length - 1)]; if (a === b) { if (i > 0) { const q = h[i - 1], t = clamp((pt - q.t)/(a.t - q.t || 1), 0, 1.7); r.x = lerp(q.x, a.x, t); r.y = lerp(q.y, a.y, t); r.a = q.a + wrapA(a.a - q.a)*Math.min(t, 1); r.len = a.len; r.sp1 = Math.hypot(a.x - q.x, a.y - q.y)/((a.t - q.t || 1)*G.TICK); } else { r.x = a.x; r.y = a.y; r.a = a.a; r.len = a.len; r.sp1 = 0; } return; }
+  const t = clamp((pt - a.t)/(b.t - a.t || 1), 0, 1); r.x = lerp(a.x, b.x, t); r.y = lerp(a.y, b.y, t); r.a = a.a + wrapA(b.a - a.a)*t; r.len = lerp(a.len, b.len, t); r.sp1 = Math.hypot(b.x - a.x, b.y - a.y)/((b.t - a.t || 1)*G.TICK); }
+
+// ---------- screens
+const SWING = { drift: 0, jelly: 0, crab: 0.01, turtle: 0.015, giant: 0.022 };
+function ladder() { const el = $('ladder'); el.innerHTML = ''; G.STAGES.forEach((sp, i) => { const cv = document.createElement('canvas'); cv.width = 124; cv.height = 62; if (i <= best.stage) cv.className = 'on'; thumb(cv, sp, false); cv.title = G.SPECIES[sp].ru; el.appendChild(cv); });
+  $('rec').textContent = best.score ? 'Рекорд: ' + G.SPECIES[G.STAGES[best.stage]].ru + ' · ' + best.score + ' очков' : ''; }
+function start(kind) { audio(); if (LINK) LINK.close(); ENT.clear(); ROSTER.clear(); CLK = G.playClock(); ME.base = null; ME.tick = 0; ME.shown = false; ME.log.length = 0; ME.stage = -1; ME.zone = -1; ME.deadAt = 0; ME.ex = ME.ey = 0; lastScore = 0;
+  const go = () => { RUN = true; $('menu').classList.add('hide'); $('over').classList.add('hide'); $('hud').classList.remove('hide'); $('pad').classList.remove('hide'); hint(matchMedia('(pointer: coarse)').matches ? 'Веди пальцем — куда плыть. Ешь тех, кто меньше тебя' : 'Зажми мышь или WASD — плыть, пробел — рывок', 6); };
+  if (kind === 'local') { LINK = localLink(); go(); $('net').textContent = ''; }
+  else { $('net').textContent = 'Соединяюсь…'; LINK = netLink((why) => { if (RUN && LINK && LINK.kind === 'net') { home(); $('net').textContent = 'Связь с океаном потеряна (' + why + ')'; } else { $('net').textContent = 'Общий океан недоступен (' + why + ') — ныряю в свой'; start('local'); } }); LINK.onOpen = () => { $('net').textContent = ''; go(); }; } }
+function home() { RUN = false; if (LINK) LINK.close(); LINK = null; ENT.clear(); ME.base = null; ME.shown = false; $('hud').classList.add('hide'); $('pad').classList.add('hide'); $('over').classList.add('hide'); $('menu').classList.remove('hide'); ladder(); }
+function over() { const b = ME.base; $('over').classList.remove('hide'); $('pad').classList.add('hide'); thumb($('oPic'), ME.killSp != null && AT[ME.killSp] ? ME.killSp : G.STAGES[b.stage], true); $('oTitle').textContent = 'Тебя съели'; $('oSub').textContent = 'Это был(а) ' + killer;
+  $('oRows').innerHTML = 'Дорос до: <b>' + G.SPECIES[G.STAGES[b.best]].ru + '</b> (' + (b.best + 1) + ' из ' + G.STAGES.length + ')<br>Очки: <b>' + b.score + '</b> · съел: <b>' + b.eaten + '</b>'; $('oAgain').textContent = b.stage >= 3 ? 'Вернуться (на 3 ступени ниже)' : 'Ещё раз';
+  if (b.best > best.stage) { best.stage = b.best; store.set('gl_stage', b.best); } if (b.score > best.score) { best.score = b.score; store.set('gl_score', b.score); } }
+$('goPlay').onclick = () => start('net'); $('goSolo').onclick = () => start('local'); $('oMenu').onclick = home; $('quit').onclick = home;
+$('oAgain').onclick = () => { if (!LINK) return; LINK.again(); $('over').classList.add('hide'); $('pad').classList.remove('hide'); ME.deadAt = 0; ME.shown = false; };
+$('mute').onclick = () => { MUTE = !MUTE; store.set('gl_mute', MUTE ? '1' : '0'); $('mute').textContent = MUTE ? '🔇' : '🔊'; }; $('mute').textContent = MUTE ? '🔇' : '🔊';
+
+// the strip at the top: the whole ocean end to end, with me and the others on it
+const mapBg = document.createElement('canvas'); mapBg.width = 720; mapBg.height = 40; { const c = mapBg.getContext('2d'); for (let i = 0; i < 720; i++) { const x = i/720*G.WW, f = G.floorAt(x)/G.DEEP*40, z = G.zoneOf(x); c.fillStyle = ['#2aa8b8', '#1a6aa8', '#2a8a78', '#16306a'][z]; c.fillRect(i, 0, 1, f); c.fillStyle = ['#d8c890', '#8a8474', '#5a5040', '#30303a'][z]; c.fillRect(i, f, 1, 40 - f); } }
+function drawMap() { const c = $('map').getContext('2d'); c.drawImage(mapBg, 0, 0); for (const [id, r] of ROSTER) { if (id === ME.id || !r.alive) continue; c.fillStyle = '#ffd24a'; c.beginPath(); c.arc(r.x/G.WW*720, r.y/G.DEEP*40, 4, 0, TAU); c.fill(); } c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.lineWidth = 2; c.beginPath(); c.arc(ME.sx/G.WW*720, ME.sy/G.DEEP*40, 5, 0, TAU); c.fill(); c.stroke(); }
+
+// ---------- a frame
+let last = performance.now(), T = 0, mapT = 0, hudKey = '', warnEls = [], tagEls = [];
+const order = [];
+function frame(now) { requestAnimationFrame(frame); if (document.hidden) { last = now; return; } if (CAP && now - last < CAP) return; const dt = Math.min(0.1, (now - last)/1000), t0 = performance.now(); last = now; T += dt; U.uT.value = T;
+  let n = 0;
+  if (RUN && LINK) { LINK.step(dt, now); orders(now); predict(now, dt); const b = ME.base;
+    if (b && ME.shown) { const p = ME.p, vh = G.viewH(p.len)*(VIEW.asp > 1.3 ? 0.62 : 1), k = 1 - Math.exp(-dt*1.6); VIEW.hh = lerp(VIEW.hh, vh/2, k); VIEW.hw = VIEW.hh*VIEW.asp;
+      const lead = p.len*0.6, tx = ME.sx + Math.cos(ME.sa)*lead*clamp(p.v/G.cruise(p.len), 0, 1.2), ty = ME.sy + Math.sin(ME.sa)*lead*clamp(p.v/G.cruise(p.len), 0, 1.2), kk = 1 - Math.exp(-dt*5); VIEW.x = lerp(VIEW.x, tx, Math.abs(tx - VIEW.x) > VIEW.hw*3 ? 1 : kk); VIEW.y = lerp(VIEW.y, ty, Math.abs(ty - VIEW.y) > VIEW.hh*3 ? 1 : kk);
+      { const fl = G.floorAt(clamp(VIEW.x, 0, G.WW)), lo = VIEW.hh*0.72, hi = fl - VIEW.hh*0.5; VIEW.y = hi < lo ? (lo + hi)/2 : clamp(VIEW.y, lo, hi); }   // not too much sky, not too much sand
+      VIEW.x = clamp(VIEW.x, VIEW.hw*0.6, G.WW - VIEW.hw*0.6);
+      // everybody else, at the moment the clock says
+      const pt = G.clockNow(CLK, now); order.length = 0; for (const r of ENT.values()) { place(r, pt); order.push(r); } order.sort((a, b) => b.len - a.len);
+      let warn = 0, tags = 0; const myLen = p.len;
+      for (const r of order) { if (n >= MAXD - 1) break; const S = G.SPECIES[r.sp], a = AT[r.sp]; if (!a) continue; const kind = S.kind, puffed = r.fl & 2, open = (r.fl & 1) || puffed; r.phase += dt*(3 + (r.sp1 || 0)*5/Math.max(0.3, r.len)); let ang = r.a, len = r.len, half = a.box, sw = SWING[kind] ?? (0.02 + Math.min(0.05, (r.sp1 || 0)/(G.cruise(r.len)*14)));
+        if (kind === 'jelly') { half = a.box*(1 + 0.08*Math.sin(r.phase*0.8)); } if (kind === 'puffer' && puffed) len *= 1.25; const fade = clamp((now - r.born)/300, 0, 1);
+        cA.set([r.x, r.y, len, ang], n*4); cB.set([open ? a.u2 : a.u, open ? a.v2 : a.v, a.w, a.h], n*4); cC.set([r.phase, sw, half, fade*((r.fl & 16) ? 0.55 + 0.3*Math.sin(T*18) : 1)*((r.fl & 128) ? 0.5 : 1)], n*4); cD.set([1, 0.2, 0.15, (r.fl & 8) ? 0.18 + 0.12*Math.sin(T*10) : 0], n*4); n++;
+        if ((r.fl & 8) && warn < 4) { const el = warnEls[warn] || (warnEls[warn] = Object.assign(document.createElement('div'), { className: 'warn', textContent: '!' })); if (!el.parentNode) $('tags').appendChild(el); const sx = clamp(((r.x - VIEW.x)/VIEW.hw*0.5 + 0.5)*innerWidth, 20, innerWidth - 20), sy = clamp(((r.y - r.len*0.35 - VIEW.y)/VIEW.hh*0.5 + 0.5)*innerHeight, 110, innerHeight - 130); el.style.left = sx + 'px'; el.style.top = sy + 'px'; el.style.display = ''; warn++; }
+        if ((r.fl & 4) && tags < 8) { const el = tagEls[tags] || (tagEls[tags] = Object.assign(document.createElement('div'), { className: 'tag' })); if (!el.parentNode) $('tags').appendChild(el); const ro = ROSTER.get(r.id); el.textContent = ro ? ro.name : ''; el.style.color = r.len*G.EAT >= myLen ? '#ff9a8a' : myLen*G.EAT >= r.len ? '#b8ffa0' : '#fff'; el.style.left = ((r.x - VIEW.x)/VIEW.hw*0.5 + 0.5)*innerWidth + 'px'; el.style.top = ((r.y - r.len*0.4 - VIEW.y)/VIEW.hh*0.5 + 0.5)*innerHeight + 'px'; el.style.display = ''; tags++; } }
+      for (let i = warn; i < warnEls.length; i++) warnEls[i].style.display = 'none'; for (let i = tags; i < tagEls.length; i++) tagEls[i].style.display = 'none';
+      // me, on top of everyone
+      if (b.alive) { const sp = G.STAGES[b.stage], a = AT[sp]; ME.phase += dt*(4 + p.v*5/Math.max(0.3, p.len)); if (ME.open > 0) ME.open -= dt; if (ME.flash > 0) ME.flash -= dt; const open = ME.open > 0 || b.open, inv = b.inv > 0.05;
+        cA.set([ME.sx, ME.sy, p.len, ME.sa], n*4); cB.set([open ? a.u2 : a.u, open ? a.v2 : a.v, a.w, a.h], n*4); cC.set([ME.phase, 0.022 + Math.min(0.05, p.v/(G.cruise(p.len)*14)), a.box, (inv ? 0.75 + 0.25*Math.sin(T*16) : 1)*(b.hid ? 0.6 : 1)], n*4); cD.set([1, 0.15, 0.1, clamp(ME.flash*1.6, 0, 0.7)], n*4); n++;
+        if (p.dashing && Math.random() < dt*40) puff(ME.sx - Math.cos(ME.sa)*p.len*0.45, ME.sy - Math.sin(ME.sa)*p.len*0.45, 1, p.len*0.35); }
+      // the panel
+      const key = b.stage + '|' + b.hid + '|' + b.hp + '|' + Math.round(b.prog*100) + '|' + b.score + '|' + Math.round(b.dash*25) + '|' + p.dashing;
+      if (key !== hudKey) { hudKey = key; if (b.stage !== ME.stage) { ME.stage = b.stage; thumb($('meImg'), G.STAGES[b.stage], false); const nx = G.STAGES[b.stage + 1]; if (nx != null) thumb($('nextImg'), nx, false); else $('nextImg').getContext('2d').clearRect(0, 0, 174, 90); $('meName').innerHTML = G.SPECIES[G.STAGES[b.stage]].ru.replace(/^./, (c) => c.toUpperCase()) + ' <small>' + (b.stage + 1) + '/' + G.STAGES.length + '</small>'; if (b.stage >= 7 && G.zoneOf(ME.sx) === 0) hint('Крупная добыча живёт дальше, в открытом море →', 6); }
+        $('hid').classList.toggle('hide', !b.hid); $('barFill').style.width = Math.round(b.prog*100) + '%'; const hs = $('hearts').children; for (let i = 0; i < 3; i++) hs[i].className = i < b.hp ? 'on' : ''; $('score').textContent = b.score; bDash.style.setProperty('--g', Math.round(b.dash*100)); bDash.classList.toggle('on', p.dashing); }
+      const z = G.zoneOf(ME.sx); if (z !== ME.zone) { if (ME.zone >= 0) toast(G.ZONES[z].ru, 1.8); ME.zone = z; }
+      if ((mapT -= dt) <= 0) { mapT = 0.3; drawMap(); }
+      if (!b.alive && ME.deadAt && now - ME.deadAt > 1300 && $('over').classList.contains('hide')) over();
+    } }
+  else { VIEW.hh = lerp(VIEW.hh, 9, 0.02); VIEW.hw = VIEW.hh*VIEW.asp; VIEW.x = 150 + Math.sin(T*0.05)*70; VIEW.y = lerp(VIEW.y, G.floorAt(VIEW.x) - VIEW.hh*0.75, 0.05); }
+  if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on'); if (hintT > 0 && (hintT -= dt) <= 0) $('hint').classList.remove('on'); if (comboT > 0 && (comboT -= dt) <= 0) $('combo').classList.remove('on');
+  let shx = 0, shy = 0; if (shake > 0) { shake = Math.max(0, shake - dt*2.2); shx = (Math.random() - 0.5)*shake*VIEW.hh*0.06; shy = (Math.random() - 0.5)*shake*VIEW.hh*0.06; }
+  cg.instanceCount = n; aA.needsUpdate = aB.needsUpdate = aC.needsUpdate = aD.needsUpdate = true; dotsStep(dt);
+  cam.left = VIEW.x + shx - VIEW.hw; cam.right = VIEW.x + shx + VIEW.hw; cam.top = -(VIEW.y + shy) + VIEW.hh; cam.bottom = -(VIEW.y + shy) - VIEW.hh; cam.updateProjectionMatrix(); U.uCam.value.set(VIEW.x + shx, VIEW.y + shy, VIEW.hw, VIEW.hh);
+  R.render(scene, cam); quality(dt, performance.now() - t0, n); }
+
+// Too slow for this phone? First an even 60 on a fast screen, then fewer pixels. Only ever downwards.
+const QF = []; let qT = -1, qMs = 0, CAP = 0, STATS = !!store.get('gl_stats');
+function quality(dt, ms, n) { qT += dt; if (qT < 0) return; QF.push(dt); qMs += ms; if (qT < 2) return; const m = QF.length, fps = m/qT; QF.sort((a, b) => a - b); const base = QF[Math.floor(m*0.2)], late = QF.filter((d) => d > base*1.6).length/m, slow = base > 0.0225;
+  if ((late > 0.08 || slow) && m > 20 && !window.__noAdapt) { if (!slow && !CAP && base < 0.013) CAP = 12.5; else if (DPR > 1) { DPR = Math.max(1, DPR - 0.25); resize(); } }
+  if (STATS) $('stats').textContent = 'v' + G.VERSION + ' · ' + Math.round(fps) + ' fps · late ' + Math.round(late*100) + '% · ' + DPR.toFixed(2) + 'x' + (CAP ? ' · 60' : '') + ' · кадр ' + (qMs/m).toFixed(1) + ' мс · существ ' + n + (LINK && LINK.kind === 'net' ? ' · пинг ' + Math.round(LINK.rtt) + ' · запас ' + Math.round(CLK.depth*G.TICK_MS) + ' мс' : LINK ? ' · свой океан' : '');
+  window.__q = { fps, late, dpr: DPR, ms: qMs/m, n }; qT = 0; qMs = 0; QF.length = 0; }
+$('ver').textContent = 'v' + G.VERSION; { let taps = 0, tapT = 0; $('ver').addEventListener('pointerdown', () => { const t = performance.now(); taps = t - tapT < 600 ? taps + 1 : 1; tapT = t; if (taps >= 3) { taps = 0; STATS = !STATS; store.set('gl_stats', STATS ? '1' : ''); $('stats').textContent = STATS ? 'считаю…' : ''; } }); }
+ladder(); requestAnimationFrame(frame);
+window.__gl = { G, VIEW, ME, ENT, CTL, start, get LINK() { return LINK; }, R, DECOR_N };

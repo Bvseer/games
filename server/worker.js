@@ -1,0 +1,101 @@
+// The shared ocean: a Durable Object that runs sim.js twenty times a second and tells every phone what is in its sight.
+// The same worker serves the game's files and answers the Telegram bot.
+import * as G from '../sim.js';
+
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' };
+const json = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, CORS) });
+const hex = (buf) => Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+const enc = new TextEncoder();
+async function hmac(key, msg) { const k = await crypto.subtle.importKey('raw', typeof key === 'string' ? enc.encode(key) : key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); return crypto.subtle.sign('HMAC', k, enc.encode(msg)); }
+function same(a, b) { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
+const FRESH = 7*24*3600, TICK = G.TICK_MS, KEEP = 30*60*1000;
+const botName = (env) => env.BOT_NAME || 'GlubinaGameBot';
+const cleanName = (u) => String(u.first_name || u.username || 'Рыба').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Рыба';
+
+// who is asking: Telegram signs the data it hands to a Mini App with the bot's token.
+// The test copy (GUEST = "1") also lets a plain browser in: "guest:<id>:<name>".
+async function whoIs(init, env) {
+  if (!init || typeof init !== 'string' || init.length > 4096) return null;
+  if (env.GUEST === '1' && init.startsWith('guest:')) { const p = init.split(':'); if (!/^[a-z0-9]{4,16}$/.test(p[1] || '')) return null; return { id: 'g' + p[1], name: cleanName({ first_name: p.slice(2).join(':') }) }; }
+  if (!env.BOT_TOKEN) return null;
+  const p = new URLSearchParams(init), hash = p.get('hash'); if (!hash) return null;
+  const lines = []; for (const [k, v] of p) if (k !== 'hash') lines.push(k + '=' + v); lines.sort();
+  const secret = await hmac('WebAppData', env.BOT_TOKEN), sign = hex(await hmac(secret, lines.join('\n')));
+  if (!same(sign, hash)) return null;
+  const at = parseInt(p.get('auth_date') || '0', 10); if (!(at > 0) || Date.now()/1000 - at > FRESH) return null;
+  let u = null; try { u = JSON.parse(p.get('user') || 'null'); } catch (e) {}
+  if (!u || !Number.isSafeInteger(u.id)) return null;
+  return { id: String(u.id), name: cleanName(u) };
+}
+async function tg(env, method, body) { try { return await (await fetch('https://api.telegram.org/bot' + env.BOT_TOKEN + '/' + method, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json(); } catch (e) { return null; } }
+
+// ---- one ocean --------------------------------------------------------------
+export class Sea {
+  // It comes to life with the first fish in and falls asleep when the last one leaves. How far each player has grown is
+  // written down, so a dropped connection or a restart of the server costs nothing: come back within half an hour and go on.
+  constructor(state, env) { this.state = state; this.env = env; this.socks = new Map(); this.O = null; this.timer = null; this.acc = 0; this.last = 0; }
+  send(ws, o) { try { ws.send(typeof o === 'string' || o instanceof ArrayBuffer ? o : JSON.stringify(o)); } catch (e) {} }
+  async fetch(request) {
+    if (request.headers.get('Upgrade') !== 'websocket') return new Response('ws only', { status: 426 });
+    const id = request.headers.get('X-Uid'); let name = 'Рыба'; try { name = decodeURIComponent(request.headers.get('X-Name') || 'Рыба'); } catch (e) {}
+    const saved = await this.state.storage.get('u:' + id);
+    const pair = new WebSocketPair(), [client, server] = Object.values(pair); server.accept();
+    let old = null; for (const [ws, v] of this.socks) if (v.id === id) { old = v; this.send(ws, { t: 'no', why: 'ты зашёл с другого окна' }); try { ws.close(4000, 'again'); } catch (e) {} this.socks.delete(ws); }
+    if (!old && this.socks.size >= G.MAXP) { this.send(server, { t: 'no', why: 'океан полон' }); try { server.close(4002, 'full'); } catch (e) {} return new Response(null, { status: 101, webSocket: client }); }
+    if (!this.O) { this.O = new G.Ocean(); this.acc = 0; this.last = Date.now(); this.timer = setInterval(() => this.tick(), TICK); }
+    let p = old && old.p;
+    if (!p) { p = this.O.join(id, name); if (saved && Date.now() - saved.at < KEEP && saved.stage > 0) { this.O.rise(p, Math.min(saved.stage, G.STAGES.length - 1)); p.mass = Math.max(p.mass, Math.min(saved.mass || 0, G.MAX_LEN**2)); p.len = Math.sqrt(p.mass); p.score = saved.score || 0; p.best = saved.best || p.stage; p.eaten = saved.eaten || 0; } }
+    p.name = name; this.socks.set(server, { id, name, p, seen: Date.now() });
+    this.send(server, { t: 'hi', id: p.id, v: G.VERSION, tick: this.O.tick }); this.send(server, { t: 'r', p: this.O.roster() });
+    server.addEventListener('message', (e) => this.onMessage(server, e.data));
+    const gone = () => this.leave(server); server.addEventListener('close', gone); server.addEventListener('error', gone);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+  onMessage(ws, data) { const v = this.socks.get(ws); if (!v || typeof data !== 'string' || data.length > 300) return; let m; try { m = JSON.parse(data); } catch (e) { return; } v.seen = Date.now(); const p = v.p;
+    if (m.t === 'o') this.O && this.O.order(p, m.s | 0, (+m.x || 0)/100, (+m.y || 0)/100, !!m.d, +m.l || 0, (+m.a || 50)/100);
+    else if (m.t === 'p') this.send(ws, { t: 'q', c: m.c });
+    else if (m.t === 'again' && this.O && !p.alive && p.dead > 0.8) this.O.rise(p, Math.max(0, p.stage - 3)); }
+  keep(v) { const p = v.p; return this.state.storage.put('u:' + v.id, { at: Date.now(), stage: p.alive ? p.stage : Math.max(0, p.stage - 3), mass: p.alive ? p.mass : 0, score: p.score, best: p.best, eaten: p.eaten }); }
+  leave(ws) { const v = this.socks.get(ws); if (!v) return; this.socks.delete(ws); try { ws.close(); } catch (e) {} this.keep(v).catch(() => {}); if (this.O) this.O.leave(v.p);
+    if (!this.socks.size) { clearInterval(this.timer); this.timer = null; this.O = null; } }
+  tick() { const O = this.O; if (!O) return; const t = Date.now(); this.acc += Math.min(400, t - this.last); this.last = t; let n = 0;
+    while (this.acc >= TICK && n++ < 5) { this.acc -= TICK; O.step();
+      for (const [ws, v] of this.socks) if (O.tick % 2 === 0 || v.p.ev.length) this.send(ws, O.look(v.p));
+      if (O.tick % 20 === 0) { const r = JSON.stringify({ t: 'r', p: O.roster() }); for (const ws of this.socks.keys()) this.send(ws, r); }
+      if (O.tick % 400 === 0) for (const v of this.socks.values()) this.keep(v).catch(() => {}); }
+    if (n >= 5) this.acc = 0;
+    // a phone that has said nothing for 20 s is gone, whatever its socket thinks
+    if (O.tick % 40 === 0) for (const [ws, v] of this.socks) if (t - v.seen > 20000) this.leave(ws); }
+}
+
+// ---- the bot ----------------------------------------------------------------
+async function telegram(env, request) {
+  if (!env.HOOK_SECRET || request.headers.get('X-Telegram-Bot-Api-Secret-Token') !== env.HOOK_SECRET) return new Response('no', { status: 403 });
+  let up = null; try { up = await request.json(); } catch (e) { return new Response('ok'); }
+  const m = up && up.message; if (!m || !m.chat || typeof m.text !== 'string') return new Response('ok');
+  const cmd = m.text.trim().split(/[\s@]/)[0].toLowerCase(), who = m.from ? cleanName(m.from) : '', play = { inline_keyboard: [[{ text: '🌊 Нырнуть', url: 'https://t.me/' + botName(env) + '?startapp=sea' }]] };
+  if (cmd === '/dive' || cmd === '/game' || cmd === '/play' || (cmd === '/start' && m.chat.type !== 'private')) await tg(env, 'sendMessage', { chat_id: m.chat.id, text: '🦈 ' + who + ' зовёт в океан! Все ныряют в одно море: начинаешь мальком, ешь тех, кто меньше, — и растёшь до вершины пищевой цепочки.', reply_markup: play });
+  else if (cmd === '/start' || cmd === '/help') await tg(env, 'sendMessage', { chat_id: m.chat.id, text: 'Ты малёк в большом океане. Ешь тех, кто меньше тебя, уходи от тех, кто больше, — и вырасти до вершины пищевой цепочки. В океане плавают и другие игроки.\n\nС друзьями: добавь меня в группу и напиши /dive.', reply_markup: play });
+  return new Response('ok');
+}
+async function setup(env, origin) {
+  const hook = await tg(env, 'setWebhook', { url: origin + '/tg', secret_token: env.HOOK_SECRET, allowed_updates: ['message'] });
+  const cmds = await tg(env, 'setMyCommands', { commands: [{ command: 'dive', description: 'Позвать всех в океан' }, { command: 'help', description: 'Как играть' }] });
+  return { webhook: !!(hook && hook.ok), commands: !!(cmds && cmds.ok) };
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url), path = url.pathname.replace(/\/+$/, '') || '/';
+    try {
+      if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+      if (path === '/ws') { const me = await whoIs(url.searchParams.get('init'), env); if (!me) return json({ ok: false, err: 'auth' }, 401);
+        const h = new Headers(request.headers); h.set('X-Uid', me.id); h.set('X-Name', encodeURIComponent(me.name));
+        return env.SEAS.get(env.SEAS.idFromName('sea1')).fetch(new Request(request.url, { headers: h })); }
+      if (path === '/tg' && request.method === 'POST') return await telegram(env, request);
+      if (path === '/setup') { if (!env.HOOK_SECRET || url.searchParams.get('key') !== env.HOOK_SECRET) return json({ ok: false, err: 'key' }, 403); return json(Object.assign({ ok: true }, await setup(env, url.origin))); }
+      if (path === '/health') return json({ ok: true, name: 'Glubina', v: G.VERSION, seas: !!env.SEAS, token: !!env.BOT_TOKEN, key: !!env.HOOK_SECRET, guest: env.GUEST === '1' });
+      return json({ ok: false, err: 'path' }, 404);
+    } catch (e) { return json({ ok: false, err: 'server', msg: String(e && e.message || e).slice(0, 200) }, 500); }
+  },
+};

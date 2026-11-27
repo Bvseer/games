@@ -1,0 +1,36 @@
+name = "glubina"
+main = "server/worker.js"
+compatibility_date = "2025-01-01"
+
+[[durable_objects.bindings]]
+name = "SEAS"
+class_name = "Sea"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Sea"]
+
+# the game itself (index.html, game.js, sim.js, art.js, lib/) is served from here too; API paths fall through to the worker
+[assets]
+directory = "."
+not_found_handling = "none"
+
+# ---- the test copy: every push goes here first (glubina-test.<account>.workers.dev). The real game is updated
+# by running the workflow with "prod". The test copy lets a plain browser in as a guest, without Telegram.
+[env.test]
+name = "glubina-test"
+
+[env.test.vars]
+GUEST = "1"
+
+[[env.test.durable_objects.bindings]]
+name = "SEAS"
+class_name = "Sea"
+
+[[env.test.migrations]]
+tag = "v1"
+new_sqlite_classes = ["Sea"]
+
+[env.test.assets]
+directory = "."
+not_found_handling = "none"
