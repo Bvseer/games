@@ -178,7 +178,8 @@ function home() { RUN = false; if (LINK) LINK.close(); LINK = null; ENT.clear();
 function over() { const b = ME.base; $('over').classList.remove('hide'); $('pad').classList.add('hide'); thumb($('oPic'), ME.killSp != null && AT[ME.killSp] ? ME.killSp : G.STAGES[b.stage], true); $('oTitle').textContent = 'Тебя съели'; $('oSub').textContent = 'Это был(а) ' + killer;
   $('oRows').innerHTML = 'Дорос до: <b>' + G.SPECIES[G.STAGES[b.best]].ru + '</b> (' + (b.best + 1) + ' из ' + G.STAGES.length + ')<br>Очки: <b>' + b.score + '</b> · съел: <b>' + b.eaten + '</b>'; $('oAgain').textContent = b.stage >= 3 ? 'Вернуться (на 3 ступени ниже)' : 'Ещё раз';
   if (b.best > best.stage) { best.stage = b.best; store.set('gl_stage', b.best); } if (b.score > best.score) { best.score = b.score; store.set('gl_score', b.score); } }
-$('goPlay').onclick = () => start('net'); $('goSolo').onclick = () => start('local'); $('oMenu').onclick = home; $('quit').onclick = home;
+const HERE = /workers\.dev$|^localhost$|^127\./.test(location.hostname);   // anywhere else (a preview page) there is no server: dive into the private ocean at once
+$('goPlay').onclick = () => start(HERE ? 'net' : 'local'); if (!HERE) $('goSolo').classList.add('hide'); $('goSolo').onclick = () => start('local'); $('oMenu').onclick = home; $('quit').onclick = home;
 $('oAgain').onclick = () => { if (!LINK) return; LINK.again(); $('over').classList.add('hide'); $('pad').classList.remove('hide'); ME.deadAt = 0; ME.shown = false; };
 $('mute').onclick = () => { MUTE = !MUTE; store.set('gl_mute', MUTE ? '1' : '0'); $('mute').textContent = MUTE ? '🔇' : '🔊'; }; $('mute').textContent = MUTE ? '🔇' : '🔊';
 
