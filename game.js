@@ -1,8 +1,8 @@
 // The phone's side: draws the ocean, reads the fingers, and talks either to the shared ocean on the server
 // or to a private one that runs right here when there is no connection.
 import * as THREE from 'three';
-import * as G from './sim.js?v=0.2';
-import { paint, paintDecor, HALF } from './art.js?v=0.2';
+import * as G from './sim.js?v=0.3';
+import { paint, paintDecor, HALF } from './art.js?v=0.3';
 
 const $ = (id) => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI*2, lerp = (a, b, t) => a + (b - a)*t;
 const wrapA = (a) => { a %= TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
@@ -23,7 +23,7 @@ window.addEventListener('resize', resize); resize();
 const mkTex = (cv) => { const t = new THREE.CanvasTexture(cv); t.flipY = false; t.premultiplyAlpha = true; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; return t; };
 const SHEET = paint(4096, 1, 2048), DSHEET = paintDecor(1024), TEX = mkTex(SHEET.canvas), DTEX = mkTex(DSHEET.canvas);
 const AT = G.SPECIES.map((S) => SHEET.at[S.id]);
-const PRE = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation, transparent: true, depthTest: false, depthWrite: false };
+const PRE = { side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation, transparent: true, depthTest: false, depthWrite: false };
 const U = { uT: { value: 0 }, uCam: { value: new THREE.Vector4() } };
 
 // the water itself, the sky over it, the far hills and the seabed: one picture drawn straight onto the screen
@@ -74,7 +74,7 @@ const aA = ia(cA), aB = ia(cB), aC = ia(cC), aD = ia(cD); cg.setAttribute('aPos'
 const swimmers = new THREE.Mesh(cg, new THREE.ShaderMaterial({ uniforms: { ...U, uTex: { value: TEX } }, ...PRE,
   // aPos: x, depth, length, angle · aUV: the sticker · aFx: tail phase, tail swing, half height (in lengths), opacity · aTint: flash colour rgb + strength
   vertexShader: `attribute vec4 aPos; attribute vec4 aUV; attribute vec4 aFx; attribute vec4 aTint; varying vec2 vUv; varying float vD; varying float vA; varying vec4 vT;
-    void main(){ float tail = smoothstep(0.2, -0.5, position.x), ca = cos(aPos.w), sa = sin(aPos.w), fl = ca < 0.0 ? -1.0 : 1.0;
+    void main(){ float tail = 1.0 - smoothstep(-0.5, 0.2, position.x), ca = cos(aPos.w), sa = sin(aPos.w), fl = ca < 0.0 ? -1.0 : 1.0;
       vec2 l = vec2(position.x*(1.0 - 0.06*tail*(0.5 + 0.5*sin(aFx.x*2.0))), (position.y*aFx.z + sin(aFx.x + position.x*6.5)*aFx.y*tail)*fl)*aPos.z;
       vec2 w = vec2(aPos.x + l.x*ca + l.y*sa, -aPos.y - l.x*sa + l.y*ca); vUv = vec2(aUV.x + (position.x/${(HALF*2).toFixed(2)} + 0.5)*aUV.z, aUV.y + (0.5 - position.y*0.5)*aUV.w); vD = aPos.y; vA = aFx.w; vT = aTint; gl_Position = projectionMatrix*viewMatrix*vec4(w, 0.0, 1.0); }`,
   fragmentShader: `precision highp float; uniform sampler2D uTex; varying vec2 vUv; varying float vD; varying float vA; varying vec4 vT;
@@ -137,12 +137,13 @@ function happen(s) { for (const e of s.ev) { const who = ENT.get(e[2]);
     else if (e[0] === 5) { const pl = ROSTER.get(e[2]); toast('Ты съел игрока' + (pl ? ' ' + pl.name : '') + '!', 2.2); } } }
 
 // ---------- fingers
+const MOUSE = Q.get('mouse') === '1';
 const CTL = { ax: 0, ay: 0, dash: false, id: -1, ox: 0, oy: 0, keys: {}, mouse: false, mx: -1, my: -1, md: false, sentAt: 0, last: '' };
 const pad = $('pad'), stick = $('stick'), knob = $('knob');
-pad.addEventListener('pointerdown', (e) => { audio(); if (e.target.closest('#bDash')) return; if (e.pointerType === 'mouse') { CTL.mouse = true; CTL.mx = e.clientX; CTL.my = e.clientY; CTL.md = true; return; } CTL.mouse = false; if (CTL.id !== -1) return; CTL.id = e.pointerId; CTL.ox = e.clientX; CTL.oy = e.clientY; CTL.mouse = e.pointerType === 'mouse'; if (!CTL.mouse) { stick.classList.remove('hide'); stick.style.left = e.clientX + 'px'; stick.style.top = e.clientY + 'px'; knob.style.transform = ''; } else aim(e); try { pad.setPointerCapture(e.pointerId); } catch (x) {} });
+pad.addEventListener('pointerdown', (e) => { audio(); if (e.target.closest('#bDash')) return; if (e.pointerType === 'mouse') { if (MOUSE) { CTL.mouse = true; CTL.mx = e.clientX; CTL.my = e.clientY; CTL.md = true; } return; } CTL.mouse = false; if (CTL.id !== -1) return; CTL.id = e.pointerId; CTL.ox = e.clientX; CTL.oy = e.clientY; CTL.mouse = e.pointerType === 'mouse'; if (!CTL.mouse) { stick.classList.remove('hide'); stick.style.left = e.clientX + 'px'; stick.style.top = e.clientY + 'px'; knob.style.transform = ''; } else aim(e); try { pad.setPointerCapture(e.pointerId); } catch (x) {} });
 function aim(e) { if (CTL.mouse) { const dx = e.clientX - innerWidth/2, dy = e.clientY - innerHeight/2, m = Math.hypot(dx, dy), k = Math.min(1, m/(Math.min(innerWidth, innerHeight)*0.22)); CTL.ax = m ? dx/m*k : 0; CTL.ay = m ? dy/m*k : 0; return; }
   let dx = e.clientX - CTL.ox, dy = e.clientY - CTL.oy; const m = Math.hypot(dx, dy), Rr = 48; if (m > Rr) { CTL.ox += dx*(1 - Rr/m)*0.6; CTL.oy += dy*(1 - Rr/m)*0.6; stick.style.left = CTL.ox + 'px'; stick.style.top = CTL.oy + 'px'; dx = e.clientX - CTL.ox; dy = e.clientY - CTL.oy; } const mm = Math.hypot(dx, dy), k = Math.min(1, mm/Rr); CTL.ax = mm > 4 ? dx/mm*k : 0; CTL.ay = mm > 4 ? dy/mm*k : 0; knob.style.transform = 'translate(' + clamp(dx, -Rr, Rr) + 'px,' + clamp(dy, -Rr, Rr) + 'px)'; }
-pad.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') { CTL.mouse = true; CTL.mx = e.clientX; CTL.my = e.clientY; return; } if (e.pointerId === CTL.id) aim(e); });
+pad.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') { if (MOUSE) { CTL.mouse = true; CTL.mx = e.clientX; CTL.my = e.clientY; } return; } if (e.pointerId === CTL.id) aim(e); });
 window.addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse') CTL.md = false; }); document.addEventListener('mouseleave', () => { CTL.mx = -1; });
 const up = (e) => { if (e.pointerType === 'mouse') { CTL.md = false; return; } if (e.pointerId !== CTL.id) return; CTL.id = -1; CTL.ax = CTL.ay = 0; stick.classList.add('hide'); };
 pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up);
@@ -151,7 +152,7 @@ window.addEventListener('keydown', (e) => { CTL.keys[e.code] = true; if (RUN && 
 window.addEventListener('contextmenu', (e) => e.preventDefault());
 function orders(now) { let ax = CTL.ax, ay = CTL.ay, dash = CTL.dash;
   if (CTL.mouse) { ax = ay = 0; if (CTL.mx >= 0 && ME.shown) { const fx = ((ME.sx - VIEW.x)/VIEW.hw*0.5 + 0.5)*innerWidth, fy = ((ME.sy - VIEW.y)/VIEW.hh*0.5 + 0.5)*innerHeight, dx = CTL.mx - fx, dy = CTL.my - fy, m = Math.hypot(dx, dy), full = Math.min(innerWidth, innerHeight)*0.16, dead = Math.max(10, innerHeight/(VIEW.hh*2)*ME.p.len*0.35); if (m > dead) { const k = Math.min(1, (m - dead)/full); ax = dx/m*k; ay = dy/m*k; } } dash = dash || CTL.md; }
-  const K = CTL.keys, kx = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0), ky = (K.KeyS || K.ArrowDown ? 1 : 0) - (K.KeyW || K.ArrowUp ? 1 : 0); if (kx || ky) { const m = Math.hypot(kx, ky); ax = kx/m; ay = ky/m; } if (K.Space || K.ShiftLeft || K.ShiftRight) dash = true;
+  const K = CTL.keys, kx = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0), ky = (K.KeyS || K.ArrowDown ? 1 : 0) - (K.KeyW || K.ArrowUp ? 1 : 0); if (kx || ky) { const m = Math.hypot(kx, ky); ax = kx/m; ay = ky/m; CTL.keyed = true; } if (K.Space || K.ShiftLeft || K.ShiftRight || K.KeyJ) dash = true;
   const key = Math.round(ax*20) + ',' + Math.round(ay*20) + ',' + (dash ? 1 : 0); if (key !== CTL.last || now - CTL.sentAt > 120) { if (key !== CTL.last && now - CTL.sentAt < 45) return; CTL.last = key; CTL.sentAt = now; SEQ = (SEQ + 1) & 65535; ME.log.push({ t: now, ax, ay, dash }); if (ME.log.length > 80) ME.log.shift();
     LINK.order(SEQ, ax, ay, dash, clamp(Math.round(CLK.depth + LINK.lead), 0, 7)); } }
 
@@ -174,7 +175,7 @@ const SWING = { drift: 0, jelly: 0, crab: 0.01, turtle: 0.015, giant: 0.022 };
 function ladder() { const el = $('ladder'); el.innerHTML = ''; G.STAGES.forEach((sp, i) => { const cv = document.createElement('canvas'); cv.width = 124; cv.height = 62; if (i <= best.stage) cv.className = 'on'; thumb(cv, sp, false); cv.title = G.SPECIES[sp].ru; el.appendChild(cv); });
   $('rec').textContent = best.score ? 'Рекорд: ' + G.SPECIES[G.STAGES[best.stage]].ru + ' · ' + best.score + ' очков' : ''; }
 function start(kind) { audio(); if (LINK) LINK.close(); ENT.clear(); ROSTER.clear(); CLK = G.playClock(); ME.base = null; ME.tick = 0; ME.shown = false; ME.log.length = 0; ME.stage = -1; ME.zone = -1; ME.deadAt = 0; ME.ex = ME.ey = 0; lastScore = 0;
-  const go = () => { RUN = true; $('menu').classList.add('hide'); $('over').classList.add('hide'); $('hud').classList.remove('hide'); $('pad').classList.remove('hide'); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); meT = 6; hint(matchMedia('(pointer: coarse)').matches ? 'Веди пальцем — куда плыть. Ешь тех, кто меньше тебя' : 'Рыба плывёт за курсором. Клик или пробел — рывок. Ешь тех, кто меньше', 7); };
+  const go = () => { RUN = true; $('menu').classList.add('hide'); $('over').classList.add('hide'); $('hud').classList.remove('hide'); $('pad').classList.remove('hide'); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); meT = 6; hint(matchMedia('(pointer: coarse)').matches ? 'Веди пальцем — куда плыть. Ешь тех, кто меньше тебя' : 'Стрелки или WASD — плыть, пробел — рывок. Ешь тех, кто меньше тебя', 7); };
   if (kind === 'local') { LINK = localLink(); go(); $('net').textContent = ''; }
   else { $('net').textContent = 'Соединяюсь…'; LINK = netLink((why) => { if (RUN && LINK && LINK.kind === 'net') { home(); $('net').textContent = 'Связь с океаном потеряна (' + why + ')'; } else { $('net').textContent = 'Общий океан недоступен (' + why + ') — ныряю в свой'; start('local'); } }); LINK.onOpen = () => { $('net').textContent = ''; go(); }; } }
 function home() { RUN = false; if (LINK) LINK.close(); LINK = null; ENT.clear(); ME.base = null; ME.shown = false; $('hud').classList.add('hide'); $('pad').classList.add('hide'); $('over').classList.add('hide'); $('menu').classList.remove('hide'); ladder(); }
@@ -210,7 +211,7 @@ function frame(now) { requestAnimationFrame(frame); if (document.hidden) { last 
         if ((r.fl & 4) && tags < 8) { const el = tagEls[tags] || (tagEls[tags] = Object.assign(document.createElement('div'), { className: 'tag' })); if (!el.parentNode) $('tags').appendChild(el); const ro = ROSTER.get(r.id); el.textContent = ro ? ro.name : ''; el.style.color = r.len*G.EAT >= myLen ? '#ff9a8a' : myLen*G.EAT >= r.len ? '#b8ffa0' : '#fff'; el.style.left = ((r.x - VIEW.x)/VIEW.hw*0.5 + 0.5)*innerWidth + 'px'; el.style.top = ((r.y - r.len*0.4 - VIEW.y)/VIEW.hh*0.5 + 0.5)*innerHeight + 'px'; el.style.display = ''; tags++; } }
       for (let i = warn; i < warnEls.length; i++) warnEls[i].style.display = 'none'; for (let i = tags; i < tagEls.length; i++) tagEls[i].style.display = 'none';
       // me, on top of everyone
-      if (b.alive) { const sp = G.STAGES[b.stage], a = AT[sp]; ME.phase += dt*(4 + p.v*2.2/Math.max(0.3, Math.sqrt(p.len))); if (!(ME.phase < 6283)) ME.phase = ME.phase > 0 ? ME.phase - 6283.185 : 0; if (ME.open > 0) ME.open -= dt; if (ME.flash > 0) ME.flash -= dt; const open = ME.open > 0 || b.open, inv = b.inv > 0.05;
+      if (b.alive) { const sp = G.STAGES[b.stage], a = AT[sp]; ME.phase += dt*(3 + p.v*2.2/Math.max(0.3, Math.sqrt(p.len))); if (!(ME.phase < 6283)) ME.phase = ME.phase > 0 ? ME.phase - 6283.185 : 0; if (ME.open > 0) ME.open -= dt; if (ME.flash > 0) ME.flash -= dt; const open = ME.open > 0 || b.open, inv = b.inv > 0.05;
         cA.set([ME.sx, ME.sy, p.len, ME.sa], n*4); cB.set([open ? a.u2 : a.u, open ? a.v2 : a.v, a.w, a.h], n*4); cC.set([ME.phase, 0.022 + Math.min(0.05, p.v/(G.cruise(p.len)*14)), a.box, (inv ? 0.75 + 0.25*Math.sin(T*16) : 1)*(b.hid ? 0.6 : 1)], n*4); cD.set([1, 0.15, 0.1, clamp(ME.flash*1.6, 0, 0.7)], n*4); n++;
         { const el = $('me'); if (meT > 0) { meT -= dt; el.style.display = ''; el.style.left = ((ME.sx - VIEW.x)/VIEW.hw*0.5 + 0.5)*innerWidth + 'px'; el.style.top = ((ME.sy - p.len*0.45 - VIEW.y)/VIEW.hh*0.5 + 0.5)*innerHeight + 'px'; el.style.opacity = Math.min(1, meT); } else el.style.display = 'none'; }
         if (p.dashing && Math.random() < dt*40) puff(ME.sx - Math.cos(ME.sa)*p.len*0.45, ME.sy - Math.sin(ME.sa)*p.len*0.45, 1, p.len*0.35); }

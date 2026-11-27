@@ -3,7 +3,7 @@
 //
 // Lengths are in metres, y is depth (0 = the surface, growing downwards), angles in radians (0 = to the right, +y = down).
 
-export const VERSION = '0.2';
+export const VERSION = '0.3';
 export const TICK = 1/20, TICK_MS = 50;
 export const WW = 2400, DEEP = 256;          // the ocean: this long, and never deeper than this
 export const EAT = 0.75;                     // you can swallow what is no longer than this share of you
@@ -114,7 +114,7 @@ export const THINGS = [], TCELL = 16, TB = [];
   for (let i = 0; i < Math.ceil(WW/TCELL); i++) TB.push([]); THINGS.forEach((t, i) => { for (let c = Math.floor((t.x - t.w/2 - 1)/TCELL); c <= Math.floor((t.x + t.w/2 + 1)/TCELL); c++) if (TB[c]) TB[c].push(i); }); }
 
 // ---------- how fast things of a given length swim, turn and see
-export const cruise = (len) => 3 + 4.2*Math.sqrt(len);
+export const cruise = (len) => 2.2 + 3.1*Math.sqrt(len);   // everything swims at this pace: players, prey and hunters alike
 export const turnRate = (len) => 7.5/Math.pow(len, 0.42);
 export const viewH = (len) => 1.2 + 12*Math.pow(len, 0.82);        // the height of what a fish of this length sees
 export const DASH = 1.8, DASH_T = 1.4, DASH_BACK = 3.6;
