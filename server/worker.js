@@ -8,7 +8,7 @@ const hex = (buf) => Array.from(new Uint8Array(buf)).map((b) => b.toString(16).p
 const enc = new TextEncoder();
 async function hmac(key, msg) { const k = await crypto.subtle.importKey('raw', typeof key === 'string' ? enc.encode(key) : key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); return crypto.subtle.sign('HMAC', k, enc.encode(msg)); }
 function same(a, b) { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
-const FRESH = 7*24*3600, TICK = G.TICK_MS, KEEP = 30*60*1000;
+const FRESH = 7*24*3600, TICK = G.TICK_MS, KEEP = 7*24*3600*1000;
 const botName = (env) => env.BOT_NAME || 'GlubinaGameBot';
 const cleanName = (u) => String(u.first_name || u.username || 'Рыба').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Рыба';
 
@@ -32,7 +32,7 @@ async function tg(env, method, body) { try { return await (await fetch('https://
 // ---- one ocean --------------------------------------------------------------
 export class Sea {
   // It comes to life with the first fish in and falls asleep when the last one leaves. How far each player has grown is
-  // written down, so a dropped connection or a restart of the server costs nothing: come back within half an hour and go on.
+  // written down, so a dropped connection or a restart of the server costs nothing: come back within a week and go on.
   constructor(state, env) { this.state = state; this.env = env; this.socks = new Map(); this.O = null; this.timer = null; this.acc = 0; this.last = 0; }
   send(ws, o) { try { ws.send(typeof o === 'string' || o instanceof ArrayBuffer ? o : JSON.stringify(o)); } catch (e) {} }
   async fetch(request) {

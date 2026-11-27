@@ -1,8 +1,8 @@
 // The phone's side: draws the ocean, reads the fingers, and talks either to the shared ocean on the server
 // or to a private one that runs right here when there is no connection.
 import * as THREE from 'three';
-import * as G from './sim.js?v=0.7';
-import { paint, paintDecor, HALF } from './art.js?v=0.7';
+import * as G from './sim.js?v=0.8';
+import { paint, paintDecor, HALF } from './art.js?v=0.8';
 
 const $ = (id) => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI*2, lerp = (a, b, t) => a + (b - a)*t;
 const wrapA = (a) => { a %= TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
@@ -106,9 +106,14 @@ const SFX = { bite(big) { noise(0.09, 0.5, big ? 900 : 2200, 300); tone(big ? 16
 let LINK = null, CLK = G.playClock(), SEQ = 0;
 const ENT = new Map(), ROSTER = new Map();
 const ME = { base: null, tick: 0, fresh: false, p: { x: 0, y: 0, a: 0, v: 0, len: 0.5, dash: 1, stun: 0, rest: 0, kx: 0, ky: 0, dashing: false }, sx: 0, sy: 0, sa: 0, ex: 0, ey: 0, log: [], phase: 0, open: 0, id: 0, stage: -1, zone: -1, hp: 3, flash: 0, deadAt: 0, shown: false };
+const SAVE = 'gl_run', WEEK = 7*24*3600*1000;
+function saved() { try { const v = JSON.parse(store.get(SAVE) || 'null'); return v && Date.now() - v.at < WEEK && v.stage >= 0 && v.stage < G.STAGES.length && (v.stage > 0 || v.mass > G.STAGE_LEN[0]**2 + 0.001) ? v : null; } catch (e) { return null; } }
 function localLink() { const O = new G.Ocean(), p = O.join('me', NAME); let acc = 0; ME.id = p.id;
-  return { kind: 'local', lead: 0, rtt: 0, O, p, step(dt, now) { acc = Math.min(acc + dt, 0.25); while (acc >= G.TICK) { acc -= G.TICK; O.step(); if (O.tick % 2 === 0 || p.ev.length) onLook(O.look(p), now); if (O.tick % 20 === 0) onRoster(O.roster()); } },
-    order(seq, ax, ay, dash, lag) { O.order(p, seq, ax, ay, dash, lag, VIEW.asp); }, again() { O.rise(p, Math.max(0, p.stage - 1)); }, close() {} }; }
+  const was = saved(); if (was) { O.rise(p, was.stage); p.mass = clamp(+was.mass || 0, p.mass, G.MAX_LEN**2); if (was.stage < G.STAGES.length - 1) p.mass = Math.min(p.mass, G.STAGE_LEN[was.stage + 1]**2*0.999); p.len = Math.sqrt(p.mass); p.score = was.score | 0; p.eaten = was.eaten | 0; p.best = Math.max(p.stage, was.best | 0); }
+  const keep = () => store.set(SAVE, JSON.stringify({ at: Date.now(), stage: p.alive ? p.stage : Math.max(0, p.stage - 1), mass: p.alive ? p.mass : 0, score: p.score, eaten: p.eaten, best: p.best })); keepLocal = keep;
+  return { kind: 'local', lead: 0, rtt: 0, O, p, step(dt, now) { acc = Math.min(acc + dt, 0.25); while (acc >= G.TICK) { acc -= G.TICK; O.step(); if (O.tick % 2 === 0 || p.ev.length) onLook(O.look(p), now); if (O.tick % 20 === 0) onRoster(O.roster()); if (O.tick % 40 === 0) keep(); } },
+    order(seq, ax, ay, dash, lag) { O.order(p, seq, ax, ay, dash, lag, VIEW.asp); }, again() { O.rise(p, Math.max(0, p.stage - 1)); keep(); }, close() { keep(); keepLocal = null; } }; }
+let keepLocal = null; for (const ev of ['pagehide', 'visibilitychange']) window.addEventListener(ev, () => { if (keepLocal) keepLocal(); });
 function netLink(onFail) { const proto = location.protocol === 'https:' ? 'wss:' : 'ws:', init = TG ? TG.initData : 'guest:' + (store.get('gl_guest') || (() => { const g = Math.random().toString(36).slice(2, 10); store.set('gl_guest', g); return g; })()) + ':' + NAME;
   const L = { kind: 'net', lead: 2, rtt: 120, rA: 1e9, rB: 1e9, rT: 0, ok: false, ws: null, pingT: 0, step(dt, now) { if (L.ok && now - L.pingT > 1500) { L.pingT = now; L.send({ t: 'p', c: now }); } },
     send(m) { if (L.ws && L.ws.readyState === 1) L.ws.send(JSON.stringify(m)); }, order(seq, ax, ay, dash, lag) { L.send({ t: 'o', s: seq, x: Math.round(ax*100), y: Math.round(ay*100), d: dash ? 1 : 0, l: lag, a: Math.round(VIEW.asp*100) }); }, again() { L.send({ t: 'again' }); }, close() { L.dead = true; try { L.ws.close(); } catch (e) {} } };
@@ -177,9 +182,11 @@ function predict(now, dt) { const b = ME.base, p = ME.p; if (!b || CLK.off == nu
 function place(r, pt) { const h = r.h; let i = h.length - 1; while (i > 0 && h[i].t > pt) i--; const a = h[i], b = h[Math.min(i + 1, h.length - 1)]; if (a === b) { if (i > 0) { const q = h[i - 1], t = clamp((pt - q.t)/(a.t - q.t || 1), 0, 1.7); r.x = lerp(q.x, a.x, t); r.y = lerp(q.y, a.y, t); r.a = q.a + wrapA(a.a - q.a)*Math.min(t, 1); r.len = a.len; r.sp1 = Math.hypot(a.x - q.x, a.y - q.y)/((a.t - q.t || 1)*G.TICK); } else { r.x = a.x; r.y = a.y; r.a = a.a; r.len = a.len; r.sp1 = 0; } return; }
   const t = clamp((pt - a.t)/(b.t - a.t || 1), 0, 1); r.x = lerp(a.x, b.x, t); r.y = lerp(a.y, b.y, t); r.a = a.a + wrapA(b.a - a.a)*t; r.len = lerp(a.len, b.len, t); r.sp1 = Math.hypot(b.x - a.x, b.y - a.y)/((b.t - a.t || 1)*G.TICK); }
 
+const HERE = /workers\.dev$|^localhost$|^127\./.test(location.hostname);   // anywhere else (a preview page) there is no server: dive into the private ocean at once
 // ---------- screens
 const SWING = { drift: 0, jelly: 0, crab: 0.01, turtle: 0.015, giant: 0.022 };
 function ladder() { const el = $('ladder'); el.innerHTML = ''; G.STAGES.forEach((sp, i) => { const cv = document.createElement('canvas'); cv.width = 124; cv.height = 62; if (i <= best.stage) cv.className = 'on'; thumb(cv, sp, false); cv.title = G.SPECIES[sp].ru; el.appendChild(cv); });
+  const sv = saved(), local = !HERE; $('goPlay').textContent = local && sv ? 'Продолжить: ' + G.SPECIES[G.STAGES[sv.stage]].ru + ' (' + (sv.stage + 1) + '/' + G.STAGES.length + ')' : 'Нырнуть'; $('goSolo').textContent = sv && !local ? 'Свой океан: ' + G.SPECIES[G.STAGES[sv.stage]].ru + ' (' + (sv.stage + 1) + '/' + G.STAGES.length + ')' : 'Свой океан (без сети)'; $('goNew').classList.toggle('hide', !sv);
   $('rec').textContent = best.score ? 'Рекорд: ' + G.SPECIES[G.STAGES[best.stage]].ru + ' · ' + best.score + ' очков' : ''; }
 function start(kind) { audio(); if (LINK) LINK.close(); ENT.clear(); ROSTER.clear(); CLK = G.playClock(); ME.base = null; ME.tick = 0; ME.shown = false; ME.log.length = 0; ME.stage = -1; ME.zone = -1; ME.deadAt = 0; ME.ex = ME.ey = 0; lastScore = 0;
   const go = () => { RUN = true; $('menu').classList.add('hide'); $('over').classList.add('hide'); $('hud').classList.remove('hide'); $('pad').classList.remove('hide'); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); meT = 6; hint(matchMedia('(pointer: coarse)').matches ? 'Веди пальцем — куда плыть. Ешь тех, кто меньше тебя' : 'Стрелки или WASD — плыть, пробел — рывок. Ешь тех, кто меньше тебя', 7); };
@@ -189,8 +196,8 @@ function home() { RUN = false; if (LINK) LINK.close(); LINK = null; ENT.clear();
 function over() { const b = ME.base; $('over').classList.remove('hide'); $('pad').classList.add('hide'); thumb($('oPic'), ME.killSp != null && AT[ME.killSp] ? ME.killSp : G.STAGES[b.stage], true); $('oTitle').textContent = 'Тебя съели'; $('oSub').textContent = 'Это был(а) ' + killer;
   $('oRows').innerHTML = 'Дорос до: <b>' + G.SPECIES[G.STAGES[b.best]].ru + '</b> (' + (b.best + 1) + ' из ' + G.STAGES.length + ')<br>Очки: <b>' + b.score + '</b> · съел: <b>' + b.eaten + '</b>'; $('oAgain').textContent = b.stage >= 1 ? 'Вернуться (на ступень ниже)' : 'Ещё раз';
   if (b.best > best.stage) { best.stage = b.best; store.set('gl_stage', b.best); } if (b.score > best.score) { best.score = b.score; store.set('gl_score', b.score); } }
-const HERE = /workers\.dev$|^localhost$|^127\./.test(location.hostname);   // anywhere else (a preview page) there is no server: dive into the private ocean at once
-$('goPlay').onclick = () => start(HERE ? 'net' : 'local'); if (!HERE) $('goSolo').classList.add('hide'); $('goSolo').onclick = () => start('local'); $('oMenu').onclick = home; $('quit').onclick = home;
+$('goPlay').onclick = () => start(HERE ? 'net' : 'local'); if (!HERE) $('goSolo').classList.add('hide');
+$('goNew').onclick = () => { store.set(SAVE, ''); start('local'); }; $('goSolo').onclick = () => start('local'); $('oMenu').onclick = home; $('quit').onclick = home;
 $('oAgain').onclick = () => { if (!LINK) return; LINK.again(); $('over').classList.add('hide'); $('pad').classList.remove('hide'); ME.deadAt = 0; ME.shown = false; meT = 5; $('oAgain').blur(); };
 $('mute').onclick = () => { MUTE = !MUTE; store.set('gl_mute', MUTE ? '1' : '0'); $('mute').textContent = MUTE ? '🔇' : '🔊'; }; $('mute').textContent = MUTE ? '🔇' : '🔊';
 
