@@ -1,8 +1,8 @@
 // The phone's side: draws the ocean, reads the fingers, and talks either to the shared ocean on the server
 // or to a private one that runs right here when there is no connection.
 import * as THREE from 'three';
-import * as G from './sim.js?v=0.9';
-import { paint, paintDecor, HALF } from './art.js?v=0.9';
+import * as G from './sim.js?v=0.10';
+import { paint, paintDecor, HALF } from './art.js?v=0.10';
 
 const $ = (id) => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI*2, lerp = (a, b, t) => a + (b - a)*t;
 const wrapA = (a) => { a %= TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
@@ -22,7 +22,7 @@ window.addEventListener('resize', resize); resize();
 
 const mkTex = (cv) => { const t = new THREE.CanvasTexture(cv); t.flipY = false; t.premultiplyAlpha = true; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; return t; };
 const SHEET = paint(4096, 1, 2048), DSHEET = paintDecor(1024), TEX = mkTex(SHEET.canvas), DTEX = mkTex(DSHEET.canvas);
-const AT = G.SPECIES.map((S) => SHEET.at[S.id]);
+const AT = G.SPECIES.map((S) => SHEET.at[S.id]), GLOW = SHEET.at.glow, ANGLER = G.SPECIES.findIndex((S) => S.id === 'angler');
 const PRE = { side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation, transparent: true, depthTest: false, depthWrite: false };
 const U = { uT: { value: 0 }, uCam: { value: new THREE.Vector4() } };
 
@@ -67,15 +67,15 @@ function plantDecor() { const list = G.THINGS.map((t) => ({ a: DSHEET.at[t.k], x
 const DECOR_N = plantDecor();
 
 // ----- everything that swims: one batch, refilled every frame
-const MAXD = 260, cg = new THREE.InstancedBufferGeometry(), cq = new THREE.PlaneGeometry(HALF*2, 2, 12, 1); cg.index = cq.index; cg.setAttribute('position', cq.attributes.position);
-const cA = new Float32Array(MAXD*4), cB = new Float32Array(MAXD*4), cC = new Float32Array(MAXD*4), cD = new Float32Array(MAXD*4);
+const MAXD = 260, cg = new THREE.InstancedBufferGeometry(), cq = new THREE.PlaneGeometry(HALF*2, 2, 18, 1); cg.index = cq.index; cg.setAttribute('position', cq.attributes.position);
+const cA = new Float32Array(MAXD*4), cB = new Float32Array(MAXD*4), cC = new Float32Array(MAXD*4), cD = new Float32Array(MAXD*4), cE = new Float32Array(MAXD*2);
 const ia = (arr) => { const a = new THREE.InstancedBufferAttribute(arr, 4); a.setUsage(THREE.DynamicDrawUsage); return a; };
-const aA = ia(cA), aB = ia(cB), aC = ia(cC), aD = ia(cD); cg.setAttribute('aPos', aA); cg.setAttribute('aUV', aB); cg.setAttribute('aFx', aC); cg.setAttribute('aTint', aD); cg.instanceCount = 0;
+const aA = ia(cA), aB = ia(cB), aC = ia(cC), aD = ia(cD); cg.setAttribute('aPos', aA); cg.setAttribute('aUV', aB); cg.setAttribute('aFx', aC); cg.setAttribute('aTint', aD); const aE = new THREE.InstancedBufferAttribute(cE, 2); aE.setUsage(THREE.DynamicDrawUsage); cg.setAttribute('aGulp', aE); cg.instanceCount = 0;
 const swimmers = new THREE.Mesh(cg, new THREE.ShaderMaterial({ uniforms: { ...U, uTex: { value: TEX } }, ...PRE,
-  // aPos: x, depth, length, angle · aUV: the sticker · aFx: tail phase, tail swing, half height (in lengths), opacity · aTint: flash colour rgb + strength
-  vertexShader: `attribute vec4 aPos; attribute vec4 aUV; attribute vec4 aFx; attribute vec4 aTint; varying vec2 vUv; varying float vD; varying float vA; varying vec4 vT;
+  // aPos: x, depth, length, angle · aUV: the sticker · aFx: tail phase, tail swing, half height (in lengths), opacity · aTint: flash colour rgb + strength · aGulp: where along the body the swallowed lump is, and how big
+  vertexShader: `attribute vec4 aPos; attribute vec4 aUV; attribute vec4 aFx; attribute vec4 aTint; attribute vec2 aGulp; varying vec2 vUv; varying float vD; varying float vA; varying vec4 vT;
     void main(){ float tail = 1.0 - smoothstep(-0.5, 0.2, position.x), ca = cos(aPos.w), sa = sin(aPos.w), fl = ca < 0.0 ? -1.0 : 1.0;
-      vec2 l = vec2(position.x*(1.0 - 0.06*tail*(0.5 + 0.5*sin(aFx.x*2.0))), (position.y*aFx.z + sin(aFx.x + position.x*6.5)*aFx.y*tail)*fl)*aPos.z;
+      vec2 l = vec2(position.x*(1.0 - 0.06*tail*(0.5 + 0.5*sin(aFx.x*2.0))), (position.y*aFx.z*(1.0 + aGulp.y*exp(-pow((position.x - aGulp.x)*8.0, 2.0))) + sin(aFx.x + position.x*6.5)*aFx.y*tail)*fl)*aPos.z;
       vec2 w = vec2(aPos.x + l.x*ca + l.y*sa, -aPos.y - l.x*sa + l.y*ca); vUv = vec2(aUV.x + (position.x/${(HALF*2).toFixed(2)} + 0.5)*aUV.z, aUV.y + (0.5 - position.y*0.5)*aUV.w); vD = aPos.y; vA = aFx.w; vT = aTint; gl_Position = projectionMatrix*viewMatrix*vec4(w, 0.0, 1.0); }`,
   fragmentShader: `precision highp float; uniform sampler2D uTex; varying vec2 vUv; varying float vD; varying float vA; varying vec4 vT;
     void main(){ vec4 t = texture2D(uTex, vUv); float lit = 1.0 - 0.36*smoothstep(${D(30)}, ${D(220)}, vD); vec3 fog = vec3(0.03, 0.17, 0.32)*(1.0 - 0.6*smoothstep(${D(40)}, ${D(220)}, vD)); float fg = 0.1 + 0.1*smoothstep(${D(40)}, ${D(200)}, vD);
@@ -100,12 +100,12 @@ let AC = null, MUTE = store.get('gl_mute') === '1';
 function audio() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (AC && AC.state === 'suspended') AC.resume(); return AC; }
 function tone(f0, f1, t, vol, type = 'sine', when = 0) { const a = AC; if (!a || MUTE) return; const o = a.createOscillator(), g = a.createGain(), T = a.currentTime + when; o.type = type; o.frequency.setValueAtTime(f0, T); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), T + t); g.gain.setValueAtTime(vol, T); g.gain.exponentialRampToValueAtTime(0.001, T + t); o.connect(g).connect(a.destination); o.start(T); o.stop(T + t + 0.02); }
 function noise(t, vol, f0, f1) { const a = AC; if (!a || MUTE) return; const n = Math.floor(a.sampleRate*t), b = a.createBuffer(1, n, a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random()*2 - 1)*(1 - i/n); const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); s.buffer = b; f.type = 'lowpass'; f.frequency.setValueAtTime(f0, a.currentTime); f.frequency.exponentialRampToValueAtTime(f1, a.currentTime + t); g.gain.value = vol; s.connect(f).connect(g).connect(a.destination); s.start(); }
-const SFX = { bite(big) { noise(0.09, 0.5, big ? 900 : 2200, 300); tone(big ? 160 : 320, big ? 70 : 140, 0.09, 0.25, 'triangle'); }, hurt() { noise(0.25, 0.6, 600, 80); tone(140, 50, 0.3, 0.4, 'sawtooth'); }, sting() { tone(900, 300, 0.2, 0.2, 'square'); }, grow() { [392, 523, 659, 784].forEach((f, i) => tone(f, f, 0.22, 0.22, 'triangle', i*0.09)); }, dash() { noise(0.2, 0.25, 500, 2500); }, over() { [330, 262, 196, 131].forEach((f, i) => tone(f, f*0.97, 0.3, 0.25, 'sine', i*0.16)); } };
+const SFX = { bite(big) { noise(0.09, 0.5, big ? 900 : 2200, 300); tone(big ? 160 : 320, big ? 70 : 140, 0.09, 0.25, 'triangle'); }, hurt() { noise(0.25, 0.6, 600, 80); tone(140, 50, 0.3, 0.4, 'sawtooth'); }, sting() { tone(900, 300, 0.2, 0.2, 'square'); }, grow() { [392, 523, 659, 784].forEach((f, i) => tone(f, f, 0.22, 0.22, 'triangle', i*0.09)); }, dash() { noise(0.2, 0.25, 500, 2500); }, gulp(big) { tone(big ? 170 : 300, big ? 60 : 110, big ? 0.16 : 0.1, 0.2, 'sine'); }, over() { [330, 262, 196, 131].forEach((f, i) => tone(f, f*0.97, 0.3, 0.25, 'sine', i*0.16)); } };
 
 // ---------- the line to the ocean. Either kind hands over the same packed looks and takes the same orders.
 let LINK = null, CLK = G.playClock(), SEQ = 0;
 const ENT = new Map(), ROSTER = new Map();
-const ME = { dp: '', base: null, tick: 0, fresh: false, p: { x: 0, y: 0, a: 0, v: 0, len: 0.5, dash: 1, stun: 0, rest: 0, kx: 0, ky: 0, dashing: false }, sx: 0, sy: 0, sa: 0, ex: 0, ey: 0, log: [], phase: 0, open: 0, id: 0, stage: -1, zone: -1, hp: 3, flash: 0, deadAt: 0, shown: false };
+const ME = { dp: '', gulpT: 0, gulpS: 0, base: null, tick: 0, fresh: false, p: { x: 0, y: 0, a: 0, v: 0, len: 0.5, dash: 1, stun: 0, rest: 0, kx: 0, ky: 0, dashing: false }, sx: 0, sy: 0, sa: 0, ex: 0, ey: 0, log: [], phase: 0, open: 0, id: 0, stage: -1, zone: -1, hp: 3, flash: 0, deadAt: 0, shown: false };
 const SAVE = 'gl_run', WEEK = 7*24*3600*1000;
 function saved() { try { const v = JSON.parse(store.get(SAVE) || 'null'); return v && Date.now() - v.at < WEEK && v.stage >= 0 && v.stage < G.STAGES.length && (v.stage > 0 || v.mass > G.STAGE_LEN[0]**2 + 0.001) ? v : null; } catch (e) { return null; } }
 function localLink() { const O = new G.Ocean(), p = O.join('me', NAME); let acc = 0; ME.id = p.id;
@@ -125,16 +125,27 @@ function onRoster(list) { ROSTER.clear(); for (const r of list) ROSTER.set(r[0],
 function onLook(buf, now) { const s = G.unpack(buf); if (CLK.off == null || s.tick < ME.tick - 40) { CLK = G.playClock(); ENT.clear(); } G.clockHeard(CLK, s.tick, now); if (s.tick < ME.tick) return;
   happen(s); ME.base = s.me; ME.tick = s.tick; ME.fresh = true;
   for (const e of s.ents) { let r = ENT.get(e.id); if (!r) { r = { id: e.id, h: [], phase: Math.random()*6, born: now, sp: e.sp, fl: e.fl, x: e.x, y: e.y, a: e.a, len: e.len, open: 0 }; ENT.set(e.id, r); } r.sp = e.sp; r.fl = e.fl; r.k = e.k; r.seen = s.tick; r.h.push({ t: s.tick, x: e.x, y: e.y, a: e.a, len: e.len }); if (r.h.length > 6) r.h.shift(); }
-  for (const [id, r] of ENT) if (r.seen !== s.tick) ENT.delete(id); }
+  for (const [id, r] of ENT) if (r.seen !== s.tick) { ENT.delete(id); if (now - r.born < 400 || Math.abs(r.x - VIEW.x) > VIEW.hw*1.1 || Math.abs(r.y - VIEW.y) > VIEW.hh*1.1) continue; let by = null, bd = 1e9; for (const e of ENT.values()) { if (e.seen !== s.tick || !(e.fl & 1) || e.len*G.EAT < r.len) continue; const d = Math.hypot(e.x + Math.cos(e.a)*e.len*0.4 - r.x, e.y + Math.sin(e.a)*e.len*0.4 - r.y); if (d < e.len*0.6 + r.len*0.4 && d < bd) { bd = d; by = e; } } if (by) swallow(r, by); } }
 
 // ---------- what has just happened to me
+// A caught creature does not vanish: it is sucked to the mouth, goes in, and a lump runs down the eater's body.
+const BITS = [], GULP = 0.42;
+function swallow(r, by) { if (BITS.length >= 40) return; const el = by === ME ? ME.p.len : by.len, k = clamp(r.len/Math.max(0.05, el), 0.05, 0.8); BITS.push({ by, sp: r.sp, len: r.len, x0: r.x, y0: r.y, a0: r.a, phase: r.phase || 0, t: 0, dur: 0.24 + 0.42*k, k, done: false }); if (by === ME) ME.open = Math.max(ME.open, (0.24 + 0.42*k)*0.7); }
+function bits(n, dt, mine) { for (let i = BITS.length - 1; i >= 0; i--) { const m = BITS[i]; if ((m.by === ME) !== mine) continue; const e = m.by, gone = mine ? !(ME.base && ME.base.alive) : ENT.get(e.id) !== e; m.t += dt; const u = m.t/m.dur; if (gone || u >= 1 || n >= MAXD - 2) { BITS.splice(i, 1); continue; }
+    const ex = mine ? ME.sx : e.x, ey = mine ? ME.sy : e.y, ea = mine ? ME.sa : e.a, el = mine ? ME.p.len : e.len, ca = Math.cos(ea), sa = Math.sin(ea), tx = ex + ca*el*0.47, ty = ey + sa*el*0.47, hx = ex + ca*el*0.1, hy = ey + sa*el*0.1, a = AT[m.sp]; if (!a) { BITS.splice(i, 1); continue; }
+    let x, y, sc = 1, al = 1, hs = 1; if (u < 0.45) { let k = u/0.45; k = k*k*(3 - 2*k); x = lerp(m.x0, tx, k); y = lerp(m.y0, ty, k); } else { const k = (u - 0.45)/0.55; x = lerp(tx, hx, k); y = lerp(ty, hy, k); sc = 1 - 0.55*k; al = 1 - clamp((k - 0.5)/0.5, 0, 1); const eb = (AT[mine ? G.STAGES[ME.base.stage] : e.sp] || a).box; hs = lerp(1, Math.min(1, eb*el*0.6/(a.box*m.len*sc)), Math.min(1, k*3)); }
+    const to = Math.cos(m.a0 - ea) >= 0 ? ea : ea + Math.PI, ang = m.a0 + wrapA(to - m.a0)*Math.min(1, u/0.4); m.phase += dt*24;
+    if (!m.done && u >= 0.7) { m.done = true; const big = m.k > 0.4; puff(tx, ty, big ? 7 : 2, el*0.3); if (big) puff(tx, ty, 5, el*0.3, 1, 1.4); const s = clamp(0.12 + m.k*0.5, 0.12, 0.45); if (mine) { SFX.gulp(el > 4); ME.gulpT = GULP; ME.gulpS = Math.max(ME.gulpT > 0 ? ME.gulpS || 0 : 0, s); } else { e.gulpT = GULP; e.gulpS = s; } }
+    cA.set([x, y, m.len*sc, ang], n*4); cB.set([a.u, a.v, a.w, a.h], n*4); cC.set([m.phase, 0.075*hs, a.box*hs, al], n*4); cD.set([0, 0, 0, 0], n*4); cE[n*2] = 0; cE[n*2 + 1] = 0; n++; } return n; }
+// the lump: it starts behind the head and runs towards the belly, swelling and settling
+function lump(o, dt, n) { if (o.gulpT > 0) { o.gulpT -= dt; const k = 1 - Math.max(0, o.gulpT)/GULP; cE[n*2] = 0.3 - 0.4*k; cE[n*2 + 1] = (o.gulpS || 0.15)*Math.sin(Math.PI*Math.min(1, k)); } else { cE[n*2] = 0; cE[n*2 + 1] = 0; } }
 let RUN = false, shake = 0, toastT = 0, hintT = 0, comboT = 0, best = { stage: +(store.get('gl_stage') || 0), score: +(store.get('gl_score') || 0) }, lastScore = 0, killer = '';
 function thumb(cv, sp, open) { const c = cv.getContext('2d'), a = AT[sp]; c.clearRect(0, 0, cv.width, cv.height); if (!a) return; const W = SHEET.canvas.width, H = SHEET.canvas.height, sw = a.w*W, sh = a.h*H, k = Math.min(cv.width/sw, cv.height/sh); c.drawImage(SHEET.canvas, (open ? a.u2 : a.u)*W, (open ? a.v2 : a.v)*H, sw, sh, (cv.width - sw*k)/2, (cv.height - sh*k)/2, sw*k, sh*k); }
 function toast(html, t = 2.4) { const el = $('toast'); el.innerHTML = html; el.classList.add('on'); toastT = t; return el; }
 function hint(text, t = 5) { const el = $('hint'); el.textContent = text; el.classList.add('on'); hintT = t; }
 function pop(x, y, text, col) { const el = document.createElement('div'); el.className = 'pop'; el.textContent = text; if (col) el.style.color = col; const sx = ((x - VIEW.x)/VIEW.hw*0.5 + 0.5)*innerWidth, sy = ((y - VIEW.y)/VIEW.hh*0.5 + 0.5)*innerHeight; el.style.left = sx + 'px'; el.style.top = sy + 'px'; $('tags').appendChild(el); requestAnimationFrame(() => { el.style.transform = 'translate(-50%, -260%)'; el.style.opacity = '0'; }); setTimeout(() => el.remove(), 750); }
 function happen(s) { for (const e of s.ev) { const who = ENT.get(e[2]);
-    if (e[0] === 1) { const x = who ? who.x : ME.sx, y = who ? who.y : ME.sy, big = who && who.len > ME.p.len*0.45; puff(x, y, big ? 9 : 4, ME.p.len*0.5); if (big) puff(x, y, 6, ME.p.len*0.35, 1, 1.5); pop(x, y, '+' + e[3]); SFX.bite(ME.p.len > 4); ME.open = 0.22; if (big) shake = Math.max(shake, 0.25); if (e[1] >= 3) { const c = $('combo'); c.textContent = 'x' + e[1]; c.classList.add('on'); comboT = 1.2; } if (who) ENT.delete(e[2]); }
+    if (e[0] === 1) { const x = who ? who.x : ME.sx, y = who ? who.y : ME.sy, big = who && who.len > ME.p.len*0.45; if (who) swallow(who, ME); else { puff(x, y, 4, ME.p.len*0.5); ME.open = Math.max(ME.open, 0.22); } pop(x, y, '+' + e[3]); SFX.bite(ME.p.len > 4); if (big) shake = Math.max(shake, 0.25); if (e[1] >= 3) { const c = $('combo'); c.textContent = 'x' + e[1]; c.classList.add('on'); comboT = 1.2; } if (who) ENT.delete(e[2]); }
     else if (e[0] === 2) { ME.flash = 0.5; shake = 0.7; const th = e[1] >= 3 ? G.THINGS[e[3]] : null; if (th) puff(th.x, th.y - th.h*0.6, 8, Math.max(0.5, ME.p.len*0.5));
       if (e[1] === 1 || e[1] === 5 || e[1] === 6) { SFX.sting(); hint(e[1] === 1 ? 'Медуза жжётся! Её можно есть, только когда вырастешь' : 'Актиния жалит всех, кроме рыбы-клоуна — ему она дом. Кораллы и водоросли безопасны', 3.5); } else { SFX.hurt(); if (e[1] === 3) hint('Морской ёж! Не задевай иглы', 3); if (e[1] === 4) hint('Червь-боббит прячется в песке и хватает тех, кто проплывает над ним', 4); if (e[1] === 0 && ME.p.len < 2.5) hint('Спрячься в кораллах или водорослях — хищник тебя потеряет', 4); $('vig').style.opacity = 0.85; setTimeout(() => { $('vig').style.opacity = 0; }, 260); } if (TG && TG.HapticFeedback) try { TG.HapticFeedback.impactOccurred('heavy'); } catch (x) {} }
     else if (e[0] === 3) { const S = G.SPECIES[G.STAGES[e[1]]]; const el = toast('<canvas width="300" height="152"></canvas>Ты теперь — ' + S.ru + '!<small>ступень ' + (e[1] + 1) + ' из ' + G.STAGES.length + '</small>', 3); thumb(el.querySelector('canvas'), S.i, false); SFX.grow(); puff(ME.sx, ME.sy, 26, ME.p.len*1.6); if (TG && TG.HapticFeedback) try { TG.HapticFeedback.notificationOccurred('success'); } catch (x) {} }
@@ -156,11 +167,11 @@ const bDash = $('bDash'); bDash.addEventListener('pointerdown', (e) => { audio()
 window.addEventListener('keydown', (e) => { CTL.keys[e.code] = true; if (RUN && (e.code === 'Space' || e.code.startsWith('Arrow'))) e.preventDefault(); }); window.addEventListener('keyup', (e) => { CTL.keys[e.code] = false; if (RUN && e.code === 'Space') e.preventDefault(); });
 window.addEventListener('contextmenu', (e) => e.preventDefault());
 // You choose where to swim; the game helps the mouth to land. If something you can swallow is close and roughly ahead,
-// the heading is bent towards where it will be in a moment — only from close by, about two body lengths. With keys
-// (eight directions only) the help reaches wider to the sides.
-function assist(ax, ay, keyed) { const m = Math.hypot(ax, ay); if (m < 0.3 || !ME.shown) return [ax, ay]; const L = ME.p.len, dir = Math.atan2(ay, ax), reach = 0.4 + L*1.4, cone = keyed ? 0.85 : 0.45; let best = null, bs = 1e9;
-  for (const r of ENT.values()) { if ((r.fl & 4) || !G.canEat(L, r.sp, r.len, r.fl & 2)) continue; const dx = r.x - ME.sx, dy = r.y - ME.sy, d = Math.hypot(dx, dy); if (d > reach + r.len || d < 0.01) continue; const da = Math.abs(wrapA(Math.atan2(dy, dx) - dir)); if (da > cone) continue; const sc = da*1.5 + d/reach - Math.min(0.4, r.len/L*0.4); if (sc < bs) { bs = sc; best = r; } }
-  if (!best) return [ax, ay]; const d = Math.hypot(best.x - ME.sx, best.y - ME.sy), t = Math.min(0.35, d/Math.max(1, ME.p.v)), tx = best.x + Math.cos(best.a)*(best.sp1 || 0)*t, ty = best.y + Math.sin(best.a)*(best.sp1 || 0)*t, na = dir + wrapA(Math.atan2(ty - ME.sy, tx - ME.sx) - dir)*0.85; return [Math.cos(na)*m, Math.sin(na)*m]; }
+// The heading is bent towards a catch only when the mouth is right next to it: closer than about half a body length. From
+// further away the fish goes exactly where it is told. The nearer the catch, the stronger the pull.
+function assist(ax, ay, keyed) { const m = Math.hypot(ax, ay); if (m < 0.3 || !ME.shown) return [ax, ay]; const L = ME.p.len, dir = Math.atan2(ay, ax), reach = L*0.55, cone = keyed ? 0.85 : 0.45, mx = ME.sx + Math.cos(ME.sa)*L*0.36, my = ME.sy + Math.sin(ME.sa)*L*0.36; let best = null, bs = 1e9, bg = 0;
+  for (const r of ENT.values()) { if ((r.fl & 4) || !G.canEat(L, r.sp, r.len, r.fl & 2)) continue; const gap = Math.hypot(r.x - mx, r.y - my) - r.len*0.4; if (gap > reach) continue; const dx = r.x - ME.sx, dy = r.y - ME.sy, da = Math.abs(wrapA(Math.atan2(dy, dx) - dir)); if (da > cone) continue; const sc = da*1.5 + Math.max(0, gap)/reach - Math.min(0.4, r.len/L*0.4); if (sc < bs) { bs = sc; best = r; bg = gap; } }
+  if (!best) return [ax, ay]; const d = Math.hypot(best.x - ME.sx, best.y - ME.sy), t = Math.min(0.35, d/Math.max(1, ME.p.v)), tx = best.x + Math.cos(best.a)*(best.sp1 || 0)*t, ty = best.y + Math.sin(best.a)*(best.sp1 || 0)*t, pull = 0.3 + 0.55*clamp(1 - bg/reach, 0, 1), na = dir + wrapA(Math.atan2(ty - ME.sy, tx - ME.sx) - dir)*pull; return [Math.cos(na)*m, Math.sin(na)*m]; }
 function orders(now) { let ax = CTL.ax, ay = CTL.ay, dash = CTL.dash;
   if (CTL.mouse) { ax = ay = 0; if (CTL.mx >= 0 && ME.shown) { const fx = ((ME.sx - VIEW.x)/VIEW.hw*0.5 + 0.5)*innerWidth, fy = ((ME.sy - VIEW.y)/VIEW.hh*0.5 + 0.5)*innerHeight, dx = CTL.mx - fx, dy = CTL.my - fy, m = Math.hypot(dx, dy), full = Math.min(innerWidth, innerHeight)*0.16, dead = Math.max(10, innerHeight/(VIEW.hh*2)*ME.p.len*0.35); if (m > dead) { const k = Math.min(1, (m - dead)/full); ax = dx/m*k; ay = dy/m*k; } } dash = dash || CTL.md; }
   const K = CTL.keys, kx = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0), ky = (K.KeyS || K.ArrowDown ? 1 : 0) - (K.KeyW || K.ArrowUp ? 1 : 0); if (kx || ky) { const m = Math.hypot(kx, ky); ax = kx/m; ay = ky/m; } if (K.Space || K.ShiftLeft || K.ShiftRight || K.KeyJ) dash = true;
@@ -218,16 +229,16 @@ function frame(now) { requestAnimationFrame(frame); if (document.hidden) { last 
       VIEW.x = clamp(VIEW.x, VIEW.hw*0.6, G.WW - VIEW.hw*0.6);
       // everybody else, at the moment the clock says
       const pt = G.clockNow(CLK, now); order.length = 0; for (const r of ENT.values()) { place(r, pt); order.push(r); } order.sort((a, b) => b.len - a.len);
-      let warn = 0, tags = 0; const myLen = p.len;
+      let warn = 0, tags = 0, near = false; const myLen = p.len, mx = ME.sx + Math.cos(ME.sa)*p.len*0.4, my = ME.sy + Math.sin(ME.sa)*p.len*0.4; n = bits(n, dt, false);
       for (const r of order) { if (n >= MAXD - 1) break; const S = G.SPECIES[r.sp], a = AT[r.sp]; if (!a) continue; const kind = S.kind, puffed = r.fl & 2, open = (r.fl & 1) || puffed; r.phase += dt*(3 + (r.sp1 || 0)*2.2/Math.max(0.3, Math.sqrt(r.len))); if (!(r.phase < 6283)) r.phase = r.phase > 0 ? r.phase - 6283.185 : 0; let ang = r.a, len = r.len, half = a.box, sw = SWING[kind] ?? (0.02 + Math.min(0.05, (r.sp1 || 0)/(G.cruise(r.len)*14)));
         if (kind === 'jelly') { half = a.box*(1 + 0.08*Math.sin(r.phase*0.8)); } if (kind === 'puffer' && puffed) len *= 1.25; const fade = clamp((now - r.born)/300, 0, 1);
-        cA.set([r.x, r.y, len, ang], n*4); cB.set([open ? a.u2 : a.u, open ? a.v2 : a.v, a.w, a.h], n*4); cC.set([r.phase, sw, half, fade*((r.fl & 16) ? 0.55 + 0.3*Math.sin(T*18) : 1)*((r.fl & 128) ? 0.5 : 1)], n*4); cD.set([1, 0.2, 0.15, (r.fl & 8) ? 0.18 + 0.12*Math.sin(T*10) : 0], n*4); n++;
+        cA.set([r.x, r.y, len, ang], n*4); cB.set([open ? a.u2 : a.u, open ? a.v2 : a.v, a.w, a.h], n*4); cC.set([r.phase, sw, half, fade*((r.fl & 16) ? 0.55 + 0.3*Math.sin(T*18) : 1)*((r.fl & 128) ? 0.5 : 1)], n*4); cD.set([1, 0.2, 0.15, (r.fl & 8) ? 0.18 + 0.12*Math.sin(T*10) : 0], n*4); lump(r, dt, n); n++; if (r.sp === ANGLER && GLOW && n < MAXD - 2) { const ca = Math.cos(ang), sa = Math.sin(ang), up = (ca < 0 ? -1 : 1)*0.262*len, fw = 0.43*len, k = 0.8 + 0.2*Math.sin(T*3.1 + r.id) + 0.08*Math.sin(T*17 + r.id*3); cA.set([r.x + fw*ca + up*sa, r.y + fw*sa - up*ca, len*0.95*k, 0], n*4); cB.set([GLOW.u, GLOW.v, GLOW.w, GLOW.h], n*4); cC.set([0, 0, HALF, fade*0.9], n*4); cD.set([0.55, 1, 0.82, 1], n*4); cE[n*2] = 0; cE[n*2 + 1] = 0; n++; } if (!near && b.alive && Math.hypot(r.x - mx, r.y - my) < myLen*0.42 + r.len*0.45 && G.canEat(myLen, r.sp, r.len, puffed) && !(r.fl & 4)) near = true;
         if ((r.fl & 8) && warn < 4) { const el = warnEls[warn] || (warnEls[warn] = Object.assign(document.createElement('div'), { className: 'warn', textContent: '!' })); if (!el.parentNode) $('tags').appendChild(el); const sx = clamp(((r.x - VIEW.x)/VIEW.hw*0.5 + 0.5)*innerWidth, 20, innerWidth - 20), sy = clamp(((r.y - r.len*0.35 - VIEW.y)/VIEW.hh*0.5 + 0.5)*innerHeight, 110, innerHeight - 130); el.style.left = sx + 'px'; el.style.top = sy + 'px'; el.style.display = ''; warn++; }
         if ((r.fl & 4) && tags < 8) { const el = tagEls[tags] || (tagEls[tags] = Object.assign(document.createElement('div'), { className: 'tag' })); if (!el.parentNode) $('tags').appendChild(el); const ro = ROSTER.get(r.id); el.textContent = ro ? ro.name : ''; el.style.color = r.len*G.EAT >= myLen ? '#ff9a8a' : myLen*G.EAT >= r.len ? '#b8ffa0' : '#fff'; el.style.left = ((r.x - VIEW.x)/VIEW.hw*0.5 + 0.5)*innerWidth + 'px'; el.style.top = ((r.y - r.len*0.4 - VIEW.y)/VIEW.hh*0.5 + 0.5)*innerHeight + 'px'; el.style.display = ''; tags++; } }
       for (let i = warn; i < warnEls.length; i++) warnEls[i].style.display = 'none'; for (let i = tags; i < tagEls.length; i++) tagEls[i].style.display = 'none';
       // me, on top of everyone
-      if (b.alive) { const sp = G.STAGES[b.stage], a = AT[sp]; ME.phase += dt*(3 + p.v*2.2/Math.max(0.3, Math.sqrt(p.len))); if (!(ME.phase < 6283)) ME.phase = ME.phase > 0 ? ME.phase - 6283.185 : 0; if (ME.open > 0) ME.open -= dt; if (ME.flash > 0) ME.flash -= dt; const open = ME.open > 0 || b.open, inv = b.inv > 0.05;
-        cA.set([ME.sx, ME.sy, p.len, ME.sa], n*4); cB.set([open ? a.u2 : a.u, open ? a.v2 : a.v, a.w, a.h], n*4); cC.set([ME.phase, 0.022 + Math.min(0.05, p.v/(G.cruise(p.len)*14)), a.box, (inv ? 0.75 + 0.25*Math.sin(T*16) : 1)*(b.hid ? 0.6 : 1)], n*4); cD.set([1, 0.15, 0.1, clamp(ME.flash*1.6, 0, 0.7)], n*4); n++;
+      if (b.alive) { const sp = G.STAGES[b.stage], a = AT[sp]; ME.phase += dt*(3 + p.v*2.2/Math.max(0.3, Math.sqrt(p.len))); if (!(ME.phase < 6283)) ME.phase = ME.phase > 0 ? ME.phase - 6283.185 : 0; if (ME.open > 0) ME.open -= dt; if (ME.flash > 0) ME.flash -= dt; n = bits(n, dt, true); const open = ME.open > 0 || near, inv = b.inv > 0.05;
+        cA.set([ME.sx, ME.sy, p.len, ME.sa], n*4); cB.set([open ? a.u2 : a.u, open ? a.v2 : a.v, a.w, a.h], n*4); cC.set([ME.phase, 0.022 + Math.min(0.05, p.v/(G.cruise(p.len)*14)), a.box, (inv ? 0.75 + 0.25*Math.sin(T*16) : 1)*(b.hid ? 0.6 : 1)], n*4); cD.set([1, 0.15, 0.1, clamp(ME.flash*1.6, 0, 0.7)], n*4); lump(ME, dt, n); n++;
         { const el = $('me'); if (meT > 0) { meT -= dt; el.style.display = ''; el.style.left = ((ME.sx - VIEW.x)/VIEW.hw*0.5 + 0.5)*innerWidth + 'px'; el.style.top = ((ME.sy - p.len*0.45 - VIEW.y)/VIEW.hh*0.5 + 0.5)*innerHeight + 'px'; el.style.opacity = Math.min(1, meT); } else el.style.display = 'none'; }
         if (p.dashing && Math.random() < dt*40) puff(ME.sx - Math.cos(ME.sa)*p.len*0.45, ME.sy - Math.sin(ME.sa)*p.len*0.45, 1, p.len*0.35); }
       // the panel
@@ -241,7 +252,7 @@ function frame(now) { requestAnimationFrame(frame); if (document.hidden) { last 
   else { VIEW.hh = lerp(VIEW.hh, 9, 0.02); VIEW.hw = VIEW.hh*VIEW.asp; VIEW.x = 150 + Math.sin(T*0.05)*70; VIEW.y = lerp(VIEW.y, G.floorAt(VIEW.x) - VIEW.hh*0.75, 0.05); }
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on'); if (hintT > 0 && (hintT -= dt) <= 0) $('hint').classList.remove('on'); if (comboT > 0 && (comboT -= dt) <= 0) $('combo').classList.remove('on');
   let shx = 0, shy = 0; if (shake > 0) { shake = Math.max(0, shake - dt*2.2); shx = (Math.random() - 0.5)*shake*VIEW.hh*0.06; shy = (Math.random() - 0.5)*shake*VIEW.hh*0.06; }
-  cg.instanceCount = n; aA.needsUpdate = aB.needsUpdate = aC.needsUpdate = aD.needsUpdate = true; dotsStep(dt);
+  cg.instanceCount = n; aA.needsUpdate = aB.needsUpdate = aC.needsUpdate = aD.needsUpdate = aE.needsUpdate = true; dotsStep(dt);
   cam.left = VIEW.x + shx - VIEW.hw; cam.right = VIEW.x + shx + VIEW.hw; cam.top = -(VIEW.y + shy) + VIEW.hh; cam.bottom = -(VIEW.y + shy) - VIEW.hh; cam.updateProjectionMatrix(); U.uCam.value.set(VIEW.x + shx, VIEW.y + shy, VIEW.hw, VIEW.hh);
   R.render(scene, cam); quality(dt, performance.now() - t0, n); }
 
@@ -253,4 +264,4 @@ function quality(dt, ms, n) { qT += dt; if (qT < 0) return; QF.push(dt); qMs += 
   window.__q = { fps, late, dpr: DPR, ms: qMs/m, n }; qT = 0; qMs = 0; QF.length = 0; }
 $('ver').textContent = 'v' + G.VERSION; { let taps = 0, tapT = 0; $('ver').addEventListener('pointerdown', () => { const t = performance.now(); taps = t - tapT < 600 ? taps + 1 : 1; tapT = t; if (taps >= 3) { taps = 0; STATS = !STATS; store.set('gl_stats', STATS ? '1' : ''); $('stats').textContent = STATS ? 'считаю…' : ''; } }); }
 ladder(); requestAnimationFrame(frame);
-window.__gl = { G, VIEW, ME, ENT, CTL, start, cg, get LINK() { return LINK; }, R, DECOR_N };
+window.__gl = { BITS, G, VIEW, ME, ENT, CTL, start, cg, get LINK() { return LINK; }, R, DECOR_N };

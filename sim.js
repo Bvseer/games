@@ -3,7 +3,7 @@
 //
 // Lengths are in metres, y is depth (0 = the surface, growing downwards), angles in radians (0 = to the right, +y = down).
 
-export const VERSION = '0.9';
+export const VERSION = '0.10';
 export const TICK = 1/20, TICK_MS = 50;
 export const WW = 2400, DEEP = 1792;         // the ocean: this long, and never deeper than this
 export const EAT = 0.75;                     // you can swallow what is no longer than this share of you
@@ -33,7 +33,7 @@ export const SPECIES = [
   { id: 'lion', ru: 'крылатка', len: 1.1, v: 0.45, kind: 'sting', d: [0.6, 1], z: [0, 0.3] },
   { id: 'trigger', ru: 'спинорог', len: 1.15, v: 0.8, kind: 'prey', d: [0.5, 1], z: [0, 0.35] },
   { id: 'perch', ru: 'морской окунь', len: 1.2, v: 0.85, kind: 'pred', d: [0.3, 1] },
-  { id: 'angler', ru: 'удильщик', len: 1.3, v: 0.6, kind: 'pred', d: [0.75, 1], z: [0.72, 1] },
+  { id: 'angler', ru: 'удильщик', len: 1.3, v: 0.6, kind: 'pred', d: [0.55, 1], z: [0.24, 1] },
   { id: 'parrot', ru: 'рыба-попугай', len: 1.35, v: 0.8, kind: 'prey', d: [0.5, 1], z: [0, 0.3] },
   { id: 'mackerel', ru: 'скумбрия', len: 1.45, v: 1.05, kind: 'school', d: [0.03, 0.5], n: [3, 6] },
   { id: 'squid', ru: 'кальмар', len: 1.5, v: 0.9, kind: 'prey', d: [0.35, 1] },

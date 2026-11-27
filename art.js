@@ -242,6 +242,7 @@ function turtle(c) { c.lineJoin = 'round'; const line = '#1e2410'; c.strokeStyle
 // ---------- the list: who is painted how. box = half-height of the picture in body lengths; size = how many pixels wide
 const f2 = (k, box, px) => ({ box, px, two: 1, draw: (c, o) => fish(c, F[k], o) });
 export const ART = {
+  glow: { box: 0.56, px: 96, draw: (c) => { const g = c.createRadialGradient(0, 0, 0, 0, 0, 0.5); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.12, 'rgba(255,255,255,0.85)'); g.addColorStop(0.4, 'rgba(255,255,255,0.28)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 0.5, 0, Math.PI*2); c.fill(); } },
   plankton: { box: 0.56, px: 48, draw: (c) => { c.scale(1.05, 1.05); plankton(c); } }, egg: { box: 0.56, px: 64, draw: (c) => egg(c) },
   krill: { box: 0.42, px: 96, draw: (c) => shrimp(c, '#f0b0a0', '#8a4a40', 0.6) }, shrimp: { box: 0.42, px: 128, draw: (c) => shrimp(c, '#e8866a', '#6a2a1c', 0.85) },
   fry: f2('fry', 0.26, 192), sardine: f2('sardine', 0.2, 192), anchovy: f2('anchovy', 0.18, 192), herring: f2('herring', 0.22, 192), flying: f2('flying', 0.3, 224), clown: f2('clown', 0.34, 256), butterfly: f2('butterfly', 0.44, 224), tang: f2('tang', 0.38, 256),
