@@ -1,8 +1,8 @@
 // The phone's side: draws the ocean, reads the fingers, and talks either to the shared ocean on the server
 // or to a private one that runs right here when there is no connection.
 import * as THREE from 'three';
-import * as G from './sim.js?v=0.6';
-import { paint, paintDecor, HALF } from './art.js?v=0.6';
+import * as G from './sim.js?v=0.7';
+import { paint, paintDecor, HALF } from './art.js?v=0.7';
 
 const $ = (id) => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI*2, lerp = (a, b, t) => a + (b - a)*t;
 const wrapA = (a) => { a %= TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
@@ -151,8 +151,9 @@ const bDash = $('bDash'); bDash.addEventListener('pointerdown', (e) => { audio()
 window.addEventListener('keydown', (e) => { CTL.keys[e.code] = true; if (RUN && (e.code === 'Space' || e.code.startsWith('Arrow'))) e.preventDefault(); }); window.addEventListener('keyup', (e) => { CTL.keys[e.code] = false; if (RUN && e.code === 'Space') e.preventDefault(); });
 window.addEventListener('contextmenu', (e) => e.preventDefault());
 // You choose where to swim; the game helps the mouth to land. If something you can swallow is close and roughly ahead,
-// the heading is bent towards where it will be in a moment. With keys (eight directions only) the help reaches wider.
-function assist(ax, ay, keyed) { const m = Math.hypot(ax, ay); if (m < 0.3 || !ME.shown) return [ax, ay]; const L = ME.p.len, dir = Math.atan2(ay, ax), reach = 0.4 + L*1.4, cone = keyed ? 0.85 : 0.45;   // only from close by: about two body lengths let best = null, bs = 1e9;
+// the heading is bent towards where it will be in a moment — only from close by, about two body lengths. With keys
+// (eight directions only) the help reaches wider to the sides.
+function assist(ax, ay, keyed) { const m = Math.hypot(ax, ay); if (m < 0.3 || !ME.shown) return [ax, ay]; const L = ME.p.len, dir = Math.atan2(ay, ax), reach = 0.4 + L*1.4, cone = keyed ? 0.85 : 0.45; let best = null, bs = 1e9;
   for (const r of ENT.values()) { if ((r.fl & 4) || !G.canEat(L, r.sp, r.len, r.fl & 2)) continue; const dx = r.x - ME.sx, dy = r.y - ME.sy, d = Math.hypot(dx, dy); if (d > reach + r.len || d < 0.01) continue; const da = Math.abs(wrapA(Math.atan2(dy, dx) - dir)); if (da > cone) continue; const sc = da*1.5 + d/reach - Math.min(0.4, r.len/L*0.4); if (sc < bs) { bs = sc; best = r; } }
   if (!best) return [ax, ay]; const d = Math.hypot(best.x - ME.sx, best.y - ME.sy), t = Math.min(0.35, d/Math.max(1, ME.p.v)), tx = best.x + Math.cos(best.a)*(best.sp1 || 0)*t, ty = best.y + Math.sin(best.a)*(best.sp1 || 0)*t, na = dir + wrapA(Math.atan2(ty - ME.sy, tx - ME.sx) - dir)*0.85; return [Math.cos(na)*m, Math.sin(na)*m]; }
 function orders(now) { let ax = CTL.ax, ay = CTL.ay, dash = CTL.dash;
