@@ -3,9 +3,9 @@
 //
 // Lengths are in metres, y is depth (0 = the surface, growing downwards), angles in radians (0 = to the right, +y = down).
 
-export const VERSION = '0.8';
+export const VERSION = '0.9';
 export const TICK = 1/20, TICK_MS = 50;
-export const WW = 2400, DEEP = 256;          // the ocean: this long, and never deeper than this
+export const WW = 2400, DEEP = 1792;         // the ocean: this long, and never deeper than this
 export const EAT = 0.75;                     // you can swallow what is no longer than this share of you
 export const MAXP = 24, MAXN = 1400;
 export const GROW = 0.065;                   // how much of what you swallow becomes you
@@ -91,8 +91,13 @@ const sstep = (a, b, x) => { const t = clamp((x - a)/(b - a), 0, 1); return t*t*
 
 // ---------- the seabed: a coral shelf in the west, open sea, a kelp plateau, and the abyss in the east
 export const ZONES = [{ ru: 'Коралловая отмель', x0: 0, x1: 0.22 }, { ru: 'Открытое море', x0: 0.22, x1: 0.56 }, { ru: 'Лес водорослей', x0: 0.56, x1: 0.78 }, { ru: 'Бездна', x0: 0.78, x1: 1 }];
-export function floorAt(x) { const z = x/WW; let d = 52 + sstep(0.2, 0.3, z)*88 - sstep(0.52, 0.6, z)*56 + sstep(0.76, 0.86, z)*150;
-  d += 5*Math.sin(x*0.043) + 3.2*Math.sin(x*0.11 + 1.3) + 1.6*Math.sin(x*0.29 + 2.1); d -= 28*(1 - sstep(0, 0.02, z)) + 40*sstep(0.985, 1, z); return clamp(d, 16, DEEP - 6); }
+export function floorAt(x) { const z = x/WW; let d = 364 + sstep(0.2, 0.3, z)*616 - sstep(0.52, 0.6, z)*392 + sstep(0.76, 0.9, z)*1150;
+  d += 14*Math.sin(x*0.013 + 0.5) + 6*Math.sin(x*0.043) + 3.2*Math.sin(x*0.11 + 1.3) + 1.6*Math.sin(x*0.29 + 2.1); d -= 196*(1 - sstep(0, 0.02, z)) + 280*sstep(0.985, 1, z); return clamp(d, 60, DEEP - 10); }
+// the very same seabed for the picture (the test checks that the two agree)
+export const FLOOR_GLSL = `float floorG(float x){ float z = x/${WW}.0; float d = 364.0 + smoothstep(0.2, 0.3, z)*616.0 - smoothstep(0.52, 0.6, z)*392.0 + smoothstep(0.76, 0.9, z)*1150.0;
+  d += 14.0*sin(x*0.013 + 0.5) + 6.0*sin(x*0.043) + 3.2*sin(x*0.11 + 1.3) + 1.6*sin(x*0.29 + 2.1); d -= 196.0*(1.0 - smoothstep(0.0, 0.02, z)) + 280.0*smoothstep(0.985, 1.0, z); return clamp(d, 60.0, ${DEEP - 10}.0); }`;
+// how steep the seabed is here: metres down for a metre to the right
+export const slopeAt = (x) => floorAt(x + 0.5) - floorAt(x - 0.5);
 export const zoneOf = (x) => { const z = x/WW; for (let i = 0; i < ZONES.length; i++) if (z < ZONES[i].x1) return i; return ZONES.length - 1; };
 
 // ---------- what stands on the seabed. One list for the picture and for the rules: some of it hides you, some of it bites.
@@ -104,7 +109,7 @@ export const THING = { coral1: { tall: 1, hide: 0.55 }, coral2: { tall: 1, hide:
   anem: { tall: 1, sting: 1, max: 1.3, home: 'clown' }, anem2: { tall: 1, sting: 1, max: 1.3, home: 'clown' }, grass: { tall: 1, hide: 0.4 }, grass2: { tall: 1, hide: 0.4 }, rock1: { tall: 0.66 }, rock2: { tall: 0.84 }, rock3: { tall: 0.46 },
   kelp: { tall: 4, hide: 0.85 }, kelp2: { tall: 4, hide: 0.85 }, fire: { tall: 0.9, sting: 1, max: 2.2 }, urchin: { tall: 0.8, prick: 1, max: 6 }, worm: { tall: 1.6, bite: 1, max: 2.2 } };
 export const THINGS = [], TCELL = 16, TB = [];
-{ const hash = (n) => { const q = Math.sin(n*127.1 + 3.7)*43758.5453; return q - Math.floor(q); }, put = (k, x, w, sway, sink = 0.12) => { THINGS.push({ k, x, y: floorAt(x) + w*sink, w, h: w*THING[k].tall, sway, ph: hash(x)*6 }); };
+{ const hash = (n) => { const q = Math.sin(n*127.1 + 3.7)*43758.5453; return q - Math.floor(q); }, put = (k, x, w, sway, sink = 0.12) => { if (Math.abs(floorAt(x + w/2) - floorAt(x - w/2)) > Math.max(0.6, w*1.4)) return; THINGS.push({ k, x, y: floorAt(x) + w*sink, w, h: w*THING[k].tall, sway, ph: hash(x)*6 }); };
   for (let x = 6, i = 0; x < WW - 6; i++) { const z = zoneOf(x), r = hash(i*1.37), r2 = hash(i*2.11 + 5), r3 = hash(i*0.73 + 9);
     if (z === 0) { const k = r3 < 0.012 ? 'worm' : ['coral1', 'coral2', 'coral3', 'fan1', 'fan2', 'brain', 'tubes', 'tubes2', 'coral1', 'coral2', 'grass', 'grass2', 'rock3', 'rock1', 'coral3', 'grass', 'brain', 'grass2', 'rock3', 'coral2', 'fan1', 'coral3', 'anem', 'urchin', 'anem2'][Math.floor(r*25)];
       const w = k.startsWith('rock') ? 1.5 + r2*5 : k.startsWith('coral') ? 1.4 + r2*2.6 : k.startsWith('fan') ? 1 + r2*1.8 : k === 'urchin' ? 0.45 + r2*0.4 : k === 'worm' ? 0.5 + r2*0.3 : 0.7 + r2*1.3; put(k, x, w, k.startsWith('grass') ? 0.08 : k.startsWith('anem') ? 0.05 : k.startsWith('fan') ? 0.02 : 0, k === 'worm' ? 0.5 : 0.12); x += 0.7 + r3*1.6; }
@@ -132,7 +137,9 @@ export function swim(p, inp, dt) { const m = Math.min(1, Math.hypot(inp.ax, inp.
   p.x += Math.cos(p.a)*p.v*dt + (p.kx || 0)*dt; p.y += Math.sin(p.a)*p.v*dt + (p.ky || 0)*dt; if (p.kx || p.ky) { const f = Math.max(0, 1 - dt*4); p.kx *= f; p.ky *= f; if (Math.abs(p.kx) + Math.abs(p.ky) < 0.05) p.kx = p.ky = 0; }
   hold(p); }
 // keep a body inside the water: under the surface, over the seabed, between the cliffs
-export function hold(p) { const r = p.len*0.2; p.x = clamp(p.x, r + 2, WW - r - 2); const f = floorAt(p.x) - r - 0.15, top = Math.min(r*0.6 + 0.15, f - 0.1); if (p.y > f) p.y = f; if (p.y < top) p.y = top; }
+export function hold(p) { const r = p.len*0.2; p.x = clamp(p.x, r + 2, WW - r - 2); let f = floorAt(p.x) - r - 0.15;
+  if (p.y > f) { const sl = slopeAt(p.x), d = p.y - f, q = 1 + sl*sl; p.x = clamp(p.x + sl*d/q, r + 2, WW - r - 2); p.y -= d/q; f = floorAt(p.x) - r - 0.15; if (p.y > f) p.y = f; }   // pushed out of the rock at a right angle to it: a cliff stops you, a gentle rise lifts you
+  const top = Math.min(r*0.6 + 0.15, f - 0.1); if (p.y < top) p.y = top; }
 
 // ---------- the ocean
 const CELL = 24, GW = Math.ceil(WW/CELL), GH = Math.ceil(DEEP/CELL);
@@ -141,7 +148,7 @@ let rnd = Math.random; const rr = (a, b) => a + rnd()*(b - a);
 export function seed(n) { let a = n >>> 0; rnd = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0)/4294967296; }; }
 
 export class Ocean {
-  constructor() { this.tick = 0; this.P = []; this.N = []; this.nextId = 1; this.grid = Array.from({ length: GW*GH }, () => []); this.stamp = 0; this.wormT = {}; }
+  constructor() { this.tick = 0; this.P = []; this.N = []; this.nextId = 1; this.grid = Array.from({ length: GW*GH }, () => []); this.used = []; this.stamp = 0; this.wormT = {}; }
   id() { let i = this.nextId; this.nextId = i >= 65000 ? 1 : i + 1; return i; }
 
   // ----- players
@@ -150,7 +157,7 @@ export class Ocean {
   leave(p) { const i = this.P.indexOf(p); if (i >= 0) this.P.splice(i, 1); }
   // come (back) to life: `stage` rungs up the ladder, somewhere quiet on the coral shelf
   rise(p, stage) { p.stage = stage; p.sp = STAGES[stage]; p.len = STAGE_LEN[stage]; p.mass = p.len**2; p.hp = 3; p.alive = true; p.dead = 0; p.inv = 3; p.safe = stage < 4 ? 12 : 6; p.predT = 0; p.stun = 0; p.dash = 1; p.v = 0; p.kx = p.ky = 0; p.combo = 0; p.heal = 0;
-    for (let k = 0; k < 20; k++) { p.x = stage < 6 ? rr(80, WW*0.2) : rr(WW*0.25, WW*0.7); p.y = rr(6, floorAt(p.x) - 4 - p.len); if (!this.N.some((n) => SPECIES[n.sp].kind === 'pred' && n.len*EAT >= p.len && Math.hypot(n.x - p.x, n.y - p.y) < viewH(p.len))) break; } p.a = rnd() < 0.5 ? 0 : Math.PI; hold(p); p.hX.fill(p.x); p.hY.fill(p.y); }
+    for (let k = 0; k < 20; k++) { p.x = stage < 6 ? rr(80, WW*0.2) : rr(WW*0.25, WW*0.7); const f = floorAt(p.x); p.y = stage < 6 ? f - rr(5, 28) : rr(30, Math.min(520, f - 4 - p.len)); if (!this.N.some((n) => SPECIES[n.sp].kind === 'pred' && n.len*EAT >= p.len && Math.hypot(n.x - p.x, n.y - p.y) < viewH(p.len))) break; } p.a = rnd() < 0.5 ? 0 : Math.PI; hold(p); p.hX.fill(p.x); p.hY.fill(p.y); }
   // lag: how many ticks behind the present this player sees everybody else (its line and its smoothing together)
   order(p, seq, ax, ay, dash, lag, asp) { p.seq = seq; if (lag != null) p.lag = clamp(Math.round(lag) || 0, 0, 7); if (asp) p.asp = clamp(+asp || 0.5, 0.4, 2.4); const m = Math.hypot(ax, ay); if (m > 1) { ax /= m; ay /= m; } p.inp.ax = ax || 0; p.inp.ay = ay || 0; p.inp.dash = !!dash; }
 
@@ -172,7 +179,8 @@ export class Ocean {
         if (y < 0.4 || y > floorAt(clamp(x, 5, WW - 5)) - 0.4) { x = p.x + (Math.cos(a) < 0 ? -1 : 1)*hx*f; y = p.y + rr(-1, 1)*hy; }   // no water there: come in from the side instead
         x = clamp(x, 5, WW - 5); const fl = floorAt(x), onFloor = y >= fl - 1.5; y = clamp(y, 0.4, fl - 0.4); if (Math.abs(x - p.x) < hx*1.08 && Math.abs(y - p.y) < hy*1.08) continue; const dz = y/fl;
         if (this.P.some((q) => q !== p && q.alive && Math.abs(q.x - x) < viewH(q.len)*0.6 && Math.abs(q.y - y) < viewH(q.len)*0.6)) continue;
-        const ok = fit.filter((S) => S.kind === 'crab' ? onFloor : dz >= S.d[0] - 0.12 && dz <= S.d[1] + 0.12); if (!ok.length) continue;
+        let ok = fit.filter((S) => S.kind === 'crab' ? onFloor : dz >= S.d[0] - 0.12 && dz <= S.d[1] + 0.12);
+        if (!ok.length) { const off = (S) => S.kind === 'crab' ? 9 : Math.max(S.d[0] - dz, dz - S.d[1], 0); let m = 9; for (const S of fit) m = Math.min(m, off(S)); ok = fit.filter((S) => off(S) <= m + 0.08); if (!ok.length) continue; }   // nobody of this size lives at this depth: the nearest neighbours wander in, so no water is ever empty
         const S = ok[Math.floor(rnd()*ok.length)], k = clamp(rr(lo, hi)/S.len, 0.85, 1.2), len = S.len*k; if (S.kind === 'crab') y = fl - len*0.25; else y = clamp(y, len*0.3 + 0.3, fl - len*0.3 - 0.3);
         const first = this.spawn(S.i, x, y, k); if (!first) return; first.hx = x; first.hy = y; if (cls === 3) p.predT = this.tick + 20*(p.stage < 4 ? 14 : p.stage < 12 ? 9 : 6);   // the next hunter does not come at once
         if (S.kind !== 'crab' && S.id !== 'eel' && S.kind !== 'drift' && S.kind !== 'jelly') { const side = cls === 3 ? (rnd() < 0.5 ? -1 : 1)*rr(0.55, 1) : rr(-0.8, 0.8);   // the newcomer first swims across what the player sees (a hunter: along its edge), then lives its own life
@@ -187,8 +195,8 @@ export class Ocean {
     for (const p of P) { if (!p.alive) { p.dead += dt; continue; } swim(p, p.inp, dt); if (p.inv > 0) p.inv -= dt; if (p.safe > 0) p.safe -= dt; if (p.open > 0) p.open--; if (p.comboT > 0 && (p.comboT -= dt) <= 0) p.combo = 0;
       if (p.hp < 3) { p.heal += dt; if (p.heal > 12) { p.heal = 0; p.hp++; } } this.cover(p); }
     // who is near whom: a grid of cells
-    for (const g of grid) g.length = 0;
-    for (const n of N) grid[clamp(Math.floor(n.x/CELL), 0, GW - 1) + clamp(Math.floor(n.y/CELL), 0, GH - 1)*GW].push(n);
+    for (const g of this.used) g.length = 0; this.used.length = 0;   // only the cells that held somebody: the deep sea has thousands of them
+    for (const n of N) { const g = grid[clamp(Math.floor(n.x/CELL), 0, GW - 1) + clamp(Math.floor(n.y/CELL), 0, GH - 1)*GW]; if (!g.length) this.used.push(g); g.push(n); }
     for (const p of P) { p.near.length = 0; const R = viewH(p.len)*1.25, Rx = R*clamp(p.asp || 0.5, 0.4, 2.4), x0 = clamp(Math.floor((p.x - Rx)/CELL), 0, GW - 1), x1 = clamp(Math.floor((p.x + Rx)/CELL), 0, GW - 1), y0 = clamp(Math.floor((p.y - R)/CELL), 0, GH - 1), y1 = clamp(Math.floor((p.y + R)/CELL), 0, GH - 1);
       for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) for (const n of grid[gx + gy*GW]) p.near.push(n); }
     // creatures think (a sixth of them each tick) and swim
@@ -246,7 +254,7 @@ export class Ocean {
     else if (n.lead && !n.lead.gone) { const l = n.lead; tx = l.x + n.ox - Math.cos(l.a)*n.len; ty = l.y + n.oy; const d = Math.hypot(tx - n.x, ty - n.y); sp = Math.min(c*1.1, l.v*0.9 + d*1.2); }
     else { const d = Math.hypot(tx - n.x, ty - n.y); if (d < n.len*0.6 + 0.3) sp = c*0.08; }
     const da = wrapA(Math.atan2(ty - n.y, tx - n.x) - n.a), w = turn*dt; n.a = wrapA(n.a + clamp(da, -w, w)); n.v += (sp*Math.max(0.3, Math.cos(da*0.5)) - n.v)*Math.min(1, dt*3.5);
-    n.x += Math.cos(n.a)*n.v*dt; n.y += Math.sin(n.a)*n.v*dt; if (K === 'crab') { n.y = floorAt(n.x) - n.len*0.25; n.x = clamp(n.x, 4, WW - 4); } else hold(n); }
+    n.x += Math.cos(n.a)*n.v*dt; n.y += Math.sin(n.a)*n.v*dt; if (K === 'crab') { n.x = clamp(n.x, 4, WW - 4); if (Math.abs(slopeAt(n.x)) > 1.2) { n.x -= Math.cos(n.a)*n.v*dt; n.gx = n.hx; } n.y = floorAt(n.x) - n.len*0.25; } else hold(n); }
 
   // a player's mouth: swallow what fits, get hurt by what does not
   feed(p) { const mx = p.x + Math.cos(p.a)*p.len*0.36, my = p.y + Math.sin(p.a)*p.len*0.36, L = p.len, hi = (this.tick - p.lag) & 7;

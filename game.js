@@ -1,8 +1,8 @@
 // The phone's side: draws the ocean, reads the fingers, and talks either to the shared ocean on the server
 // or to a private one that runs right here when there is no connection.
 import * as THREE from 'three';
-import * as G from './sim.js?v=0.8';
-import { paint, paintDecor, HALF } from './art.js?v=0.8';
+import * as G from './sim.js?v=0.9';
+import { paint, paintDecor, HALF } from './art.js?v=0.9';
 
 const $ = (id) => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI*2, lerp = (a, b, t) => a + (b - a)*t;
 const wrapA = (a) => { a %= TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
@@ -16,7 +16,7 @@ if (TG) { try { TG.ready(); TG.expand(); TG.disableVerticalSwipes && TG.disableV
 const R = new THREE.WebGLRenderer({ canvas: $('c'), antialias: false, powerPreference: 'high-performance' });
 let DPR = Math.min(window.devicePixelRatio || 1, 2), LITE = false;
 const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -10, 10);
-const VIEW = { x: 200, y: 20, hh: 8, hw: 4, asp: 0.5 };   // the middle of the screen in the ocean, and half its height and width in metres
+const VIEW = { x: 200, y: G.floorAt(200) - 6, hh: 8, hw: 4, asp: 0.5 };   // the middle of the screen in the ocean, and half its height and width in metres
 function resize() { const w = window.innerWidth, h = window.innerHeight; R.setPixelRatio(DPR); R.setSize(w, h, false); VIEW.asp = w/h; }
 window.addEventListener('resize', resize); resize();
 
@@ -27,13 +27,13 @@ const PRE = { side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.Cus
 const U = { uT: { value: 0 }, uCam: { value: new THREE.Vector4() } };
 
 // the water itself, the sky over it, the far hills and the seabed: one picture drawn straight onto the screen
+const D = (m) => (m*G.DEEP/256).toFixed(1);   // the light was tuned when the ocean was 256 m deep: it reaches as far down as before, in shares of the depth
 const SEA = `
   float hsh(vec2 p){ p = fract(p*vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y)*p.y); }
   float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f); return mix(mix(hsh(i), hsh(i + vec2(1.0, 0.0)), f.x), mix(hsh(i + vec2(0.0, 1.0)), hsh(i + vec2(1.0, 1.0)), f.x), f.y); }
-  float floorG(float x){ float z = x/${G.WW}.0; float d = 52.0 + smoothstep(0.2, 0.3, z)*88.0 - smoothstep(0.52, 0.6, z)*56.0 + smoothstep(0.76, 0.86, z)*150.0;
-    d += 5.0*sin(x*0.043) + 3.2*sin(x*0.11 + 1.3) + 1.6*sin(x*0.29 + 2.1); d -= 28.0*(1.0 - smoothstep(0.0, 0.02, z)) + 40.0*smoothstep(0.985, 1.0, z); return clamp(d, 16.0, ${G.DEEP - 6}.0); }
+  ${G.FLOOR_GLSL}
   vec3 waterAt(float x, float d){ float z = x/${G.WW}.0; vec3 top = mix(vec3(0.16, 0.66, 0.74), vec3(0.09, 0.47, 0.72), smoothstep(0.14, 0.3, z)); top = mix(top, vec3(0.12, 0.52, 0.5), smoothstep(0.5, 0.6, z)*(1.0 - smoothstep(0.74, 0.84, z))); top = mix(top, vec3(0.07, 0.33, 0.62), smoothstep(0.76, 0.88, z));
-    vec3 c = mix(top, top*0.42 + vec3(0.0, 0.02, 0.07), smoothstep(0.0, 75.0, d)); return mix(c, vec3(0.008, 0.016, 0.05), smoothstep(60.0, 235.0, d)); }`;
+    vec3 c = mix(top, top*0.42 + vec3(0.0, 0.02, 0.07), smoothstep(0.0, ${D(75)}, d)); return mix(c, vec3(0.012, 0.034, 0.095), smoothstep(${D(60)}, ${D(235)}, d)); }`;
 const bg = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: U, depthTest: false, depthWrite: false,
   vertexShader: `varying vec2 vP; void main(){ vP = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
   fragmentShader: `precision highp float; uniform vec4 uCam; uniform float uT; varying vec2 vP; ${SEA}
@@ -42,14 +42,14 @@ const bg = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMateria
       vec3 c;
       if (d < wave) { float h = clamp((wave - d)/max(uCam.w*1.2, 6.0), 0.0, 1.0); c = mix(vec3(0.78, 0.9, 0.97), vec3(0.36, 0.63, 0.9), h); c += vec3(1.0, 0.95, 0.8)*exp(-length(vec2((vP.x - 0.35)*uCam.z/uCam.w, vP.y - 0.75))*3.5)*0.5; }
       else { c = waterAt(x, d);
-        float ray = vn(vec2(x*0.05 + d*0.04 - uT*0.03, uT*0.06)); c += vec3(0.5, 0.78, 0.72)*pow(ray, 3.0)*exp(-d/42.0)*0.6;
-        c += vec3(0.6, 0.85, 0.9)*exp(-(d - wave)/max(px*3.0, 0.05))*0.55 + vec3(0.25, 0.4, 0.4)*exp(-d/7.0)*0.4;
+        float ray = vn(vec2(x*0.05 + d*0.04 - uT*0.03, uT*0.06)); c += vec3(0.5, 0.78, 0.72)*pow(ray, 3.0)*exp(-d/${D(20)})*0.6;
+        c += vec3(0.6, 0.85, 0.9)*exp(-(d - wave)/max(px*3.0, 0.05))*0.55 + vec3(0.25, 0.4, 0.4)*exp(-d/20.0)*0.4;
         // two rows of hills far away: they drift slower than the camera
-        for (int i = 0; i < 2; i++) { float k = i == 0 ? 0.45 : 0.72, xl = x - uCam.x*(1.0 - k), f = floorG(xl)*(0.74 + 0.1*float(i)) - 8.0 + 7.0*sin(xl*0.021*(1.0 + float(i)) + float(i)*2.0) + 3.0*sin(xl*0.07 + float(i)); if (d > f) c = mix(c, c*0.7 + vec3(0.0, 0.01, 0.02), (0.3 + 0.15*float(i))*smoothstep(0.0, 2.0 + uCam.w*0.08, d - f)); }
+        for (int i = 0; i < 2; i++) { float k = i == 0 ? 0.45 : 0.72, xl = x - uCam.x*(1.0 - k), f = floorG(xl)*(0.9 + 0.04*float(i)) - 10.0 + 12.0*sin(xl*0.021*(1.0 + float(i)) + float(i)*2.0) + 4.0*sin(xl*0.07 + float(i)); if (d > f) c = mix(c, c*0.7 + vec3(0.0, 0.01, 0.02), (0.3 + 0.15*float(i))*smoothstep(0.0, 2.0 + uCam.w*0.08, d - f)); }
         float f = floorG(x);
-        if (d > f) { float t = d - f, z = x/${G.WW}.0; vec3 s = mix(vec3(0.86, 0.8, 0.62), vec3(0.6, 0.57, 0.5), smoothstep(0.18, 0.3, z)); s = mix(s, vec3(0.42, 0.38, 0.3), smoothstep(0.5, 0.6, z)); s = mix(s, vec3(0.22, 0.22, 0.26), smoothstep(0.76, 0.86, z));
-          float n = vn(vec2(x, d)*1.7)*0.5 + vn(vec2(x, d)*6.0)*0.3 + vn(vec2(x*0.3, d*0.3))*0.4; s *= 0.78 + 0.3*n; s *= 1.0 - 0.55*smoothstep(0.0, 22.0, t); s += 0.1*exp(-t*2.5);
-          float lit = 1.0 - 0.72*smoothstep(25.0, 215.0, d); c = mix(s*lit, waterAt(x, d), 0.22 + 0.25*smoothstep(40.0, 200.0, d)); } }
+        if (d > f) { float sl = floorG(x + 0.5) - floorG(x - 0.5), t = (d - f)/sqrt(1.0 + sl*sl), z = x/${G.WW}.0; vec3 s = mix(vec3(0.86, 0.8, 0.62), vec3(0.6, 0.57, 0.5), smoothstep(0.18, 0.3, z)); s = mix(s, vec3(0.42, 0.38, 0.3), smoothstep(0.5, 0.6, z)); s = mix(s, vec3(0.22, 0.22, 0.26), smoothstep(0.76, 0.86, z));
+          s *= 1.0 - 0.22*smoothstep(1.0, 3.0, abs(sl)); float n = vn(vec2(x, d)*1.7)*0.5 + vn(vec2(x, d)*6.0)*0.3 + vn(vec2(x*0.3, d*0.3))*0.4; s *= 0.78 + 0.3*n; s *= 1.0 - 0.55*smoothstep(0.0, 22.0, t); s += 0.1*exp(-t*2.5);
+          float lit = 1.0 - 0.58*smoothstep(${D(25)}, ${D(215)}, d); c = mix(s*lit, waterAt(x, d), 0.22 + 0.25*smoothstep(${D(40)}, ${D(200)}, d)); } }
       gl_FragColor = vec4(c, 1.0); }` }));
 bg.frustumCulled = false; bg.renderOrder = 0; scene.add(bg);
 
@@ -62,7 +62,7 @@ function plantDecor() { const list = G.THINGS.map((t) => ({ a: DSHEET.at[t.k], x
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...U, uTex: { value: DTEX } }, ...PRE,
     vertexShader: `attribute vec4 iBox; attribute vec4 iUV; attribute vec2 iSway; uniform float uT; varying vec2 vUv; varying float vD;
       void main(){ float sw = sin(uT*0.9 + iSway.y + position.y*2.0)*iSway.x*position.y*position.y*iBox.w; vec2 w = vec2(iBox.x + position.x*iBox.z + sw, -iBox.y + position.y*iBox.w); vUv = vec2(iUV.x + (position.x + 0.5)*iUV.z, iUV.y + (1.0 - position.y)*iUV.w); vD = iBox.y - position.y*iBox.w; gl_Position = projectionMatrix*viewMatrix*vec4(w, 0.0, 1.0); }`,
-    fragmentShader: `precision highp float; uniform sampler2D uTex; varying vec2 vUv; varying float vD; void main(){ vec4 t = texture2D(uTex, vUv); float lit = 1.0 - 0.7*smoothstep(25.0, 215.0, vD); vec3 fog = vec3(0.03, 0.16, 0.3)*(1.0 - 0.8*smoothstep(40.0, 220.0, vD)); float fg = 0.2 + 0.22*smoothstep(40.0, 200.0, vD); gl_FragColor = vec4(mix(t.rgb*lit, fog*t.a, fg), t.a); }` }));
+    fragmentShader: `precision highp float; uniform sampler2D uTex; varying vec2 vUv; varying float vD; void main(){ vec4 t = texture2D(uTex, vUv); float lit = 1.0 - 0.52*smoothstep(${D(25)}, ${D(215)}, vD); vec3 fog = vec3(0.03, 0.16, 0.3)*(1.0 - 0.6*smoothstep(${D(40)}, ${D(220)}, vD)); float fg = 0.2 + 0.14*smoothstep(${D(40)}, ${D(200)}, vD); gl_FragColor = vec4(mix(t.rgb*lit, fog*t.a, fg), t.a); }` }));
   m.frustumCulled = false; m.renderOrder = 1; scene.add(m); return n; }
 const DECOR_N = plantDecor();
 
@@ -78,7 +78,7 @@ const swimmers = new THREE.Mesh(cg, new THREE.ShaderMaterial({ uniforms: { ...U,
       vec2 l = vec2(position.x*(1.0 - 0.06*tail*(0.5 + 0.5*sin(aFx.x*2.0))), (position.y*aFx.z + sin(aFx.x + position.x*6.5)*aFx.y*tail)*fl)*aPos.z;
       vec2 w = vec2(aPos.x + l.x*ca + l.y*sa, -aPos.y - l.x*sa + l.y*ca); vUv = vec2(aUV.x + (position.x/${(HALF*2).toFixed(2)} + 0.5)*aUV.z, aUV.y + (0.5 - position.y*0.5)*aUV.w); vD = aPos.y; vA = aFx.w; vT = aTint; gl_Position = projectionMatrix*viewMatrix*vec4(w, 0.0, 1.0); }`,
   fragmentShader: `precision highp float; uniform sampler2D uTex; varying vec2 vUv; varying float vD; varying float vA; varying vec4 vT;
-    void main(){ vec4 t = texture2D(uTex, vUv); float lit = 1.0 - 0.62*smoothstep(30.0, 220.0, vD); vec3 fog = vec3(0.03, 0.17, 0.32)*(1.0 - 0.8*smoothstep(40.0, 220.0, vD)); float fg = 0.1 + 0.2*smoothstep(40.0, 200.0, vD);
+    void main(){ vec4 t = texture2D(uTex, vUv); float lit = 1.0 - 0.36*smoothstep(${D(30)}, ${D(220)}, vD); vec3 fog = vec3(0.03, 0.17, 0.32)*(1.0 - 0.6*smoothstep(${D(40)}, ${D(220)}, vD)); float fg = 0.1 + 0.1*smoothstep(${D(40)}, ${D(200)}, vD);
       vec3 c = mix(t.rgb*lit, fog*t.a, fg); c = mix(c, vT.rgb*t.a, vT.a); gl_FragColor = vec4(c, t.a)*vA; }` }));
 swimmers.frustumCulled = false; swimmers.renderOrder = 3; scene.add(swimmers);
 
@@ -105,7 +105,7 @@ const SFX = { bite(big) { noise(0.09, 0.5, big ? 900 : 2200, 300); tone(big ? 16
 // ---------- the line to the ocean. Either kind hands over the same packed looks and takes the same orders.
 let LINK = null, CLK = G.playClock(), SEQ = 0;
 const ENT = new Map(), ROSTER = new Map();
-const ME = { base: null, tick: 0, fresh: false, p: { x: 0, y: 0, a: 0, v: 0, len: 0.5, dash: 1, stun: 0, rest: 0, kx: 0, ky: 0, dashing: false }, sx: 0, sy: 0, sa: 0, ex: 0, ey: 0, log: [], phase: 0, open: 0, id: 0, stage: -1, zone: -1, hp: 3, flash: 0, deadAt: 0, shown: false };
+const ME = { dp: '', base: null, tick: 0, fresh: false, p: { x: 0, y: 0, a: 0, v: 0, len: 0.5, dash: 1, stun: 0, rest: 0, kx: 0, ky: 0, dashing: false }, sx: 0, sy: 0, sa: 0, ex: 0, ey: 0, log: [], phase: 0, open: 0, id: 0, stage: -1, zone: -1, hp: 3, flash: 0, deadAt: 0, shown: false };
 const SAVE = 'gl_run', WEEK = 7*24*3600*1000;
 function saved() { try { const v = JSON.parse(store.get(SAVE) || 'null'); return v && Date.now() - v.at < WEEK && v.stage >= 0 && v.stage < G.STAGES.length && (v.stage > 0 || v.mass > G.STAGE_LEN[0]**2 + 0.001) ? v : null; } catch (e) { return null; } }
 function localLink() { const O = new G.Ocean(), p = O.join('me', NAME); let acc = 0; ME.id = p.id;
@@ -202,8 +202,9 @@ $('oAgain').onclick = () => { if (!LINK) return; LINK.again(); $('over').classLi
 $('mute').onclick = () => { MUTE = !MUTE; store.set('gl_mute', MUTE ? '1' : '0'); $('mute').textContent = MUTE ? '🔇' : '🔊'; }; $('mute').textContent = MUTE ? '🔇' : '🔊';
 
 // the strip at the top: the whole ocean end to end, with me and the others on it
-const mapBg = document.createElement('canvas'); mapBg.width = 720; mapBg.height = 40; { const c = mapBg.getContext('2d'); for (let i = 0; i < 720; i++) { const x = i/720*G.WW, f = G.floorAt(x)/G.DEEP*40, z = G.zoneOf(x); c.fillStyle = ['#2aa8b8', '#1a6aa8', '#2a8a78', '#16306a'][z]; c.fillRect(i, 0, 1, f); c.fillStyle = ['#d8c890', '#8a8474', '#5a5040', '#30303a'][z]; c.fillRect(i, f, 1, 40 - f); } }
-function drawMap() { const c = $('map').getContext('2d'); c.drawImage(mapBg, 0, 0); for (const [id, r] of ROSTER) { if (id === ME.id || !r.alive) continue; c.fillStyle = '#ffd24a'; c.beginPath(); c.arc(r.x/G.WW*720, r.y/G.DEEP*40, 4, 0, TAU); c.fill(); } c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.lineWidth = 2; c.beginPath(); c.arc(ME.sx/G.WW*720, ME.sy/G.DEEP*40, 5, 0, TAU); c.fill(); c.stroke(); }
+const MH = 96, mapBg = document.createElement('canvas'); mapBg.width = 720; mapBg.height = MH; { const c = mapBg.getContext('2d'); for (let i = 0; i < 720; i++) { const x = i/720*G.WW, f = G.floorAt(x)/G.DEEP*MH, z = G.zoneOf(x), g = c.createLinearGradient(0, 0, 0, MH); g.addColorStop(0, ['#2aa8b8', '#1a6aa8', '#2a8a78', '#1a4a8a'][z]); g.addColorStop(1, '#061230'); c.fillStyle = g; c.fillRect(i, 0, 1, f); c.fillStyle = ['#d8c890', '#8a8474', '#5a5040', '#30303a'][z]; c.fillRect(i, f, 1, MH - f); } }
+function drawMap() { const c = $('map').getContext('2d'); c.drawImage(mapBg, 0, 0); for (const [id, r] of ROSTER) { if (id === ME.id || !r.alive) continue; c.fillStyle = '#ffd24a'; c.beginPath(); c.arc(r.x/G.WW*720, r.y/G.DEEP*MH, 5, 0, TAU); c.fill(); } c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.lineWidth = 2; c.beginPath(); c.arc(ME.sx/G.WW*720, ME.sy/G.DEEP*MH, 6, 0, TAU); c.fill(); c.stroke();
+  const dp = Math.round(ME.sy), fl = Math.max(0, Math.round(G.floorAt(clamp(ME.sx, 0, G.WW)) - ME.sy)), key = dp + ' ' + fl; if (key !== ME.dp) { ME.dp = key; $('depth').textContent = 'глубина ' + dp + ' м · до дна ' + fl + ' м'; } }
 
 // ---------- a frame
 let last = performance.now(), T = 0, mapT = 0, hudKey = '', warnEls = [], tagEls = [], meT = 0;
@@ -213,7 +214,7 @@ function frame(now) { requestAnimationFrame(frame); if (document.hidden) { last 
   if (RUN && LINK) { LINK.step(dt, now); orders(now); predict(now, dt); const b = ME.base;
     if (b && ME.shown) { const p = ME.p, vh = G.viewH(p.len)*(VIEW.asp > 1.3 ? 0.62 : 1), k = 1 - Math.exp(-dt*1.6); VIEW.hh = lerp(VIEW.hh, vh/2, k); VIEW.hw = VIEW.hh*VIEW.asp;
       const lead = p.v*0.1, tx = ME.sx + Math.cos(ME.sa)*lead, ty = ME.sy + Math.sin(ME.sa)*lead, kk = 1 - Math.exp(-dt*9); VIEW.x = lerp(VIEW.x, tx, Math.abs(tx - VIEW.x) > VIEW.hw*3 ? 1 : kk); VIEW.y = lerp(VIEW.y, ty, Math.abs(ty - VIEW.y) > VIEW.hh*3 ? 1 : kk);
-      { const fl = G.floorAt(clamp(VIEW.x, 0, G.WW)), lo = VIEW.hh*0.72, hi = fl - VIEW.hh*0.5; VIEW.y = hi < lo ? (lo + hi)/2 : clamp(VIEW.y, lo, hi); }   // not too much sky, not too much sand
+      { const fl = G.floorAt(clamp(ME.sx, 0, G.WW)), lo = VIEW.hh*0.72, hi = fl - VIEW.hh*0.5; VIEW.y = hi < lo ? (lo + hi)/2 : clamp(VIEW.y, lo, hi); }   // not too much sky, not too much sand
       VIEW.x = clamp(VIEW.x, VIEW.hw*0.6, G.WW - VIEW.hw*0.6);
       // everybody else, at the moment the clock says
       const pt = G.clockNow(CLK, now); order.length = 0; for (const r of ENT.values()) { place(r, pt); order.push(r); } order.sort((a, b) => b.len - a.len);
