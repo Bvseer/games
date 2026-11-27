@@ -1,8 +1,8 @@
 // The phone's side: draws the ocean, reads the fingers, and talks either to the shared ocean on the server
 // or to a private one that runs right here when there is no connection.
 import * as THREE from 'three';
-import * as G from './sim.js?v=0.4';
-import { paint, paintDecor, HALF } from './art.js?v=0.4';
+import * as G from './sim.js?v=0.5';
+import { paint, paintDecor, HALF } from './art.js?v=0.5';
 
 const $ = (id) => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI*2, lerp = (a, b, t) => a + (b - a)*t;
 const wrapA = (a) => { a %= TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
@@ -150,9 +150,15 @@ pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up)
 const bDash = $('bDash'); bDash.addEventListener('pointerdown', (e) => { audio(); e.preventDefault(); CTL.dash = true; try { bDash.setPointerCapture(e.pointerId); } catch (x) {} }); for (const ev of ['pointerup', 'pointercancel']) bDash.addEventListener(ev, () => { CTL.dash = false; });
 window.addEventListener('keydown', (e) => { CTL.keys[e.code] = true; if (RUN && (e.code === 'Space' || e.code.startsWith('Arrow'))) e.preventDefault(); }); window.addEventListener('keyup', (e) => { CTL.keys[e.code] = false; if (RUN && e.code === 'Space') e.preventDefault(); });
 window.addEventListener('contextmenu', (e) => e.preventDefault());
+// You choose where to swim; the game helps the mouth to land. If something you can swallow is close and roughly ahead,
+// the heading is bent towards where it will be in a moment. With keys (eight directions only) the help reaches wider.
+function assist(ax, ay, keyed) { const m = Math.hypot(ax, ay); if (m < 0.3 || !ME.shown) return [ax, ay]; const L = ME.p.len, dir = Math.atan2(ay, ax), reach = 1.2 + L*3.2, cone = keyed ? 0.85 : 0.45; let best = null, bs = 1e9;
+  for (const r of ENT.values()) { if ((r.fl & 4) || !G.canEat(L, r.sp, r.len, r.fl & 2)) continue; const dx = r.x - ME.sx, dy = r.y - ME.sy, d = Math.hypot(dx, dy); if (d > reach + r.len || d < 0.01) continue; const da = Math.abs(wrapA(Math.atan2(dy, dx) - dir)); if (da > cone) continue; const sc = da*1.5 + d/reach - Math.min(0.4, r.len/L*0.4); if (sc < bs) { bs = sc; best = r; } }
+  if (!best) return [ax, ay]; const d = Math.hypot(best.x - ME.sx, best.y - ME.sy), t = Math.min(0.35, d/Math.max(1, ME.p.v)), tx = best.x + Math.cos(best.a)*(best.sp1 || 0)*t, ty = best.y + Math.sin(best.a)*(best.sp1 || 0)*t, na = dir + wrapA(Math.atan2(ty - ME.sy, tx - ME.sx) - dir)*0.85; return [Math.cos(na)*m, Math.sin(na)*m]; }
 function orders(now) { let ax = CTL.ax, ay = CTL.ay, dash = CTL.dash;
   if (CTL.mouse) { ax = ay = 0; if (CTL.mx >= 0 && ME.shown) { const fx = ((ME.sx - VIEW.x)/VIEW.hw*0.5 + 0.5)*innerWidth, fy = ((ME.sy - VIEW.y)/VIEW.hh*0.5 + 0.5)*innerHeight, dx = CTL.mx - fx, dy = CTL.my - fy, m = Math.hypot(dx, dy), full = Math.min(innerWidth, innerHeight)*0.16, dead = Math.max(10, innerHeight/(VIEW.hh*2)*ME.p.len*0.35); if (m > dead) { const k = Math.min(1, (m - dead)/full); ax = dx/m*k; ay = dy/m*k; } } dash = dash || CTL.md; }
-  const K = CTL.keys, kx = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0), ky = (K.KeyS || K.ArrowDown ? 1 : 0) - (K.KeyW || K.ArrowUp ? 1 : 0); if (kx || ky) { const m = Math.hypot(kx, ky); ax = kx/m; ay = ky/m; CTL.keyed = true; } if (K.Space || K.ShiftLeft || K.ShiftRight || K.KeyJ) dash = true;
+  const K = CTL.keys, kx = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0), ky = (K.KeyS || K.ArrowDown ? 1 : 0) - (K.KeyW || K.ArrowUp ? 1 : 0); if (kx || ky) { const m = Math.hypot(kx, ky); ax = kx/m; ay = ky/m; } if (K.Space || K.ShiftLeft || K.ShiftRight || K.KeyJ) dash = true;
+  [ax, ay] = assist(ax, ay, !!(kx || ky));
   const key = Math.round(ax*20) + ',' + Math.round(ay*20) + ',' + (dash ? 1 : 0); if (key !== CTL.last || now - CTL.sentAt > 120) { if (key !== CTL.last && now - CTL.sentAt < 45) return; CTL.last = key; CTL.sentAt = now; SEQ = (SEQ + 1) & 65535; ME.log.push({ t: now, ax, ay, dash }); if (ME.log.length > 80) ME.log.shift();
     LINK.order(SEQ, ax, ay, dash, clamp(Math.round(CLK.depth + LINK.lead), 0, 7)); } }
 

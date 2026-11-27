@@ -3,7 +3,7 @@
 //
 // Lengths are in metres, y is depth (0 = the surface, growing downwards), angles in radians (0 = to the right, +y = down).
 
-export const VERSION = '0.4';
+export const VERSION = '0.5';
 export const TICK = 1/20, TICK_MS = 50;
 export const WW = 2400, DEEP = 256;          // the ocean: this long, and never deeper than this
 export const EAT = 0.75;                     // you can swallow what is no longer than this share of you
@@ -128,7 +128,7 @@ export function swim(p, inp, dt) { const m = Math.min(1, Math.hypot(inp.ax, inp.
   let going = !!inp.dash && m > 0.05 && p.stun <= 0 && (p.dashing ? p.dash > 0 : p.dash > 0.2);
   if (m > 0.05) { const da = wrapA(Math.atan2(inp.ay, inp.ax) - p.a), w = turnRate(p.len)*1.35*(going ? 0.8 : 1)*slow*dt; p.a = wrapA(p.a + clamp(da, -w, w)); want = c*(0.15 + 0.85*m)*(going ? DASH : 1)*Math.max(0.6, Math.cos(da*0.5)); }
   p.dashing = going; if (going) { p.dash = Math.max(0, p.dash - dt/DASH_T); p.rest = 0.5; } else if (p.rest > 0) p.rest -= dt; else p.dash = Math.min(1, p.dash + dt/DASH_BACK);
-  if (p.stun > 0) p.stun -= dt; want *= slow; p.v += (want - p.v)*Math.min(1, dt*(want > p.v ? 10 : 6));
+  if (p.stun > 0) p.stun -= dt; want *= slow; p.v += (want - p.v)*Math.min(1, dt*(want > p.v ? 10 : m > 0.05 ? 6 : 1.8));
   p.x += Math.cos(p.a)*p.v*dt + (p.kx || 0)*dt; p.y += Math.sin(p.a)*p.v*dt + (p.ky || 0)*dt; if (p.kx || p.ky) { const f = Math.max(0, 1 - dt*4); p.kx *= f; p.ky *= f; if (Math.abs(p.kx) + Math.abs(p.ky) < 0.05) p.kx = p.ky = 0; }
   hold(p); }
 // keep a body inside the water: under the surface, over the seabed, between the cliffs
@@ -250,7 +250,7 @@ export class Ocean {
 
   // a player's mouth: swallow what fits, get hurt by what does not
   feed(p) { const mx = p.x + Math.cos(p.a)*p.len*0.36, my = p.y + Math.sin(p.a)*p.len*0.36, L = p.len, hi = (this.tick - p.lag) & 7;
-    for (const n of p.near) { if (n.gone) continue; const nx = n.hX[hi], ny = n.hY[hi], dx = nx - mx, dy = ny - my, reach = L*0.24 + n.len*0.28; if (dx > reach + L || dx < -reach - L) continue; const K = SPECIES[n.sp].kind, d = Math.hypot(dx, dy), puffed = n.puff > 0 && n.puff < 2.9;
+    for (const n of p.near) { if (n.gone) continue; const nx = n.hX[hi], ny = n.hY[hi], dx = nx - mx, dy = ny - my, reach = L*0.33 + n.len*0.36; if (dx > reach + L || dx < -reach - L) continue; const K = SPECIES[n.sp].kind, d = Math.hypot(dx, dy), puffed = n.puff > 0 && n.puff < 2.9;
       if (canEat(L, n.sp, n.len, puffed)) { if (d < reach) { n.gone = true; this.gain(p, n.len, n.id, n.sp); } else if (d < reach*2.2) p.open = 3; continue; }
       if (p.inv > 0) continue; const body = Math.hypot(nx - p.x, ny - p.y);
       if ((K === 'jelly' || K === 'sting') && body < L*0.3 + n.len*0.42) { p.stun = 1.5; p.inv = 2.2; p.combo = 0; p.ev.push([2, 1, n.id, 0]); }
