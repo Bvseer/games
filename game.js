@@ -1,8 +1,8 @@
 // The phone's side: draws the ocean, reads the fingers, and talks either to the shared ocean on the server
 // or to a private one that runs right here when there is no connection.
 import * as THREE from 'three';
-import * as G from './sim.js?v=0.20';
-import { paint, paintDecor, HALF } from './art.js?v=0.20';
+import * as G from './sim.js?v=0.21';
+import { paint, paintDecor, HALF } from './art.js?v=0.21';
 
 const $ = (id) => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI*2, lerp = (a, b, t) => a + (b - a)*t;
 const wrapA = (a) => { a %= TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
@@ -105,14 +105,16 @@ swimmers.frustumCulled = false; swimmers.renderOrder = 3; scene.add(swimmers);
 const BST = new Map(), BV = [], LMAX = 16, lP = new Float32Array(LMAX*6), lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(lP, 3)); lg.setDrawRange(0, 0);
 const lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xe6eef2, transparent: true, opacity: 0.6, depthTest: false, depthWrite: false })); lines.frustumCulled = false; lines.renderOrder = 2; scene.add(lines);
 let baitHint = false;
-function boats(n, dt) { let li = 0; const still = 0;
-  for (const q of BST.values()) { const A = SHEET.at[q.art ? 'ship' : 'skiff'], bs = q.man ? q.bsz : G.baitOf(q.len), v = BV[q.i] || (BV[q.i] = { st: q.st, sunk: -99, x: q.x, d: q.deep, up: q.up, ss: q.side }), mineB = q.man && ME.base && ME.base.role && ME.F && q.i === (0x8000 | ME.id); if (!A || n >= MAXD - 4) continue;
-    if (mineB) { v.x = ME.F.x; v.d = ME.F.d; v.up = ME.F.up; } else { const k = Math.min(1, dt*10); if (Math.abs(q.x - v.x) > 60 || Math.abs(q.deep - v.d) > 120) { v.x = q.x; v.d = q.deep; } v.x += (q.x - v.x)*k; v.d += (q.deep - v.d)*k; v.up += (q.up - v.up)*Math.min(1, dt*18); } if (mineB) v.ss = ME.F.ss; else v.ss += clamp(q.side - v.ss, -G.SWING*dt, G.SWING*dt); const qx = v.x, qd = v.d, qs = v.ss >= 0 ? 1 : -1;
+function boats(n, dt) { let li = 0; const still = 0, ROD = SHEET.at.rod;
+  for (const q of BST.values()) { const A = SHEET.at[q.art ? 'ship' : 'skiff'], bs = q.man ? q.bsz : G.baitOf(q.len), v = BV[q.i] || (BV[q.i] = { st: q.st, sunk: -99, x: q.x, d: q.deep, up: q.up, ss: q.side }), mineB = q.man && ME.base && ME.base.role && ME.F && q.i === (0x8000 | ME.id); if (!A || n >= MAXD - 5) continue;
+    if (mineB) { v.x = ME.F.x; v.d = ME.F.d; v.up = ME.F.up; } else { const k = Math.min(1, dt*10); if (Math.abs(q.x - v.x) > 60 || Math.abs(q.deep - v.d) > 120) { v.x = q.x; v.d = q.deep; } v.x += (q.x - v.x)*k; v.d += (q.deep - v.d)*k; v.up += (q.up - v.up)*Math.min(1, dt*18); } if (mineB) v.ss = ME.F.ss; else v.ss += clamp(q.side - v.ss, -G.SWING*dt, G.SWING*dt); const qx = v.x, qd = v.d, qs = q.man ? 1 : v.ss >= 0 ? 1 : -1;
     if (q.st === 5 && v.st !== 5) v.sunk = T; if (q.st === 1 && v.st !== 1) tone(1500, 1900, 0.07, 0.12, 'square'); v.st = q.st;
     const bob = Math.sin(T*1.3 + q.i)*0.05, tilt = Math.sin(T*0.9 + q.i*2)*0.025, down = q.st === 5 ? (T - v.sunk)/4.5 : 0;
     if (down < 1) { cA.set([qx, bob + down*down*q.len*1.3, q.len, (qs > 0 ? 0 : Math.PI) + (tilt + down*1.4)*qs], n*4); cB.set([A.u, A.v, A.w, A.h], n*4); cC.set([still, 3, A.box, 1 - down], n*4); cD.set([0, 0, 0, 0], n*4); cE[n*2] = 0; cE[n*2 + 1] = 0; n++; }
-    if (q.st === 4 || q.st === 5) continue;
     const tx = qx + v.ss*q.len*0.54, ty = -q.len*(0.3 + 0.12*(1 - Math.abs(v.ss))) + bob; let ex = tx, ey = qd - v.up;
+    // The rod is drawn apart from the boat, from the hand that holds it (a ship: from its mast) to the tip: it swings across overhead and a player's boat does not turn round for it.
+    if (q.st !== 5 && ROD) { const px = qx + qs*(q.art ? -0.19 : 0.06)*q.len, py = bob - (q.art ? 0.22 : 0.19)*q.len, dx = tx - px, dy = ty - py, L = Math.max(0.01, Math.hypot(dx, dy)); cA.set([px + dx/2, py + dy/2, L, Math.atan2(dy, dx)], n*4); cB.set([ROD.u, ROD.v, ROD.w, ROD.h], n*4); cC.set([still, 3, q.len*(q.art ? 0.011 : 0.012)/L, 1], n*4); cD.set([0, 0, 0, 0], n*4); cE[n*2] = 0; cE[n*2 + 1] = 0; n++; }
+    if (q.st === 4 || q.st === 5) continue;
     if (q.st === 3 || q.st === 6) { const mine = ME.base && !ME.base.role && ME.base.line > 0 && Math.abs(ME.base.lx - tx) < 1.5, r = mine ? null : ENT.get(q.who); if (mine) { ex = ME.sx + Math.cos(ME.sa)*ME.p.len*0.4; ey = ME.sy + Math.sin(ME.sa)*ME.p.len*0.4; } else if (r) { ex = r.x + Math.cos(r.a)*r.len*0.4; ey = r.y + Math.sin(r.a)*r.len*0.4; } else continue; }
     else { const H = SHEET.at.bait, sz = bs*(q.bait ? 0.75 + 0.1*q.bait : 0.8), sway = Math.sin(T*0.8 + q.i)*0.04*bs; ex += sway; const F0 = q.man && q.bait && (q.bt === 1 || q.bt === 3) ? AT[G.SP.sardine] : null; if (F0) { const lure = q.bt === 3; cA.set([ex, ey, bs*1.5, lure ? 0.25*Math.sin(T*2.2 + q.i) : Math.PI/2 + 0.5*Math.sin(T*7 + q.i)], n*4); cB.set([F0.u, F0.v, F0.w, F0.h], n*4); cC.set([T*(lure ? 0 : 16), lure ? 3 : 1.07, F0.box, 1], n*4); cD.set(lure ? [1, 1, 0.75, 0.45 + 0.4*Math.sin(T*9 + q.i)] : [0, 0, 0, 0], n*4); cE[n*2] = 0; cE[n*2 + 1] = 0; n++; } else if (H) { const bare = !q.bait; cA.set([ex, ey, sz*(q.st === 1 ? 1 + 0.12*Math.sin(T*40) : 1), 0], n*4); cB.set([bare ? H.u2 : H.u, bare ? H.v2 : H.v, H.w, H.h], n*4); cC.set([still, 3, H.box, 1], n*4); cD.set([1, 0.15, 0.1, q.st === 1 ? 0.4 + 0.35*Math.sin(T*40) : 0], n*4); cE[n*2] = 0; cE[n*2 + 1] = 0; n++; }
       if (!baitHint && q.bait && ME.shown && ME.base && !ME.base.role && Math.abs(ex - ME.sx) < VIEW.hw && Math.abs(ey - ME.sy) < VIEW.hh) { baitHint = true; hint(q.man ? 'Это крючок рыбака-игрока. Куснул — уходи: он подсекает сам. Блестящая рыбка на леске — блесна, её не трогай' : 'Наживка на крючке — очень сытная. Куснул — сразу отплывай: рыбак подсекает! Вернись после рывка', 7); } ey -= sz*0.5; }
