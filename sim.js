@@ -3,7 +3,7 @@
 //
 // Lengths are in metres, y is depth (0 = the surface, growing downwards), angles in radians (0 = to the right, +y = down).
 
-export const VERSION = '0.18';
+export const VERSION = '0.19';
 export const TICK = 1/20, TICK_MS = 50;
 export const WW = 2400, DEEP = 6144;         // the ocean: this long, and never deeper than this
 export const EAT = 0.75;                     // you can swallow what is no longer than this share of you
@@ -87,7 +87,32 @@ export const SPECIES = [
   { id: 'csquid', ru: 'колоссальный кальмар', len: 17.5, v: 0.7, kind: 'pred', d: [0.6, 1], z: [0.3, 1] },
   { id: 'titan', ru: 'ихтиотитан', len: 31, v: 0.9, kind: 'pred', d: [0.05, 0.8], z: [0.3, 1] },
   { id: 'fisher', ru: 'рыбак', len: 1.75, v: 0.3, kind: 'prey', d: [0, 0.01], out: 1 },
+  // The deep keeps what the rest of the sea has lost. These live between two depths in metres (deep: [from, to]), not at a share of
+  // the water, and the rarer they are (rare: 1 common … 5 almost never seen) the deeper they keep and the more a fisherman is paid.
+  { id: 'lantern', ru: 'светящийся анчоус', len: 0.14, v: 0.9, kind: 'school', n: [6, 14], deep: [300, 1600], rare: 1 },
+  { id: 'hatchet', ru: 'рыба-топорик', len: 0.12, v: 0.8, kind: 'school', n: [4, 9], deep: [500, 1800], rare: 2 },
+  { id: 'megamouth', ru: 'большеротая акула', len: 5.5, v: 0.6, kind: 'prey', deep: [300, 1500], rare: 4 },
+  { id: 'barrel', ru: 'бочкоглаз', len: 0.18, v: 0.7, kind: 'prey', deep: [600, 1500], rare: 3 },
+  { id: 'chimaera', ru: 'химера', len: 1.2, v: 0.7, kind: 'prey', deep: [600, 2800], rare: 3 },
+  { id: 'dragon', ru: 'рыба-дракон', len: 0.4, v: 0.8, kind: 'pred', deep: [700, 2600], rare: 3 },
+  { id: 'fang', ru: 'саблезуб', len: 0.2, v: 0.8, kind: 'pred', deep: [900, 5000], rare: 2 },
+  { id: 'blob', ru: 'рыба-капля', len: 0.38, v: 0.4, kind: 'prey', deep: [900, 2900], rare: 4 },
+  { id: 'sixgill', ru: 'шестижаберная акула', len: 4.8, v: 0.7, kind: 'pred', deep: [1100, 2600], rare: 3 },
+  { id: 'enchodus', ru: 'энходус', len: 1.4, v: 0.9, kind: 'pred', deep: [1600, 3600], rare: 3 },
+  { id: 'squali', ru: 'скваликоракс', len: 4.6, v: 0.9, kind: 'pred', deep: [2000, 4200], rare: 4 },
+  { id: 'creto', ru: 'кретоксирина', len: 7, v: 1, kind: 'pred', deep: [2400, 4800], rare: 4 },
+  { id: 'cocco', ru: 'коккостеус', len: 0.42, v: 0.7, kind: 'prey', deep: [2600, 5200], rare: 4 },
+  { id: 'onycho', ru: 'ониход', len: 3, v: 0.8, kind: 'pred', deep: [2800, 5000], rare: 4 },
+  { id: 'edestus', ru: 'эдестус', len: 6.2, v: 0.9, kind: 'pred', deep: [3000, 5400], rare: 5 },
+  { id: 'mawsonia', ru: 'мавсония', len: 5, v: 0.6, kind: 'prey', deep: [3200, 5600], rare: 5 },
+  { id: 'titanich', ru: 'титанихтис', len: 7.5, v: 0.6, kind: 'prey', deep: [3800, 5800], rare: 5 },
+  { id: 'saca', ru: 'сакабамбаспис', len: 0.3, v: 0.5, kind: 'prey', deep: [4200, 6200], rare: 5 },
+  { id: 'snail', ru: 'марианский липарис', len: 0.28, v: 0.6, kind: 'prey', deep: [4800, 6200], rare: 5 },
 ];
+{ const R = { sun: 2, saw: 2, sturgeon: 2, greenland: 2, angler: 2, viper: 2, whalesh: 2, sperm: 2, goblin: 3, xiph: 3, oar: 3, gsquid: 3, gulper: 3, frilled: 3, blue: 3, coel: 4, steth: 4, helico: 4, csquid: 4, dunk: 4, leeds: 4, basilo: 4, mosa: 4, krono: 4, elasmo: 4, ichthyo: 4, megalodon: 5, titan: 5, leviathan: 5 }; for (const S of SPECIES) if (!S.rare) S.rare = R[S.id] || 1; }
+// what a fisherman is paid: by size, by how rare the fish is, and by how deep it was hooked
+export const RARE_PAY = [1, 1, 2, 4, 8, 16], deepPay = (depth) => 1 + Math.max(0, depth)/1500;
+export const priceOf = (sp, len, depth) => Math.round((14*len*len + 15)*RARE_PAY[SPECIES[sp].rare]*deepPay(depth));
 export const SP = {}; SPECIES.forEach((s, i) => { s.i = i; SP[s.id] = i; });
 // The ladder the player climbs: each rung is a creature of the list above.
 export const STAGES = ['fry', 'anchovy', 'clown', 'butterfly', 'tang', 'perch', 'mackerel', 'snapper', 'grouper', 'barracuda', 'mahi', 'tuna', 'sail', 'sword', 'xiph', 'reef', 'hammer', 'tiger', 'white', 'orca', 'dunk', 'megalodon', 'mosa', 'leviathan', 'titan'].map((id) => SP[id]);
@@ -164,7 +189,8 @@ export const BOATS = [];
   for (let i = 0; i < 2; i++) put('ship', WW*(0.91 + i*0.045), [300, 900][i]); }
 // where the line leaves the rod, and where the hook hangs when nothing is going on
 export const rodTip = (B) => [B.x + B.side*BOAT[B.k].len*0.54, -BOAT[B.k].len*0.3];
-const tipOf = (f) => { const l = GEAR.boat.len[f.gear.boat]; return [f.bx + f.side*l*0.54, -l*0.3]; };
+const tipOf = (f) => { const l = GEAR.boat.len[f.gear.boat]; return [f.bx + f.ss*l*0.54, -l*0.3]; };
+export const SWING = 2.6;   // how fast the rod swings across: from one side (-1) to the other (+1) in three quarters of a second
 export const REEL = 0.45;   // a hooked fish is reeled in at this share of its own cruising speed
 // ---------- how fast things of a given length swim, turn and see
 export const cruise = (len) => 2.2 + 3.1*Math.sqrt(len);   // everything swims at this pace: players, prey and hunters alike
@@ -203,7 +229,7 @@ export class Ocean {
   // ----- players
   join(key, name, role = 0) { const p = { key, name, id: this.id(), isP: true, x: 0, y: 0, a: 0, v: 0, len: STAGE_LEN[0], mass: STAGE_LEN[0]**2, stage: 0, sp: STAGES[0], hp: 3, dash: 1, rest: 0, stun: 0, inv: 0, kx: 0, ky: 0, dashing: false, combo: 0, comboT: 0, score: 0, eaten: 0, best: 0, alive: false, dead: 0, heal: 0, open: 0, hid: false, safe: 0, predT: 0, line: 0, lx: 0, ly: 0, pull: 0, strain: 0, land: 0, nibT: 0, auto: 0, tire: 0, role: 0,
       inp: { ax: 0, ay: 0, dash: false }, seq: 0, ev: [], asp: 0.5, lag: 0, near: [], hX: new Float32Array(8), hY: new Float32Array(8) };
-    if (role) { Object.assign(p, { role: 1, isP: false, gear: { line: 0, reel: 0, boat: 0, rod: 0, sonar: 0, lure: 0 }, coins: 0, bt: 0, live: 0, meat: 0, want: null, jig: 0, run: 0, runT: 2, bv: 0, wv: 0, tire: 0, caught: 0, bx: 0, side: 1, deep: 10, bait: 3, st: 0, t: 0, cd: 0, up: 0, who: null, whoN: false, btn: false, ayT: 0, biteT: 0, qx: 0, qy: 0, max: 0, line0: 1, idle: 0, safe: 1e9 }); this.F.push(p); this.A.push(p); this.sail(p); return p; }
+    if (role) { Object.assign(p, { role: 1, isP: false, gear: { line: 0, reel: 0, boat: 0, rod: 0, sonar: 0, lure: 0 }, coins: 0, bt: 0, live: 0, meat: 0, want: null, jig: 0, run: 0, runT: 2, bv: 0, wv: 0, tire: 0, ss: 1, caught: 0, bx: 0, side: 1, deep: 10, bait: 3, st: 0, t: 0, cd: 0, up: 0, who: null, whoN: false, btn: false, ayT: 0, biteT: 0, qx: 0, qy: 0, max: 0, line0: 1, idle: 0, safe: 1e9 }); this.F.push(p); this.A.push(p); this.sail(p); return p; }
     this.P.push(p); this.A.push(p); this.rise(p, 0); return p; }
   leave(p) { if (p.role) this.drop(p); else this.unhook(p); for (const L of [this.P, this.F, this.A]) { const i = L.indexOf(p); if (i >= 0) L.splice(i, 1); } }
   // come (back) to life: `stage` rungs up the ladder, somewhere quiet on the coral shelf
@@ -218,7 +244,7 @@ export class Ocean {
   // ----- the fisherman who is a player
   // put out (again) with the gear he owns
   // (a line stronger than the boat allows, bought before that rule existed, is taken back for its price)
-  sail(f) { const g = f.gear; this.drop(f); while (g.line > g.boat) { f.coins += GEAR.line.cost[g.line]; g.line--; } f.stage = g.boat; f.len = GEAR.line.view[g.line]; f.hp = GEAR.boat.hp[g.boat]; f.alive = true; f.dead = 0; f.bx = g.line < 2 ? rr(90, WW*0.2) : rr(WW*0.3, WW*0.72); f.side = 1; f.deep = 10 + f.len*3; f.st = 0; f.t = 0; f.cd = 0; f.up = 0; f.biteT = 0; f.strain = 0; f.bv = f.wv = 0; f.best = Math.max(f.best, g.boat); this.rig(f, f.bt);
+  sail(f) { const g = f.gear; this.drop(f); while (g.line > g.boat) { f.coins += GEAR.line.cost[g.line]; g.line--; } f.stage = g.boat; f.len = GEAR.line.view[g.line]; f.hp = GEAR.boat.hp[g.boat]; f.alive = true; f.dead = 0; f.bx = g.line < 2 ? rr(90, WW*0.2) : rr(WW*0.3, WW*0.72); f.side = f.ss = 1; f.deep = 10 + f.len*3; f.st = 0; f.t = 0; f.cd = 0; f.up = 0; f.biteT = 0; f.strain = 0; f.bv = f.wv = 0; f.best = Math.max(f.best, g.boat); this.rig(f, f.bt);
     const tip = tipOf(f); f.qx = f.x = tip[0]; f.qy = f.y = f.deep; f.hX.fill(f.x); f.hY.fill(f.y); }
   // put a bait on: the one asked for if there is any of it, a worm otherwise
   rig(f, bt) { if ((bt === 1 && f.live < 1) || (bt === 2 && f.meat < 1) || (bt === 3 && !f.gear.lure) || !BAITS[bt]) bt = 0; if (bt === 1) f.live--; if (bt === 2) f.meat--; f.bt = bt; f.bait = BAITS[bt].n; f.want = null; }
@@ -228,17 +254,17 @@ export class Ocean {
   // let go of whatever is on the hook
   drop(f) { const w = f.who; f.who = null; if (!w) return; if (f.whoN) { if (!w.gone) { w.mode = 0; w.tired = 3; w.tg = null; w.run = 0; } } else if (w.line > 0) { w.line = 0; w.pull = w.strain = w.land = w.auto = w.tire = 0; } }
   // what a catch brings: coins, and bait for bigger fish
-  earn(f, len, k, id, sp) { const pts = Math.round(14*len*len*k) + 15; f.score += pts; f.coins += pts; f.caught++; f.eaten = f.caught; if (k === 1) { if (len <= 0.7) f.live = Math.min(5, f.live + 1); else if (len <= 3) f.meat = Math.min(9, f.meat + 2); } f.ev.push([12, k > 1 ? 1 : 0, id, sp]); }
+  earn(f, len, k, id, sp, depth = 0) { const pts = priceOf(sp, len, depth)*k; f.score += pts; f.coins += pts; f.ev.push([14, 0, pts & 65535, Math.min(65535, pts >>> 16)]); f.caught++; f.eaten = f.caught; if (k === 1) { if (len <= 0.7) f.live = Math.min(5, f.live + 1); else if (len <= 3) f.meat = Math.min(9, f.meat + 2); } f.ev.push([12, k > 1 ? 1 : 0, id, sp]); }
   hookPlayer(f, p) { const tip = tipOf(f); if (p.len > GEAR.line.hold[f.gear.line]) { f.ev.push([11, 3, p.id, 0]); p.ev.push([9, 1, 0x8000 | f.id, 0]); f.st = 4; f.t = 4; f.bait = 0; return; }
-    f.st = 3; f.who = p; f.whoN = false; p.lx = tip[0]; p.ly = tip[1]; p.line = Math.hypot(p.x - tip[0], p.y - tip[1]) + 0.3; f.max = p.line + 60 + p.len*6; f.line0 = p.line; p.auto = 0; p.strain = p.land = p.pull = p.tire = 0; if (p.hp > 1) p.hp--; p.heal = 0; p.combo = 0; p.ev.push([8, 1, 0x8000 | f.id, 0]); f.ev.push([11, 2, p.id, 0]); }
-  hookFish(f, n, why) { f.st = 6; f.who = n; f.whoN = true; f.idle = 0; f.strain = 0; f.run = 0; f.tire = 0; f.runT = rr(0.3, 0.9); n.mode = 5; n.tg = f; n.lead = null; n.run = 0; const tip = tipOf(f); f.line0 = Math.hypot(n.x - tip[0], n.y - tip[1]) + 0.3; f.ev.push([11, why, n.id, 0]); }
+    f.st = 3; f.who = p; f.whoN = false; p.lx = tip[0]; p.ly = tip[1]; p.line = Math.hypot(p.x - tip[0], p.y - tip[1]) + 0.3; f.max = p.line + 60 + p.len*6; f.line0 = p.line; f.hookedAt = p.y; p.auto = 0; p.strain = p.land = p.pull = p.tire = 0; if (p.hp > 1) p.hp--; p.heal = 0; p.combo = 0; p.ev.push([8, 1, 0x8000 | f.id, 0]); f.ev.push([11, 2, p.id, 0]); }
+  hookFish(f, n, why) { f.hookedAt = Math.max(n.y, why === 4 ? f.hookedAt || 0 : 0); f.st = 6; f.who = n; f.whoN = true; f.idle = 0; f.strain = 0; f.run = 0; f.tire = 0; f.runT = rr(0.3, 0.9); n.mode = 5; n.tg = f; n.lead = null; n.run = 0; const tip = tipOf(f); f.line0 = Math.hypot(n.x - tip[0], n.y - tip[1]) + 0.3; f.ev.push([11, why, n.id, 0]); }
   // somebody ate the fish that was on the hook: now the hook is in him
   snatch(f, e, npc) { f.who = null; if (!f.alive) return; if (!npc) return this.hookPlayer(f, e); if (e.len > GEAR.line.hold[f.gear.line]) { f.ev.push([9, 5, e.id, 0]); f.st = 4; f.t = 4; f.bait = 0; } else this.hookFish(f, e, 4); }
   fisherStep(dt) { const P = this.P;
     for (const f of this.F) { if (!f.alive) { f.dead += dt; continue; } const g = f.gear, BL = GEAR.boat.len[g.boat], HOLD = GEAR.line.hold[g.line], RK = GEAR.reel.k[g.reel], B = baitSize(f.bt, g.line), reach = GEAR.rod.reach[g.rod], inp = f.inp, btn = !!inp.dash, hit = btn && !f.btn; f.btn = btn; if (f.biteT > 0) f.biteT -= dt; if (f.cd > 0) f.cd -= dt; if (f.jig > 0) f.jig -= dt;
       // the boat and the winch
-      const busy = f.st === 3 || f.st === 6, goX = Math.abs(inp.ax) > 0.2, goY = !busy && Math.abs(inp.ay) > 0.2; f.bv += ((goX ? inp.ax*GEAR.boat.speed[g.boat]*(busy ? 0.45 : 1) : 0) - f.bv)*(1 - Math.exp(-dt*5)); f.bx = clamp(f.bx + f.bv*dt, 20, WW - 20); if (goX && !busy) f.side = inp.ax > 0 ? 1 : -1;   // the boat and the winch pick up speed and run on a little: nothing starts or stops dead
-      const tip = tipOf(f); if (goY) { f.ayT = Math.min(1, f.ayT + dt*0.8); f.jig = 1.5; } else f.ayT = 0; f.wv += ((goY ? inp.ay*(5 + 40*f.ayT*f.ayT)*RK : 0) - f.wv)*(1 - Math.exp(-dt*6)); if (busy) f.wv = 0; else f.deep = clamp(f.deep + f.wv*dt, 3, floorAt(clamp(tip[0], 5, WW - 5)) - 2);
+      const busy = f.st === 3 || f.st === 6, goX = Math.abs(inp.ax) > 0.2, goY = !busy && Math.abs(inp.ay) > 0.2; f.bv += ((goX ? inp.ax*GEAR.boat.speed[g.boat]*(busy ? 0.45 : 1) : 0) - f.bv)*(1 - Math.exp(-dt*5)); f.bx = clamp(f.bx + f.bv*dt, 20, WW - 20); if (goX && !busy) f.side = inp.ax > 0 ? 1 : -1; f.ss += clamp(f.side - f.ss, -SWING*dt, SWING*dt);   // the boat and the winch pick up speed and run on a little: nothing starts or stops dead
+      const tip = tipOf(f); if (goY) { f.ayT = Math.min(1.7, f.ayT + dt*0.8); f.jig = 1.5; } else f.ayT = 0; f.wv += ((goY ? inp.ay*(5 + 40*f.ayT*f.ayT)*RK : 0) - f.wv)*(1 - Math.exp(-dt*6)); if (busy) f.wv = 0; else f.deep = clamp(f.deep + f.wv*dt, 3, floorAt(clamp(tip[0], 5, WW - 5)) - 2);
       f.qx = tip[0]; f.qy = f.deep - f.up;
       // a big enough fish bites the hull
       if (f.biteT <= 0) for (const p of P) { if (!p.alive || p.len < BL*0.8 || Math.abs(p.x - f.bx) > BL + p.len) continue; const mx = p.x + Math.cos(p.a)*p.len*0.36, my = p.y + Math.sin(p.a)*p.len*0.36; if (Math.abs(mx - f.bx) > BL*0.5 || my > BL*0.1 + 0.5) continue;
@@ -264,21 +290,21 @@ export class Ocean {
         if (f.st === 0 && !f.bait) { f.st = 4; f.t = 4; } }
       else if (f.st === 3) { const p = f.who; if (!p || !p.alive || p.line <= 0 || P.indexOf(p) < 0) { this.drop(f); f.st = 4; f.t = 4; }
         else { p.lx = tip[0]; p.ly = tip[1]; const c = cruise(p.len), pull = p.pull*(1 - 0.6*p.tire), Tb = 3.4 - 2*clamp(p.len/HOLD, 0, 1), side = 1 + Math.min(1, Math.abs(p.x - tip[0])/Math.max(4, p.line)); p.tire = Math.min(1, p.tire + dt*p.pull/16);   // a line that runs off to the side is strained harder: keep the boat over the fish
-          if (btn) { p.line = Math.max(1.5, p.line - (3 + 0.5*c)*RK*(1 - 0.7*Math.min(1, pull))*dt); p.strain = Math.max(0, p.strain + dt*(pull > 0.2 ? pull*side/Tb : -0.1)); } else { if (pull > 0.2) p.line = Math.min(f.max, p.line + pull*c*0.6*dt); p.strain = Math.max(0, p.strain - 0.25*dt); }
+          if (btn) { p.line = Math.max(1.5, p.line - (3 + 0.5*c + p.line*0.05)*RK*(1 - 0.7*Math.min(1, pull))*dt); p.strain = Math.max(0, p.strain + dt*(pull > 0.2 ? pull*side/Tb : -0.1)); } else { if (pull > 0.2) p.line = Math.min(f.max, p.line + pull*c*0.6*dt); p.strain = Math.max(0, p.strain - 0.25*dt); }
           const near = 2 + p.len*0.5; p.land = clamp(1 - (p.line - near)/Math.max(1, f.line0 - near), 0, 1); f.x = p.x; f.y = p.y;
           if (p.strain >= 1 || (p.line >= f.max && !btn)) { const why = p.strain >= 1 ? 0 : 3; this.unhook(p); p.inv = Math.max(p.inv, 1.2); p.ev.push([9, why, 0x8000 | f.id, 0]); f.ev.push([9, why, p.id, 0]); }
-          else if (p.line <= near) { const len = p.len, id = p.id, sp = p.sp; this.unhook(p); p.alive = false; p.dead = 0; p.combo = 0; p.ev.push([4, 1, f.id, 252]); this.earn(f, len, 3, id, sp); f.st = 4; f.t = 3; } } }
+          else if (p.line <= near) { const len = p.len, id = p.id, sp = p.sp; this.unhook(p); p.alive = false; p.dead = 0; p.combo = 0; p.ev.push([4, 1, f.id, 252]); this.earn(f, len, 3, id, sp, f.hookedAt); f.st = 4; f.t = 3; } } }
       else if (f.st === 6) { const n = f.who; if (!n || n.gone) { f.who = null; f.st = 4; f.t = 3; f.ev.push([9, 4, 0, 0]); }
         else { const dx = tip[0] - n.x, dy = tip[1] - n.y, d = Math.hypot(dx, dy) || 1, k = clamp(n.len/HOLD, 0, 1), c = cruise(n.len), near = 2 + n.len*0.5;
           // a fish worth the name makes runs; reeling against a run strains the line, between runs it comes in
           if (f.run > 0) { if ((f.run -= dt) <= 0) f.tire = Math.min(1, f.tire + 0.2); } else if (k > 0.3 && f.tire < 0.9 && (f.runT -= dt) <= 0) { f.run = rr(1.1, 1.5 + k); f.runT = rr(1.2, 2.4); } n.run = f.run > 0 ? 1 : 0;   // every run takes it out of the fish: after four or five it has no more in it
           if (f.run > 0) { const w = 1 - 0.5*f.tire; if (btn) f.strain += dt*w/(2.4 - 1.5*k); else { n.x -= dx/d*c*0.6*w*dt; n.y = clamp(n.y - dy/d*c*0.6*w*dt, 0.5, floorAt(clamp(n.x, 5, WW - 5)) - 1); f.strain = Math.max(0, f.strain - 0.3*dt); } }
-          else { if (btn) { const v = (2.5 + c*0.4)*RK*(1 - 0.55*k*(1 - f.tire)); n.x += dx/d*v*dt; n.y += dy/d*v*dt; f.idle = 0; } else { f.idle += dt; n.y = Math.min(n.y + dt*0.6, floorAt(clamp(n.x, 5, WW - 5)) - 1); } f.strain = Math.max(0, f.strain - 0.3*dt); }
+          else { if (btn) { const v = (2.5 + c*0.4 + d*0.06)*RK*(1 - 0.55*k*(1 - f.tire)); n.x += dx/d*v*dt; n.y += dy/d*v*dt; f.idle = 0; } else { f.idle += dt; n.y = Math.min(n.y + dt*0.6, floorAt(clamp(n.x, 5, WW - 5)) - 1); } f.strain = Math.max(0, f.strain - 0.3*dt); }
           n.x = clamp(n.x, 5, WW - 5); n.a = Math.atan2(-dy, -dx) + Math.sin(this.tick*(f.run > 0 ? 1.6 : 0.9) + n.id)*0.5; n.v = f.run > 0 ? c : 0; f.x = n.x; f.y = Math.max(0.5, n.y);
           // left hanging, a small fish is live bait for a hunter
           if (!btn && f.idle > 1 && (this.tick + f.id) % 10 === 0) { const c2 = f.near.filter((o) => !o.gone && o !== n && o.mode === 0 && o.tired <= 0 && SPECIES[o.sp].kind === 'pred' && o.len >= n.len*1.7 && o.len <= n.len*9 && Math.hypot(o.x - n.x, o.y - n.y) < 10 + o.len*3); if (c2.length && rnd() < 0.5) { const o = c2[Math.floor(rnd()*c2.length)]; o.mode = 3; o.tg = n; o.tm = 4; } }
           if (f.strain >= 1) { this.drop(f); f.ev.push([9, 0, 1, 0]); f.st = 4; f.t = 4; f.bait = 0; }
-          else if (d < near) { n.gone = true; f.who = null; this.earn(f, n.len, 1, n.id, n.sp); f.st = 4; f.t = 2.5; }
+          else if (d < near) { n.gone = true; f.who = null; this.earn(f, n.len, 1, n.id, n.sp, f.hookedAt); f.st = 4; f.t = 2.5; }
           else if (f.idle > 14) { this.drop(f); f.ev.push([9, 0, 0, 0]); f.st = 4; f.t = 4; } } }
       if (f.st !== 3 && f.st !== 6) { f.x = f.qx; f.y = f.qy; } } }
 
@@ -310,7 +336,7 @@ export class Ocean {
   // ----- creatures
   spawn(sp, x, y, k = 1) { if (this.N.length >= MAXN) return null; const S = SPECIES[sp], n = { id: this.id(), sp, x, y, a: rnd() < 0.5 ? 0 : Math.PI, v: 0, len: S.len*k, mode: 0, tm: 0, gx: x, gy: y, goT: 0, tg: null, lead: null, ox: 0, oy: 0, puff: 0, open: 0, far: 0, tired: 0, lunge: 0, lungeCd: 0, hX: new Float32Array(8).fill(x), hY: new Float32Array(8).fill(y), hx: x, hy: y, see: (this.stamp++ % 6) }; this.N.push(n); return n; }
   // a place for a creature of this species near (x, y): its favourite depth, not inside the seabed
-  place(S, x, len) { x = clamp(x, 6, WW - 6); const f = floorAt(x); if (S.kind === 'crab') return [x, f - len*0.25]; return [x, clamp(f*rr(S.d[0], S.d[1]), len*0.3 + 0.3, f - len*0.3 - 0.3)]; }
+  place(S, x, len) { x = clamp(x, 6, WW - 6); const f = floorAt(x); if (S.kind === 'crab') return [x, f - len*0.25]; return [x, clamp(S.deep ? rr(S.deep[0], Math.min(S.deep[1], f)) : f*rr(S.d[0], S.d[1]), len*0.3 + 0.3, f - len*0.3 - 0.3)]; }
 
   // Keep the water around every player alive: enough to eat, some equals, and a few to fear. Everything is made just out of
   // sight and taken away when nobody is near, so a big ocean costs no more than the players in it.
@@ -319,15 +345,15 @@ export class Ocean {
     const area = clamp(hx/hy, 0.6, 1.6), want = [(p.stage < 5 ? 30 : 20)*area, 12*area, 6*area, (p.safe > 0 || this.tick < (p.predT || 0) ? 0 : p.stage < 4 ? 1 : p.stage < 12 ? 2 : 3)*area, 1.2]; if (near > 90) return;
     const zx = p.x/WW, todo = [0, 1, 2, 3, 4].filter((i) => cnt[i] < want[i]).sort((a, b) => cnt[a]/want[a] - cnt[b]/want[b]);
     for (const cls of todo) { const lo = [0.07, 0.3, EAT + 0.02, 1/EAT + 0.03, 1.4][cls]*L, hi = [0.3, EAT, 1/EAT - 0.02, 2.6, 6][cls]*L;
-      const fit = SPECIES.filter((S) => { const l = S.len; if (l*1.2 < lo || l*0.85 > hi) return false; if (cls === 3 && S.kind !== 'pred') return false; if (cls === 4 && S.kind === 'pred') return false; if (S.out || (cls < 3 && S.kind === 'giant')) return false; return !(S.z && (zx < S.z[0] - 0.04 || zx > S.z[1] + 0.04)); });
+      const fit = SPECIES.filter((S) => { const l = S.len; if (l*1.2 < lo || l*0.85 > hi) return false; if (cls === 3 && S.kind !== 'pred') return false; if (cls === 4 && S.kind === 'pred') return false; if (S.out || (cls < 3 && S.kind === 'giant')) return false; return !(S.z && (zx < S.z[0] - 0.04 || zx > S.z[1] + 0.04)); }), lot = (L2) => { let w = 0; for (const S of L2) w += S.deep ? 1.3/S.rare : 1; let r = rnd()*w; for (const S of L2) { r -= S.deep ? 1.3/S.rare : 1; if (r <= 0) return S; } return L2[L2.length - 1]; };
       if (!fit.length) continue;
       for (let t = 0; t < 5; t++) { const a = rnd()*TAU, f = rr(1.1, 1.6); let x = p.x + Math.cos(a)*hx*f*(Math.abs(Math.cos(a)) > 0.7 ? 1 : 1.5), y = p.y + Math.sin(a)*hy*f*(Math.abs(Math.sin(a)) > 0.7 ? 1 : 1.5);
         if (y < 0.4 || y > floorAt(clamp(x, 5, WW - 5)) - 0.4) { x = p.x + (Math.cos(a) < 0 ? -1 : 1)*hx*f; y = p.y + rr(-1, 1)*hy; }   // no water there: come in from the side instead
         x = clamp(x, 5, WW - 5); const fl = floorAt(x), onFloor = y >= fl - 1.5; y = clamp(y, 0.4, fl - 0.4); if (Math.abs(x - p.x) < hx*1.08 && Math.abs(y - p.y) < hy*1.08) continue; const dz = y/fl;
         if (this.P.some((q) => q !== p && q.alive && Math.abs(q.x - x) < viewH(q.len)*0.6 && Math.abs(q.y - y) < viewH(q.len)*0.6)) continue;
-        let ok = fit.filter((S) => S.kind === 'crab' ? onFloor : dz >= S.d[0] - 0.12 && dz <= S.d[1] + 0.12);
-        if (!ok.length) { const off = (S) => S.kind === 'crab' ? 9 : Math.max(S.d[0] - dz, dz - S.d[1], 0); let m = 9; for (const S of fit) m = Math.min(m, off(S)); ok = fit.filter((S) => off(S) <= m + 0.08); if (!ok.length) continue; }   // nobody of this size lives at this depth: the nearest neighbours wander in, so no water is ever empty
-        const S = ok[Math.floor(rnd()*ok.length)], k = clamp(rr(lo, hi)/S.len, 0.85, 1.2), len = S.len*k; if (S.kind === 'crab') y = fl - len*0.25; else y = clamp(y, len*0.3 + 0.3, fl - len*0.3 - 0.3);
+        let ok = fit.filter((S) => S.kind === 'crab' ? onFloor : S.deep ? y >= S.deep[0] - 60 && y <= S.deep[1] + 60 : dz >= S.d[0] - 0.12 && dz <= S.d[1] + 0.12);
+        if (!ok.length) { const off = (S) => S.kind === 'crab' || S.deep ? 9 : Math.max(S.d[0] - dz, dz - S.d[1], 0); let m = 9; for (const S of fit) m = Math.min(m, off(S)); ok = fit.filter((S) => off(S) <= m + 0.08); if (!ok.length) continue; }   // nobody of this size lives at this depth: the nearest neighbours wander in, so no water is ever empty
+        const S = lot(ok), k = clamp(rr(lo, hi)/S.len, 0.85, 1.2), len = S.len*k; if (S.kind === 'crab') y = fl - len*0.25; else y = clamp(y, len*0.3 + 0.3, fl - len*0.3 - 0.3);
         const first = this.spawn(S.i, x, y, k); if (!first) return; first.hx = x; first.hy = y; if (cls === 3) p.predT = this.tick + 20*(p.stage < 4 ? 14 : p.stage < 12 ? 9 : 6);   // the next hunter does not come at once
         if (S.kind !== 'crab' && S.id !== 'eel' && S.kind !== 'drift' && S.kind !== 'jelly') { const side = cls === 3 ? (rnd() < 0.5 ? -1 : 1)*rr(0.55, 1) : rr(-0.8, 0.8);   // the newcomer first swims across what the player sees (a hunter: along its edge), then lives its own life
           first.gx = clamp(p.x + rr(-0.8, 0.8)*hx, 5, WW - 5); first.gy = clamp(p.y + side*hy, len*0.3 + 0.3, floorAt(first.gx) - len*0.3 - 0.3); first.goT = 4 + Math.hypot(first.gx - x, first.gy - y)/(cruise(len)*S.v*0.38); first.a = Math.atan2(first.gy - y, first.gx - x); }
@@ -457,7 +483,7 @@ const HEAD = 116;
 // events: [1, combo, id, points] ate · [2, why, id, thing] hurt (0 bitten, 1 stung by a jelly, 2 pricked, 3 urchin, 4 worm, 5 anemone, 6 fire coral) · [3, stage] grew into the next creature
 //         [4, byPlayer, id, species] eaten (species 250 urchin, 251 worm, 252 landed by a fisherman) · [5, 0, id] you ate a player
 //         [6, baitLeft, boat] bit the bait · [7, hullLeft, boat] bit a boat · [8, 0, boat] hooked · [9, why, boat] the line parted (0 you broke it, 1 you are too big for it, 2 the boat sank)
-//         to a fisherman: [10, baitLeft, id, byPlayer] a bite · [11, 0 missed | 1 a fish on | 2 a player on | 3 too big | 4 a hunter took the live bait and is on, id] the strike · [12, wasPlayer, id, species] landed · [13, gearIndex, level] bought · [9, 0 snapped | 3 line ran out | 4 the catch was eaten | 5 a hunter too big took it, …] · [4, 1, id, 253] sunk
+//         to a fisherman: [10, baitLeft, id, byPlayer] a bite · [11, 0 missed | 1 a fish on | 2 a player on | 3 too big | 4 a hunter took the live bait and is on, id] the strike · [12, wasPlayer, id, species] landed · [13, gearIndex, level] bought · [14, 0, coins low 16 bits, high bits] paid for the catch · [9, 0 snapped | 3 line ran out | 4 the catch was eaten | 5 a hunter too big took it, …] · [4, 1, id, 253] sunk
 // boats: [{ i (a player's boat: 0x8000 + its id), st (0 waiting, 1 about to strike, 2 jerking, 3 playing a player, 4 no bait, 5 sunk, 6 a fish on), bait, hp, art, side, man, x, deep, up, who, len }]
 export function unpack(buf) { const v = new DataView(buf), fl = v.getUint8(1), f = (i) => v.getFloat32(8 + i*4, true);
   const me = { alive: !!(fl & 1), hid: !!(fl & 4), dashing: !!(fl & 8), open: !!(fl & 16), x: f(0), y: f(1), a: f(2), v: f(3), len: f(4), dash: f(5), prog: f(6), stun: f(7), inv: f(8), rest: f(9), kx: f(10), ky: f(11), hp: v.getUint8(56), stage: v.getUint8(57), combo: v.getUint16(58, true), score: v.getUint32(64, true), eaten: v.getUint16(68, true), best: v.getUint8(70), line: v.getFloat32(72, true), lx: v.getFloat32(76, true), ly: v.getFloat32(80, true), strain: v.getFloat32(84, true), land: v.getFloat32(88, true), role: v.getUint8(92), fst: v.getUint8(93), bait: v.getUint8(94), auto: v.getUint8(95) & 1, run: !!(v.getUint8(95) & 2), bx: v.getFloat32(96, true), coins: v.getUint32(104, true), gear: (() => { const q = v.getUint32(108, true); return { line: q & 15, reel: (q >> 4) & 15, boat: (q >> 8) & 15, rod: (q >> 12) & 15, sonar: (q >> 16) & 15, lure: (q >> 20) & 15 }; })(), bt: v.getUint8(112), live: v.getUint8(113), meat: v.getUint8(114) };
