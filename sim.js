@@ -3,7 +3,7 @@
 //
 // Lengths are in metres, y is depth (0 = the surface, growing downwards), angles in radians (0 = to the right, +y = down).
 
-export const VERSION = '0.19';
+export const VERSION = '0.20';
 export const TICK = 1/20, TICK_MS = 50;
 export const WW = 2400, DEEP = 6144;         // the ocean: this long, and never deeper than this
 export const EAT = 0.75;                     // you can swallow what is no longer than this share of you
@@ -169,9 +169,9 @@ export const baitOf = (len) => clamp(len*0.13, 0.4, 2);   // how big the bait on
 //     who eats a hooked fish swallows the hook with it.
 //   · The lure is never eaten, draws fish only while it is jigged up and down, and a player that bites it is hooked at once.
 export const GEAR = {
-  line: { ru: 'Леска', about: 'какую рыбу удержит', hold: [2, 4, 8, 12, 17], view: [1.6, 3.2, 6, 10, 17], cost: [0, 150, 900, 5000, 26000] },
+  line: { ru: 'Леска', about: 'какую рыбу удержит', hold: [2, 4, 8, 12, 17, 42], view: [1.6, 3.2, 6, 10, 17, 24], cost: [0, 150, 900, 5000, 26000, 110000] },
   reel: { ru: 'Катушка', about: 'быстрее мотает и опускает', k: [1, 1.3, 1.6, 2], cost: [0, 120, 800, 4500] },
-  boat: { ru: 'Лодка', about: 'крепче борт, быстрее ход', names: ['Лодка', 'Баркас', 'Сейнер', 'Траулер', 'Китобой'], len: [3.8, 5.4, 11, 16, 22], art: [0, 0, 1, 1, 1], hp: [2, 3, 4, 5, 6], speed: [7, 8, 9, 10, 11], cost: [0, 200, 1500, 8000, 40000] },
+  boat: { ru: 'Лодка', about: 'крепче борт, быстрее ход', names: ['Лодка', 'Баркас', 'Сейнер', 'Траулер', 'Китобой', 'Плавбаза'], len: [3.8, 5.4, 11, 16, 22, 50], art: [0, 0, 1, 1, 1, 1], hp: [2, 3, 4, 5, 6, 7], speed: [7, 8, 9, 10, 11, 12], cost: [0, 200, 1500, 8000, 40000, 160000] },
   rod: { ru: 'Удилище', about: 'быстрее готово после промаха, шире подсечка', cd: [1, 0.8, 0.6, 0.45], reach: [0, 0.08, 0.16, 0.25], cost: [0, 100, 700, 4000] },
   sonar: { ru: 'Эхолот', about: 'показывает игроков-рыб под лодкой', range: [0, 200, 500, 1200], cost: [0, 80, 600, 3500] },
   lure: { ru: 'Блесна', about: 'не съедается; игрок, куснув её, сразу на крючке', cost: [0, 300] } };
@@ -190,7 +190,10 @@ export const BOATS = [];
 // where the line leaves the rod, and where the hook hangs when nothing is going on
 export const rodTip = (B) => [B.x + B.side*BOAT[B.k].len*0.54, -BOAT[B.k].len*0.3];
 const tipOf = (f) => { const l = GEAR.boat.len[f.gear.boat]; return [f.bx + f.ss*l*0.54, -l*0.3]; };
-export const SWING = 2.6;   // how fast the rod swings across: from one side (-1) to the other (+1) in three quarters of a second
+export const SWING = 2.6;
+// Which bait draws what, by size alone: a worm the small fry, a live fish anything middling, meat everything big - whales and
+// other peaceful giants too; the lure whatever chases a glint. Jellyfish, crabs and plankton take no hook at all.
+export const takes = (bt, k, l) => k !== 'drift' && k !== 'jelly' && k !== 'crab' && (bt === 0 ? l >= 0.12 && l <= 1.6 : bt === 1 ? l >= 0.8 && l <= 7 : bt === 2 ? l >= 2 : l >= 0.4 && l <= 4 && k !== 'prey');   // how fast the rod swings across: from one side (-1) to the other (+1) in three quarters of a second
 export const REEL = 0.45;   // a hooked fish is reeled in at this share of its own cruising speed
 // ---------- how fast things of a given length swim, turn and see
 export const cruise = (len) => 2.2 + 3.1*Math.sqrt(len);   // everything swims at this pace: players, prey and hunters alike
@@ -267,7 +270,7 @@ export class Ocean {
       const tip = tipOf(f); if (goY) { f.ayT = Math.min(1.7, f.ayT + dt*0.8); f.jig = 1.5; } else f.ayT = 0; f.wv += ((goY ? inp.ay*(5 + 40*f.ayT*f.ayT)*RK : 0) - f.wv)*(1 - Math.exp(-dt*6)); if (busy) f.wv = 0; else f.deep = clamp(f.deep + f.wv*dt, 3, floorAt(clamp(tip[0], 5, WW - 5)) - 2);
       f.qx = tip[0]; f.qy = f.deep - f.up;
       // a big enough fish bites the hull
-      if (f.biteT <= 0) for (const p of P) { if (!p.alive || p.len < BL*0.8 || Math.abs(p.x - f.bx) > BL + p.len) continue; const mx = p.x + Math.cos(p.a)*p.len*0.36, my = p.y + Math.sin(p.a)*p.len*0.36; if (Math.abs(mx - f.bx) > BL*0.5 || my > BL*0.1 + 0.5) continue;
+      if (f.biteT <= 0) for (const p of P) { if (!p.alive || p.len < Math.min(BL*0.8, 30) || Math.abs(p.x - f.bx) > BL + p.len) continue; const mx = p.x + Math.cos(p.a)*p.len*0.36, my = p.y + Math.sin(p.a)*p.len*0.36; if (Math.abs(mx - f.bx) > BL*0.5 || my > BL*0.1 + 0.5) continue;
         f.biteT = 0.7; f.hp -= p.len >= BL*1.8 ? 9 : 1; p.open = 6; p.ev.push([7, Math.max(0, f.hp), 0x8000 | f.id, 0]); f.ev.push([7, Math.max(0, f.hp), p.id, 0]);
         if (f.hp <= 0) { this.drop(f); f.alive = false; f.dead = 0; f.st = 5; f.coins = Math.floor(f.coins*0.7); f.live = f.meat = 0; f.ev.push([4, 1, p.id, 253]); p.score += 150 + 100*g.boat; const n = this.spawn(SP.fisher, clamp(f.bx, 5, WW - 5), 0.9, 1); if (n) { n.gx = n.x + rr(-6, 6); n.gy = 0.9; n.goT = 3; } } break; }
       if (!f.alive) continue;
@@ -278,7 +281,7 @@ export class Ocean {
           if (f.bt === 3) { this.hookPlayer(f, p); break; }   // the lure: no food in it, only the hook
           f.bait--; p.nibT = 0.35; p.v *= 0.3; this.gain(p, Math.max(0.4, Math.min(p.len, HOLD)*0.9*(f.bt === 2 ? 1.25 : 1))*Math.sqrt(BAITS[f.bt].n === 1 ? 1 : [0.5, 0.3, 0.2][f.bait]), 0, 0); p.ev.push([6, f.bait, 0x8000 | f.id, 0]); f.ev.push([10, f.bait, p.id, 1]); if (!f.bait) break; }
         // the fish of the sea come for the bait too: each bait draws its own kind
-        if (f.st === 0 && f.bait > 0 && (this.tick + f.id) % 8 === 0 && (f.bt !== 3 || f.jig > 0)) { let on = 0; for (const n of f.near) if (n.mode === 4 && n.tg === f) on++; if (on < 2) { const bt = f.bt, c = f.near.filter((n) => { const k = SPECIES[n.sp].kind, l = n.len; if (n.gone || n.mode !== 0 || n.tired > 0 || l > HOLD*1.6 || k === 'drift' || k === 'jelly' || k === 'crab' || k === 'giant') return false; if (bt === 0 ? l < 0.12 || l > 1.6 : bt === 1 ? k !== 'pred' || l < 0.8 || l > 7 : bt === 2 ? k !== 'pred' || l < 2 : l < 0.4 || l > 4 || k === 'prey') return false; return Math.hypot(n.x - f.qx, n.y - f.qy) < 8 + viewH(f.len)*0.45; }); if (c.length && rnd() < 0.55) { const n = c[Math.floor(rnd()*c.length)]; n.mode = 4; n.tg = f; n.tm = 6; n.nib = 0; } } }
+        if (f.st === 0 && f.bait > 0 && (this.tick + f.id) % 8 === 0 && (f.bt !== 3 || f.jig > 0)) { let on = 0; for (const n of f.near) if (n.mode === 4 && n.tg === f) on++; if (on < 2) { const bt = f.bt, c = f.near.filter((n) => { const k = SPECIES[n.sp].kind, l = n.len; if (n.gone || n.mode !== 0 || n.tired > 0 || l > HOLD*1.6 || !takes(bt, k, l)) return false; return Math.hypot(n.x - f.qx, n.y - f.qy) < 8 + viewH(f.len)*0.45; }); if (c.length && rnd() < 0.55) { const n = c[Math.floor(rnd()*c.length)]; n.mode = 4; n.tg = f; n.tm = 6; n.nib = 0; } } }
         if (f.st === 0 && hit && f.cd <= 0) {   // the strike: whose mouth is at the hook right now, as the fisherman saw it
           let who = null, npc = false, bd = 1e9; const hi = (this.tick - f.lag) & 7, R = 0.2*B + 0.3 + reach;
           for (const p of P) { if (!p.alive || p.line > 0) continue; const d = Math.hypot(p.hX[hi] + Math.cos(p.a)*p.len*0.36 - f.qx, p.hY[hi] + Math.sin(p.a)*p.len*0.36 - f.qy); if (d < R + p.len*0.3 && d < bd) { bd = d; who = p; } }
@@ -287,7 +290,8 @@ export class Ocean {
           else if (!npc) this.hookPlayer(f, who);
           else if (who.len > HOLD) { f.ev.push([11, 3, who.id, 0]); who.mode = 1; who.tg = { x: f.qx, y: f.qy, gone: false }; who.tm = 1.5; f.st = 4; f.t = 4; f.bait = 0; }
           else this.hookFish(f, who, 1); }
-        if (f.st === 0 && !f.bait) { f.st = 4; f.t = 4; } }
+        // the last bite can be struck too: the hook stays in the mouth that took it for a moment before it is bare
+        if (f.st === 0 && !f.bait && (f.bare = (f.bare || 0) + dt) > 0.6) { f.st = 4; f.t = 4; } if (f.bait) f.bare = 0; }
       else if (f.st === 3) { const p = f.who; if (!p || !p.alive || p.line <= 0 || P.indexOf(p) < 0) { this.drop(f); f.st = 4; f.t = 4; }
         else { p.lx = tip[0]; p.ly = tip[1]; const c = cruise(p.len), pull = p.pull*(1 - 0.6*p.tire), Tb = 3.4 - 2*clamp(p.len/HOLD, 0, 1), side = 1 + Math.min(1, Math.abs(p.x - tip[0])/Math.max(4, p.line)); p.tire = Math.min(1, p.tire + dt*p.pull/16);   // a line that runs off to the side is strained harder: keep the boat over the fish
           if (btn) { p.line = Math.max(1.5, p.line - (3 + 0.5*c + p.line*0.05)*RK*(1 - 0.7*Math.min(1, pull))*dt); p.strain = Math.max(0, p.strain + dt*(pull > 0.2 ? pull*side/Tb : -0.1)); } else { if (pull > 0.2) p.line = Math.min(f.max, p.line + pull*c*0.6*dt); p.strain = Math.max(0, p.strain - 0.25*dt); }
@@ -345,7 +349,7 @@ export class Ocean {
     const area = clamp(hx/hy, 0.6, 1.6), want = [(p.stage < 5 ? 30 : 20)*area, 12*area, 6*area, (p.safe > 0 || this.tick < (p.predT || 0) ? 0 : p.stage < 4 ? 1 : p.stage < 12 ? 2 : 3)*area, 1.2]; if (near > 90) return;
     const zx = p.x/WW, todo = [0, 1, 2, 3, 4].filter((i) => cnt[i] < want[i]).sort((a, b) => cnt[a]/want[a] - cnt[b]/want[b]);
     for (const cls of todo) { const lo = [0.07, 0.3, EAT + 0.02, 1/EAT + 0.03, 1.4][cls]*L, hi = [0.3, EAT, 1/EAT - 0.02, 2.6, 6][cls]*L;
-      const fit = SPECIES.filter((S) => { const l = S.len; if (l*1.2 < lo || l*0.85 > hi) return false; if (cls === 3 && S.kind !== 'pred') return false; if (cls === 4 && S.kind === 'pred') return false; if (S.out || (cls < 3 && S.kind === 'giant')) return false; return !(S.z && (zx < S.z[0] - 0.04 || zx > S.z[1] + 0.04)); }), lot = (L2) => { let w = 0; for (const S of L2) w += S.deep ? 1.3/S.rare : 1; let r = rnd()*w; for (const S of L2) { r -= S.deep ? 1.3/S.rare : 1; if (r <= 0) return S; } return L2[L2.length - 1]; };
+      const fit = SPECIES.filter((S) => { const l = S.len; if (l*1.2 < lo || l*0.85 > hi) return false; if (cls === 3 && S.kind !== 'pred') return false; if (cls === 4 && S.kind === 'pred') return false; if (S.out || (cls < (p.role ? 1 : 3) && S.kind === 'giant')) return false; return !(S.z && (zx < S.z[0] - 0.04 || zx > S.z[1] + 0.04)); }), lot = (L2) => { let w = 0; for (const S of L2) w += S.deep ? 1.3/S.rare : 1; let r = rnd()*w; for (const S of L2) { r -= S.deep ? 1.3/S.rare : 1; if (r <= 0) return S; } return L2[L2.length - 1]; };
       if (!fit.length) continue;
       for (let t = 0; t < 5; t++) { const a = rnd()*TAU, f = rr(1.1, 1.6); let x = p.x + Math.cos(a)*hx*f*(Math.abs(Math.cos(a)) > 0.7 ? 1 : 1.5), y = p.y + Math.sin(a)*hy*f*(Math.abs(Math.sin(a)) > 0.7 ? 1 : 1.5);
         if (y < 0.4 || y > floorAt(clamp(x, 5, WW - 5)) - 0.4) { x = p.x + (Math.cos(a) < 0 ? -1 : 1)*hx*f; y = p.y + rr(-1, 1)*hy; }   // no water there: come in from the side instead
@@ -401,7 +405,7 @@ export class Ocean {
       else if (K === 'pred' && n.len*EAT >= p.len && p.inv <= 0 && !p.hid && p.safe <= 0 && p.len > n.len*0.12) { if (d < pd) { pd = d; prey = p; } } }
     const eyes = 5 + n.len*3.2;
     if (K === 'puffer') { if (danger && dd < 2.2 + danger.len*1.6 && n.puff <= 0 && n.tired <= 0) { n.puff = 3.2; n.tired = 7; } if (n.tired > 0) n.tired -= TICK*6; }
-    if (K === 'jelly' || K === 'giant' || K === 'turtle' || K === 'sting') { n.mode = 0; }
+    if (K === 'jelly' || K === 'giant' || K === 'turtle' || K === 'sting') { if (n.mode !== 4) n.mode = 0; }
     else if (danger && dd < eyes*(K === 'school' ? 0.75 : 0.6) + danger.len && K !== 'crab') { if (n.mode !== 1) { const d = dd || 1, cr = (n.x - danger.x)/d*Math.sin(n.a) - (n.y - danger.y)/d*Math.cos(n.a); n.esc = Math.abs(cr) > 0.05 ? Math.sign(cr) : rnd() < 0.5 ? -1 : 1; n.v = Math.max(n.v, cruise(n.len)*S.v*0.7); } n.mode = 1; n.tg = danger; n.tm = 1.2; }   // startled: it whips round towards the side it was already facing, never stopping dead, and bursts away
     else if (K === 'crab') { n.mode = danger && dd < 4 + danger.len ? 1 : 0; n.tg = danger; }
     else if (prey && pd < eyes*(S.id === 'eel' ? 0.45 : prey.stage < 4 ? 0.4 : prey.stage < 12 ? 0.6 : 0.85) && n.tired <= 0 && n.mode !== 2) { n.mode = 2; n.tg = prey; n.tm = 2.6; }
@@ -425,7 +429,7 @@ export class Ocean {
       if (d < n.len*0.5 + p.len*0.3) { const hi = (this.tick - p.lag) & 7, mx = n.hX[hi] + Math.cos(n.a)*n.len*0.4, my = n.hY[hi] + Math.sin(n.a)*n.len*0.4; if (Math.hypot(p.x - mx, p.y - my) < n.len*0.2 + p.len*0.3 && p.inv <= 0) { this.hurt(p, n, 0); n.open = 6; n.mode = 0; n.tg = null; n.tired = 7; } }
       else if (d < n.len*1.4 + 1) n.open = 3; }
     else if (n.mode === 3 && n.tg) { const o = n.tg; tx = o.x; ty = o.y; sp = c; if (Math.hypot(o.x - n.x, o.y - n.y) < n.len*0.45) { o.gone = true; n.open = 6; n.mode = 0; n.tg = null; n.tired = 4; if (o.tg && o.tg.role && o.tg.who === o) this.snatch(o.tg, n, true); } }
-    else if (n.mode === 4 && n.tg) { const f = n.tg; if (!f.alive || f.st !== 0 || !f.bait) { n.mode = 0; n.tired = 2; n.tg = null; } else { tx = f.qx; ty = f.qy; sp = c*0.55; turn *= 1.3;
+    else if (n.mode === 4 && n.tg) { const f = n.tg; if (!f.alive || f.st !== 0 || (!f.bait && n.nib <= 0)) { n.mode = 0; n.tired = 2; n.tg = null; } else { tx = f.qx; ty = f.qy; sp = c*0.55; turn *= 1.3;
         if (n.nib > 0) { sp = c*0.04; if ((n.nib -= dt) <= 0) { n.mode = 0; n.tired = 4; n.tg = null; n.goT = 0; } } else if (Math.hypot(n.x + Math.cos(n.a)*n.len*0.36 - tx, n.y + Math.sin(n.a)*n.len*0.36 - ty) < 0.2*baitSize(f.bt, f.gear.line) + 0.12 + n.len*0.2) { if (f.bt !== 3) f.bait--; f.ev.push([10, f.bait, n.id, 0]); n.nib = rr(0.3, 0.8); n.open = 4; } } }
     else if (n.lead && !n.lead.gone) { const l = n.lead; tx = l.x + n.ox - Math.cos(l.a)*n.len; ty = l.y + n.oy; const d = Math.hypot(tx - n.x, ty - n.y); sp = Math.min(c*1.1, l.v*0.9 + d*1.2); }
     else { const d = Math.hypot(tx - n.x, ty - n.y); if (d < n.len*0.6 + 0.3) sp = c*0.08; }
