@@ -38,12 +38,13 @@ export class Sea {
   async fetch(request) {
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('ws only', { status: 426 });
     const id = request.headers.get('X-Uid'); let name = 'Рыба'; try { name = decodeURIComponent(request.headers.get('X-Name') || 'Рыба'); } catch (e) {}
-    const saved = await this.state.storage.get('u:' + id);
+    const role = request.headers.get('X-Role') === '1' ? 1 : 0, saved = await this.state.storage.get((role ? 'f:' : 'u:') + id);
     const pair = new WebSocketPair(), [client, server] = Object.values(pair); server.accept();
     let old = null; for (const [ws, v] of this.socks) if (v.id === id) { old = v; this.send(ws, { t: 'no', why: 'ты зашёл с другого окна' }); try { ws.close(4000, 'again'); } catch (e) {} this.socks.delete(ws); }
     if (!old && this.socks.size >= G.MAXP) { this.send(server, { t: 'no', why: 'океан полон' }); try { server.close(4002, 'full'); } catch (e) {} return new Response(null, { status: 101, webSocket: client }); }
     if (!this.O) { this.O = new G.Ocean(); this.acc = 0; this.last = Date.now(); this.timer = setInterval(() => this.tick(), TICK); }
-    let p = old && old.p;
+    let p = old && old.p; if (p && (p.role || 0) !== role) { this.O.leave(p); p = null; }
+    if (!p && role) { p = this.O.join(id, name, 1); if (saved && Date.now() - saved.at < KEEP) { p.cm = Math.max(0, +saved.cm || 0); this.O.sail(p, Math.min(Math.max(saved.tier | 0, 0), G.TACKLE.length - 1)); p.score = saved.score || 0; p.caught = p.eaten = saved.caught || 0; } }
     if (!p) { p = this.O.join(id, name); if (saved && Date.now() - saved.at < KEEP && saved.stage > 0) { this.O.rise(p, Math.min(saved.stage, G.STAGES.length - 1)); p.mass = Math.max(p.mass, Math.min(saved.mass || 0, G.MAX_LEN**2)); p.len = Math.sqrt(p.mass); p.score = saved.score || 0; p.best = saved.best || p.stage; p.eaten = saved.eaten || 0; } }
     p.name = name; this.socks.set(server, { id, name, p, seen: Date.now() });
     this.send(server, { t: 'hi', id: p.id, v: G.VERSION, tick: this.O.tick }); this.send(server, { t: 'r', p: this.O.roster() });
@@ -54,8 +55,8 @@ export class Sea {
   onMessage(ws, data) { const v = this.socks.get(ws); if (!v || typeof data !== 'string' || data.length > 300) return; let m; try { m = JSON.parse(data); } catch (e) { return; } v.seen = Date.now(); const p = v.p;
     if (m.t === 'o') this.O && this.O.order(p, m.s | 0, (+m.x || 0)/100, (+m.y || 0)/100, !!m.d, +m.l || 0, (+m.a || 50)/100);
     else if (m.t === 'p') this.send(ws, { t: 'q', c: m.c });
-    else if (m.t === 'again' && this.O && !p.alive && p.dead > 0.8) this.O.rise(p, Math.max(0, p.stage - 1)); }
-  keep(v) { const p = v.p; return this.state.storage.put('u:' + v.id, { at: Date.now(), stage: p.alive ? p.stage : Math.max(0, p.stage - 1), mass: p.alive ? p.mass : 0, score: p.score, best: p.best, eaten: p.eaten }); }
+    else if (m.t === 'again' && this.O && !p.alive && p.dead > 0.8) { if (p.role) { const t = Math.max(0, p.tier - 1); p.cm = G.TACKLE[t].need; this.O.sail(p, t); } else this.O.rise(p, Math.max(0, p.stage - 1)); } }
+  keep(v) { const p = v.p; if (p.role) return this.state.storage.put('f:' + v.id, { at: Date.now(), tier: p.alive ? p.tier : Math.max(0, p.tier - 1), cm: p.alive ? p.cm : G.TACKLE[Math.max(0, p.tier - 1)].need, score: p.score, caught: p.caught }); return this.state.storage.put('u:' + v.id, { at: Date.now(), stage: p.alive ? p.stage : Math.max(0, p.stage - 1), mass: p.alive ? p.mass : 0, score: p.score, best: p.best, eaten: p.eaten }); }
   leave(ws) { const v = this.socks.get(ws); if (!v) return; this.socks.delete(ws); try { ws.close(); } catch (e) {} this.keep(v).catch(() => {}); if (this.O) this.O.leave(v.p);
     if (!this.socks.size) { clearInterval(this.timer); this.timer = null; this.O = null; } }
   tick() { const O = this.O; if (!O) return; const t = Date.now(); this.acc += Math.min(400, t - this.last); this.last = t; let n = 0;
@@ -90,7 +91,7 @@ export default {
     try {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
       if (path === '/ws') { const me = await whoIs(url.searchParams.get('init'), env); if (!me) return json({ ok: false, err: 'auth' }, 401);
-        const h = new Headers(request.headers); h.set('X-Uid', me.id); h.set('X-Name', encodeURIComponent(me.name));
+        const h = new Headers(request.headers); h.set('X-Uid', me.id); h.set('X-Name', encodeURIComponent(me.name)); h.set('X-Role', url.searchParams.get('role') === '1' ? '1' : '0');
         return env.SEAS.get(env.SEAS.idFromName('sea1')).fetch(new Request(request.url, { headers: h })); }
       if (path === '/tg' && request.method === 'POST') return await telegram(env, request);
       if (path === '/setup') { if (!env.HOOK_SECRET || url.searchParams.get('key') !== env.HOOK_SECRET) return json({ ok: false, err: 'key' }, 403); return json(Object.assign({ ok: true }, await setup(env, url.origin))); }

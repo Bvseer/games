@@ -51,6 +51,7 @@
   /* ---- the menu and the cards */
   .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; background: linear-gradient(#04233dcc, #021223ee); text-align: center; overflow-y: auto; }
   h1 { font-size: 44px; margin: 0 0 4px; letter-spacing: 1px; text-shadow: 0 3px 14px #000a; } .sub { opacity: .85; margin-bottom: 18px; max-width: 330px; }
+  .big.alt { background: linear-gradient(#ffe2a8, #f0a04f); color: #3d2204; }
   .big { font-size: 19px; font-weight: 800; padding: 15px 34px; border-radius: 16px; border: 0; color: #04233d; background: linear-gradient(#aef3ff, #4fc6f0); box-shadow: 0 6px 18px #0008; min-width: 230px; margin: 5px; }
   .ghost { font-size: 15px; font-weight: 700; padding: 11px 22px; border-radius: 13px; border: 0; color: #fff; background: #ffffff22; margin: 5px; min-width: 230px; }
   #ladder { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; max-width: 520px; margin: 14px 0 6px; } #ladder canvas { width: 62px; height: 31px; opacity: .35; } #ladder canvas.on { opacity: 1; }
@@ -71,12 +72,13 @@
     <div id="right"><div id="hearts"><i>❤</i><i>❤</i><i>❤</i></div><div id="score">0</div></div></div>
   <canvas id="map" width="720" height="96"></canvas><div id="depth"></div>
   <div id="btns"><button id="mute">🔊</button><button id="quit">✕</button></div>
-  <div id="hid" class="hide">🪸 ты в укрытии — хищники не видят</div><div id="hook" class="hide"><b>На крючке!</b>плыви прочь от лодки, рывок рвёт леску<small>леска рвётся</small><div class="hb"><i id="hkS"></i></div><small>рыбак вытягивает</small><div class="hb r"><i id="hkL"></i></div></div><div id="me" style="display:none">▼</div><div id="toast"></div><div id="combo"></div><div id="hint"></div><div id="tags"></div>
+  <div id="hid" class="hide">🪸 ты в укрытии — хищники не видят</div><div id="hook" class="hide"><b id="hkT">На крючке!</b><span id="hkD">плыви прочь от лодки, рывок рвёт леску</span><small id="hkA">леска рвётся</small><div class="hb"><i id="hkS"></i></div><small id="hkB">рыбак вытягивает</small><div class="hb r"><i id="hkL"></i></div></div><div id="me" style="display:none">▼</div><div id="toast"></div><div id="combo"></div><div id="hint"></div><div id="tags"></div>
 </div>
 <div id="menu" class="screen">
   <h1>Глубина</h1>
   <div class="sub">Ты малёк. Ешь тех, кто меньше, уходи от тех, кто больше — и вырасти до вершины пищевой цепочки.</div>
   <button id="goPlay" class="big">Нырнуть</button>
+  <button id="goFish" class="big alt">Быть рыбаком</button>
   <button id="goSolo" class="ghost">Свой океан (без сети)</button>
   <button id="goNew" class="ghost hide">Начать заново с малька</button>
   <div id="ladder"></div>
@@ -90,6 +92,6 @@
   <button id="oMenu" class="ghost">В меню</button>
 </div>
 <div id="ver"></div><div id="stats"></div>
-<script type="module" src="./game.js?v=0.15"></script>
+<script type="module" src="./game.js?v=0.16"></script>
 </body>
 </html>
