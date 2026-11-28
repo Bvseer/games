@@ -3,7 +3,7 @@
 //
 // Lengths are in metres, y is depth (0 = the surface, growing downwards), angles in radians (0 = to the right, +y = down).
 
-export const VERSION = '0.17';
+export const VERSION = '0.18';
 export const TICK = 1/20, TICK_MS = 50;
 export const WW = 2400, DEEP = 6144;         // the ocean: this long, and never deeper than this
 export const EAT = 0.75;                     // you can swallow what is no longer than this share of you
@@ -144,13 +144,15 @@ export const baitOf = (len) => clamp(len*0.13, 0.4, 2);   // how big the bait on
 //     who eats a hooked fish swallows the hook with it.
 //   · The lure is never eaten, draws fish only while it is jigged up and down, and a player that bites it is hooked at once.
 export const GEAR = {
-  line: { ru: 'Леска', about: 'какую рыбу удержит', hold: [2, 4.2, 8.5, 15, 28], view: [1.6, 3.2, 6, 10, 17], cost: [0, 150, 900, 5000, 26000] },
+  line: { ru: 'Леска', about: 'какую рыбу удержит', hold: [2, 4, 8, 12, 17], view: [1.6, 3.2, 6, 10, 17], cost: [0, 150, 900, 5000, 26000] },
   reel: { ru: 'Катушка', about: 'быстрее мотает и опускает', k: [1, 1.3, 1.6, 2], cost: [0, 120, 800, 4500] },
   boat: { ru: 'Лодка', about: 'крепче борт, быстрее ход', names: ['Лодка', 'Баркас', 'Сейнер', 'Траулер', 'Китобой'], len: [3.8, 5.4, 11, 16, 22], art: [0, 0, 1, 1, 1], hp: [2, 3, 4, 5, 6], speed: [7, 8, 9, 10, 11], cost: [0, 200, 1500, 8000, 40000] },
   rod: { ru: 'Удилище', about: 'быстрее готово после промаха, шире подсечка', cd: [1, 0.8, 0.6, 0.45], reach: [0, 0.08, 0.16, 0.25], cost: [0, 100, 700, 4000] },
   sonar: { ru: 'Эхолот', about: 'показывает игроков-рыб под лодкой', range: [0, 200, 500, 1200], cost: [0, 80, 600, 3500] },
   lure: { ru: 'Блесна', about: 'не съедается; игрок, куснув её, сразу на крючке', cost: [0, 300] } };
 export const GEAR_KEYS = ['line', 'reel', 'boat', 'rod', 'sonar', 'lure'];
+// A boat cannot land a fish bigger than itself: the line is never stronger than the boat allows (level for level), and at every
+// level the longest fish it holds is about three quarters of the boat's length.
 //   worm: small fish · live bait (a small catch kept alive): hunters · meat (cut from a middling catch): big hunters · lure: see above
 export const BAITS = [{ ru: 'Червь', n: 3, size: 0.4 }, { ru: 'Живец', n: 1, size: 0.6 }, { ru: 'Мясо', n: 3, size: 1 }, { ru: 'Блесна', n: 1, size: 0.5 }];
 export const baitSize = (bt, line) => BAITS[bt].size*(1 + 0.25*line);
@@ -215,12 +217,13 @@ export class Ocean {
 
   // ----- the fisherman who is a player
   // put out (again) with the gear he owns
-  sail(f) { const g = f.gear; this.drop(f); f.stage = g.boat; f.len = GEAR.line.view[g.line]; f.hp = GEAR.boat.hp[g.boat]; f.alive = true; f.dead = 0; f.bx = g.line < 2 ? rr(90, WW*0.2) : rr(WW*0.3, WW*0.72); f.side = 1; f.deep = 10 + f.len*3; f.st = 0; f.t = 0; f.cd = 0; f.up = 0; f.biteT = 0; f.strain = 0; f.bv = f.wv = 0; f.best = Math.max(f.best, g.boat); this.rig(f, f.bt);
+  // (a line stronger than the boat allows, bought before that rule existed, is taken back for its price)
+  sail(f) { const g = f.gear; this.drop(f); while (g.line > g.boat) { f.coins += GEAR.line.cost[g.line]; g.line--; } f.stage = g.boat; f.len = GEAR.line.view[g.line]; f.hp = GEAR.boat.hp[g.boat]; f.alive = true; f.dead = 0; f.bx = g.line < 2 ? rr(90, WW*0.2) : rr(WW*0.3, WW*0.72); f.side = 1; f.deep = 10 + f.len*3; f.st = 0; f.t = 0; f.cd = 0; f.up = 0; f.biteT = 0; f.strain = 0; f.bv = f.wv = 0; f.best = Math.max(f.best, g.boat); this.rig(f, f.bt);
     const tip = tipOf(f); f.qx = f.x = tip[0]; f.qy = f.y = f.deep; f.hX.fill(f.x); f.hY.fill(f.y); }
   // put a bait on: the one asked for if there is any of it, a worm otherwise
   rig(f, bt) { if ((bt === 1 && f.live < 1) || (bt === 2 && f.meat < 1) || (bt === 3 && !f.gear.lure) || !BAITS[bt]) bt = 0; if (bt === 1) f.live--; if (bt === 2) f.meat--; f.bt = bt; f.bait = BAITS[bt].n; f.want = null; }
   baitSet(f, k) { k |= 0; if (!f.alive || f.st === 3 || f.st === 6 || !BAITS[k] || (k === 1 && f.live < 1) || (k === 2 && f.meat < 1) || (k === 3 && !f.gear.lure)) return false; if (k === f.bt && f.bait === BAITS[k].n && f.st === 0) return true; f.want = k; f.st = 4; f.t = 1.5; f.up = 0; return true; }
-  buy(f, key) { const G = GEAR[key]; if (!G || !f.alive || f.st === 3 || f.st === 6) return false; const lv = f.gear[key], c = G.cost[lv + 1]; if (c == null || f.coins < c) return false; f.coins -= c; f.gear[key] = lv + 1;
+  buy(f, key) { const G = GEAR[key]; if (!G || !f.alive || f.st === 3 || f.st === 6) return false; const lv = f.gear[key], c = G.cost[lv + 1]; if (c == null || f.coins < c || (key === 'line' && lv + 1 > f.gear.boat)) return false; f.coins -= c; f.gear[key] = lv + 1;
     if (key === 'boat') { f.hp = GEAR.boat.hp[lv + 1]; f.stage = lv + 1; f.best = Math.max(f.best, lv + 1); } if (key === 'line') f.len = GEAR.line.view[lv + 1]; f.ev.push([13, GEAR_KEYS.indexOf(key), lv + 1, 0]); return true; }
   // let go of whatever is on the hook
   drop(f) { const w = f.who; f.who = null; if (!w) return; if (f.whoN) { if (!w.gone) { w.mode = 0; w.tired = 3; w.tg = null; w.run = 0; } } else if (w.line > 0) { w.line = 0; w.pull = w.strain = w.land = w.auto = w.tire = 0; } }
