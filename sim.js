@@ -3,7 +3,7 @@
 //
 // Lengths are in metres, y is depth (0 = the surface, growing downwards), angles in radians (0 = to the right, +y = down).
 
-export const VERSION = '0.14';
+export const VERSION = '0.15';
 export const TICK = 1/20, TICK_MS = 50;
 export const WW = 2400, DEEP = 1792;         // the ocean: this long, and never deeper than this
 export const EAT = 0.75;                     // you can swallow what is no longer than this share of you
@@ -282,7 +282,7 @@ export class Ocean {
     const eyes = 5 + n.len*3.2;
     if (K === 'puffer') { if (danger && dd < 2.2 + danger.len*1.6 && n.puff <= 0 && n.tired <= 0) { n.puff = 3.2; n.tired = 7; } if (n.tired > 0) n.tired -= TICK*6; }
     if (K === 'jelly' || K === 'giant' || K === 'turtle' || K === 'sting') { n.mode = 0; }
-    else if (danger && dd < eyes*(K === 'school' ? 0.75 : 0.6) + danger.len && K !== 'crab') { if (n.mode !== 1) { const d = dd || 1, cr = (n.x - danger.x)/d*Math.sin(n.a) - (n.y - danger.y)/d*Math.cos(n.a); n.esc = Math.abs(cr) > 0.05 ? Math.sign(cr) : rnd() < 0.5 ? -1 : 1; n.v = Math.max(n.v, cruise(n.len)*S.v*0.8); } n.mode = 1; n.tg = danger; n.tm = 1.2; }   // startled: off at once, to the side it was already facing
+    else if (danger && dd < eyes*(K === 'school' ? 0.75 : 0.6) + danger.len && K !== 'crab') { if (n.mode !== 1) { const d = dd || 1, cr = (n.x - danger.x)/d*Math.sin(n.a) - (n.y - danger.y)/d*Math.cos(n.a); n.esc = Math.abs(cr) > 0.05 ? Math.sign(cr) : rnd() < 0.5 ? -1 : 1; n.v = Math.max(n.v, cruise(n.len)*S.v*0.7); } n.mode = 1; n.tg = danger; n.tm = 1.2; }   // startled: it whips round towards the side it was already facing, never stopping dead, and bursts away
     else if (K === 'crab') { n.mode = danger && dd < 4 + danger.len ? 1 : 0; n.tg = danger; }
     else if (prey && pd < eyes*(S.id === 'eel' ? 0.45 : prey.stage < 4 ? 0.4 : prey.stage < 12 ? 0.6 : 0.85) && n.tired <= 0 && n.mode !== 2) { n.mode = 2; n.tg = prey; n.tm = 2.6; }
     else if (K === 'pred' && n.mode === 0 && n.tired <= 0 && rnd() < 0.2) {   // nothing of the players' around: snap at a smaller neighbour, so the sea looks alive
@@ -298,7 +298,7 @@ export class Ocean {
   move(n, S, dt) { const K = S.kind, c = cruise(n.len)*S.v; let tx = n.gx, ty = n.gy, sp = c*0.38, turn = turnRate(n.len)*0.7;
     if (K === 'drift') { n.x += Math.sin(this.tick*0.02 + n.id)*0.12*dt; n.y += Math.cos(this.tick*0.017 + n.id*1.7)*0.1*dt; return; }
     if (K === 'jelly') { n.y += Math.sin(this.tick*0.05 + n.id)*0.35*dt; n.x += Math.cos(this.tick*0.013 + n.id)*0.2*dt; n.a = 0; hold(n); return; }
-    if (n.mode === 1 && n.tg) { const dx = n.x - n.tg.x, dy = n.y - n.tg.y, d = Math.hypot(dx, dy) || 1, f = floorAt(n.x), ax = dx/d, ay = dy/d, hx = Math.cos(n.a), hy = Math.sin(n.a), k = Math.max(0, -(ax*hx + ay*hy))*0.9*(n.esc || 1), ex = ax + hx*0.8 - ay*k, ey = ay + hy*0.8 + ax*k, em = Math.hypot(ex, ey) || 1; tx = n.x + ex/em*8; ty = n.y + ey/em*8 + (n.y < 2 ? 3 : n.y > f - 2 ? -3 : 0); if (n.x < 12) tx = n.x + 8; if (n.x > WW - 12) tx = n.x - 8; sp = c*(K === 'crab' ? 1.6 : 1.02); turn *= 1.6; if (K === 'crab') ty = floorAt(tx); }
+    if (n.mode === 1 && n.tg) { const dx = n.x - n.tg.x, dy = n.y - n.tg.y, d = Math.hypot(dx, dy) || 1, f = floorAt(n.x), ax = dx/d, ay = dy/d, hx = Math.cos(n.a), hy = Math.sin(n.a), k = Math.max(0, -(ax*hx + ay*hy))*0.9*(n.esc || 1), ex = ax + hx*0.8 - ay*k, ey = ay + hy*0.8 + ax*k, em = Math.hypot(ex, ey) || 1; tx = n.x + ex/em*8; ty = n.y + ey/em*8 + (n.y < 2 ? 3 : n.y > f - 2 ? -3 : 0); if (n.x < 12) tx = n.x + 8; if (n.x > WW - 12) tx = n.x - 8; sp = c*(K === 'crab' ? 1.6 : 1.02); turn *= 1.3; if (K === 'crab') ty = floorAt(tx); }
     else if (n.mode === 2 && n.tg) { const p = n.tg, lead = 0.25, d = Math.hypot(p.x - n.x, p.y - n.y), pc = cruise(p.len); tx = p.x + Math.cos(p.a)*p.v*lead; ty = p.y + Math.sin(p.a)*p.v*lead; sp = Math.min(c*1.1, pc*0.88); turn *= 1.2;
       if (n.lunge > 0) { n.lunge -= dt; sp = pc*1.3; } else if (d < n.len*1.5 + p.len + 1 && n.lungeCd <= 0) { n.lunge = 0.45; n.lungeCd = 3.5; } if (n.lungeCd > 0) n.lungeCd -= dt;
       if (d < n.len*0.5 + p.len*0.3) { const hi = (this.tick - p.lag) & 7, mx = n.hX[hi] + Math.cos(n.a)*n.len*0.4, my = n.hY[hi] + Math.sin(n.a)*n.len*0.4; if (Math.hypot(p.x - mx, p.y - my) < n.len*0.2 + p.len*0.3 && p.inv <= 0) { this.hurt(p, n, 0); n.open = 6; n.mode = 0; n.tg = null; n.tired = 7; } }
@@ -306,7 +306,7 @@ export class Ocean {
     else if (n.mode === 3 && n.tg) { const o = n.tg; tx = o.x; ty = o.y; sp = c; if (Math.hypot(o.x - n.x, o.y - n.y) < n.len*0.45) { o.gone = true; n.open = 6; n.mode = 0; n.tg = null; n.tired = 4; } }
     else if (n.lead && !n.lead.gone) { const l = n.lead; tx = l.x + n.ox - Math.cos(l.a)*n.len; ty = l.y + n.oy; const d = Math.hypot(tx - n.x, ty - n.y); sp = Math.min(c*1.1, l.v*0.9 + d*1.2); }
     else { const d = Math.hypot(tx - n.x, ty - n.y); if (d < n.len*0.6 + 0.3) sp = c*0.08; }
-    const da = wrapA(Math.atan2(ty - n.y, tx - n.x) - n.a), w = turn*dt; n.a = wrapA(n.a + clamp(da, -w, w)); n.v += (sp*Math.max(n.mode === 1 ? 0.85 : 0.3, Math.cos(da*0.5)) - n.v)*Math.min(1, dt*(n.mode === 1 ? 9 : 3.5));
+    const da = wrapA(Math.atan2(ty - n.y, tx - n.x) - n.a), w = turn*dt; n.a = wrapA(n.a + clamp(da, -w, w)); n.v += (sp*Math.max(n.mode === 1 ? 0.7 : 0.3, Math.cos(da*0.5)) - n.v)*Math.min(1, dt*(n.mode === 1 ? 9 : 3.5));
     n.x += Math.cos(n.a)*n.v*dt; n.y += Math.sin(n.a)*n.v*dt; if (K === 'crab') { n.x = clamp(n.x, 4, WW - 4); if (Math.abs(slopeAt(n.x)) > 1.2) { n.x -= Math.cos(n.a)*n.v*dt; n.gx = n.hx; } n.y = floorAt(n.x) - n.len*0.25; } else { hold(n); if (S.out && n.y > 1.4) n.y = 1.4; } }
 
   // a player's mouth: swallow what fits, get hurt by what does not
