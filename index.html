@@ -35,6 +35,16 @@
   #hook { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + var(--tg-top, 0px) + 150px); transform: translateX(-50%); width: min(78vw, 300px); text-align: center; font-size: 15px; font-weight: 800; color: #ffd0c0; text-shadow: 0 1px 4px #000c; }
   #hook b { display: block; font-size: 22px; color: #fff; } #hook small { display: block; font-size: 11px; font-weight: 600; color: #fff; opacity: .9; text-align: left; margin: 5px 0 2px; }
   #hook .hb { height: 9px; border-radius: 5px; background: #0007; overflow: hidden; box-shadow: inset 0 0 0 1px #fff3; } #hook .hb i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #4fd2a0, #b6f06a); } #hook .hb.r i { background: linear-gradient(90deg, #ff9a5a, #ff4a3a); }
+  #baits { position: absolute; left: 10px; bottom: calc(env(safe-area-inset-bottom) + 14px); display: flex; gap: 6px; pointer-events: auto; }
+  #baits button { position: relative; min-width: 62px; padding: 9px 6px 6px; border-radius: 12px; border: 1px solid #ffffff40; background: #06223ccc; color: #fff; font-size: 12px; font-weight: 700; }
+  #baits button b { position: absolute; left: 5px; top: 2px; font-size: 9px; opacity: .6; } #baits button i { display: block; font-style: normal; font-size: 11px; opacity: .8; } #baits button.on { background: #f0a04f; color: #2b1702; border-color: #fff; } #baits button.no { opacity: .4; }
+  #bShop { font-size: 18px; }
+  #shop { z-index: 30; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(92vw, 420px); max-height: 80vh; overflow: auto; background: #06223cf2; border: 1px solid #ffffff40; border-radius: 18px; padding: 14px; pointer-events: auto; box-shadow: 0 10px 40px #000a; }
+  #shop h3 { margin: 0 0 8px; font-size: 18px; display: flex; justify-content: space-between; align-items: center; } #shop h3 button { border: 0; background: #ffffff22; color: #fff; border-radius: 10px; width: 32px; height: 32px; font-size: 16px; }
+  #shop .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid #ffffff1a; font-size: 13px; } #shop .row small { opacity: .65; } #shop .row span { opacity: .9; font-size: 12px; } #shop .row u { color: #b6f06a; text-decoration: none; }
+  #shop .row button { flex: none; border: 0; border-radius: 12px; padding: 9px 12px; font-weight: 800; background: linear-gradient(#ffe2a8, #f0a04f); color: #3d2204; } #shop .row button:disabled { filter: grayscale(1); opacity: .5; } #shop .row em { opacity: .6; font-style: normal; font-size: 12px; }
+  #sonar { position: absolute; left: 10px; top: calc(env(safe-area-inset-top) + var(--tg-top, 0px) + 150px); width: 78px; height: 220px; border-radius: 10px; border: 1px solid #78ffc860; }
+  #hook.run b, #hook.run span { color: #ff6a4a; }
   #me { position: absolute; transform: translate(-50%, -100%); font-size: 18px; color: #fff; text-shadow: 0 1px 4px #000c; pointer-events: none; }
   #combo { position: absolute; left: 0; right: 0; top: 36%; text-align: center; font-size: 26px; font-weight: 900; color: #ffe27a; text-shadow: 0 2px 6px #000b; opacity: 0; transition: opacity .2s; }
   #combo.on { opacity: 1; }
@@ -71,7 +81,10 @@
     <canvas id="nextImg" class="pic" width="174" height="90"></canvas>
     <div id="right"><div id="hearts"><i>❤</i><i>❤</i><i>❤</i></div><div id="score">0</div></div></div>
   <canvas id="map" width="720" height="96"></canvas><div id="depth"></div>
-  <div id="btns"><button id="mute">🔊</button><button id="quit">✕</button></div>
+  <div id="btns"><button id="mute">🔊</button><button id="quit">✕</button><button id="bShop" class="hide" title="Снасти (B)">🛒</button></div>
+  <div id="baits" class="hide"><button></button><button></button><button></button><button></button></div>
+  <canvas id="sonar" class="hide" width="156" height="440"></canvas>
+  <div id="shop" class="hide"><h3><span>Снасти <small id="shopCoins"></small></span><button id="shopX">✕</button></h3><div id="shopRows"></div></div>
   <div id="hid" class="hide">🪸 ты в укрытии — хищники не видят</div><div id="hook" class="hide"><b id="hkT">На крючке!</b><span id="hkD">плыви прочь от лодки, рывок рвёт леску</span><small id="hkA">леска рвётся</small><div class="hb"><i id="hkS"></i></div><small id="hkB">рыбак вытягивает</small><div class="hb r"><i id="hkL"></i></div></div><div id="me" style="display:none">▼</div><div id="toast"></div><div id="combo"></div><div id="hint"></div><div id="tags"></div>
 </div>
 <div id="menu" class="screen">
@@ -92,6 +105,6 @@
   <button id="oMenu" class="ghost">В меню</button>
 </div>
 <div id="ver"></div><div id="stats"></div>
-<script type="module" src="./game.js?v=0.16"></script>
+<script type="module" src="./game.js?v=0.17"></script>
 </body>
 </html>

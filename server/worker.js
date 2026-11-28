@@ -44,7 +44,7 @@ export class Sea {
     if (!old && this.socks.size >= G.MAXP) { this.send(server, { t: 'no', why: 'океан полон' }); try { server.close(4002, 'full'); } catch (e) {} return new Response(null, { status: 101, webSocket: client }); }
     if (!this.O) { this.O = new G.Ocean(); this.acc = 0; this.last = Date.now(); this.timer = setInterval(() => this.tick(), TICK); }
     let p = old && old.p; if (p && (p.role || 0) !== role) { this.O.leave(p); p = null; }
-    if (!p && role) { p = this.O.join(id, name, 1); if (saved && Date.now() - saved.at < KEEP) { p.cm = Math.max(0, +saved.cm || 0); this.O.sail(p, Math.min(Math.max(saved.tier | 0, 0), G.TACKLE.length - 1)); p.score = saved.score || 0; p.caught = p.eaten = saved.caught || 0; } }
+    if (!p && role) { p = this.O.join(id, name, 1); if (saved && Date.now() - saved.at < KEEP && saved.gear) { for (const k of G.GEAR_KEYS) p.gear[k] = Math.min(Math.max(saved.gear[k] | 0, 0), G.GEAR[k].cost.length - 1); p.coins = Math.max(0, saved.coins | 0); p.live = Math.min(5, Math.max(0, saved.live | 0)); p.meat = Math.min(9, Math.max(0, saved.meat | 0)); p.score = saved.score || 0; p.caught = p.eaten = saved.caught || 0; this.O.sail(p); } }
     if (!p) { p = this.O.join(id, name); if (saved && Date.now() - saved.at < KEEP && saved.stage > 0) { this.O.rise(p, Math.min(saved.stage, G.STAGES.length - 1)); p.mass = Math.max(p.mass, Math.min(saved.mass || 0, G.MAX_LEN**2)); p.len = Math.sqrt(p.mass); p.score = saved.score || 0; p.best = saved.best || p.stage; p.eaten = saved.eaten || 0; } }
     p.name = name; this.socks.set(server, { id, name, p, seen: Date.now() });
     this.send(server, { t: 'hi', id: p.id, v: G.VERSION, tick: this.O.tick }); this.send(server, { t: 'r', p: this.O.roster() });
@@ -55,8 +55,10 @@ export class Sea {
   onMessage(ws, data) { const v = this.socks.get(ws); if (!v || typeof data !== 'string' || data.length > 300) return; let m; try { m = JSON.parse(data); } catch (e) { return; } v.seen = Date.now(); const p = v.p;
     if (m.t === 'o') this.O && this.O.order(p, m.s | 0, (+m.x || 0)/100, (+m.y || 0)/100, !!m.d, +m.l || 0, (+m.a || 50)/100);
     else if (m.t === 'p') this.send(ws, { t: 'q', c: m.c });
-    else if (m.t === 'again' && this.O && !p.alive && p.dead > 0.8) { if (p.role) { const t = Math.max(0, p.tier - 1); p.cm = G.TACKLE[t].need; this.O.sail(p, t); } else this.O.rise(p, Math.max(0, p.stage - 1)); } }
-  keep(v) { const p = v.p; if (p.role) return this.state.storage.put('f:' + v.id, { at: Date.now(), tier: p.alive ? p.tier : Math.max(0, p.tier - 1), cm: p.alive ? p.cm : G.TACKLE[Math.max(0, p.tier - 1)].need, score: p.score, caught: p.caught }); return this.state.storage.put('u:' + v.id, { at: Date.now(), stage: p.alive ? p.stage : Math.max(0, p.stage - 1), mass: p.alive ? p.mass : 0, score: p.score, best: p.best, eaten: p.eaten }); }
+    else if (m.t === 'again' && this.O && !p.alive && p.dead > 0.8) { if (p.role) this.O.sail(p); else this.O.rise(p, Math.max(0, p.stage - 1)); }
+    else if (m.t === 'buy' && this.O && p.role && typeof m.k === 'string') { if (this.O.buy(p, m.k)) this.keep(v).catch(() => {}); }
+    else if (m.t === 'bait' && this.O && p.role) this.O.baitSet(p, m.k | 0); }
+  keep(v) { const p = v.p; if (p.role) return this.state.storage.put('f:' + v.id, { at: Date.now(), gear: p.gear, coins: p.coins, live: p.live, meat: p.meat, score: p.score, caught: p.caught }); return this.state.storage.put('u:' + v.id, { at: Date.now(), stage: p.alive ? p.stage : Math.max(0, p.stage - 1), mass: p.alive ? p.mass : 0, score: p.score, best: p.best, eaten: p.eaten }); }
   leave(ws) { const v = this.socks.get(ws); if (!v) return; this.socks.delete(ws); try { ws.close(); } catch (e) {} this.keep(v).catch(() => {}); if (this.O) this.O.leave(v.p);
     if (!this.socks.size) { clearInterval(this.timer); this.timer = null; this.O = null; } }
   tick() { const O = this.O; if (!O) return; const t = Date.now(); this.acc += Math.min(400, t - this.last); this.last = t; let n = 0;

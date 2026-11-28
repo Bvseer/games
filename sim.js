@@ -3,7 +3,7 @@
 //
 // Lengths are in metres, y is depth (0 = the surface, growing downwards), angles in radians (0 = to the right, +y = down).
 
-export const VERSION = '0.16';
+export const VERSION = '0.17';
 export const TICK = 1/20, TICK_MS = 50;
 export const WW = 2400, DEEP = 6144;         // the ocean: this long, and never deeper than this
 export const EAT = 0.75;                     // you can swallow what is no longer than this share of you
@@ -135,15 +135,25 @@ export const THINGS = [], TCELL = 16, TB = [];
 //   until the line snaps, or be landed.
 export const BOAT = { skiff: { len: 3.8, hold: 3.2, bite: 3.2, hp: 3, crew: 1 }, ship: { len: 15, hold: 11, bite: 9.5, hp: 4, crew: 3 } };
 export const baitOf = (len) => clamp(len*0.13, 0.4, 2);   // how big the bait on a boat's hook is
-// A player can be the fisherman. The boat goes left and right, the hook down and up, and one button strikes and reels.
-//   A strike hooks whoever has its mouth at the hook at that very moment; a miss leaves the hook jumping (nobody can bite) and then
-//   the rod useless for a second while the bait hangs free. A hooked player is played: reeling against its pull strains the line
-//   (it snaps at 1), not reeling lets it take line, and a fish that pulls gets tired. Landed at the boat, it is caught.
-//   hold: the longest fish the tackle lands · view: how much water the fisherman sees · need: catch (lengths squared) to earn it
-export const TACKLE = [
-  { ru: 'Лодка', art: 0, len: 3.8, hold: 2, view: 1.6, hp: 2, speed: 7, need: 0 }, { ru: 'Баркас', art: 0, len: 5.4, hold: 4.2, view: 3.2, hp: 3, speed: 8, need: 14 },
-  { ru: 'Сейнер', art: 1, len: 11, hold: 8.5, view: 6, hp: 4, speed: 9, need: 110 }, { ru: 'Траулер', art: 1, len: 16, hold: 15, view: 10, hp: 5, speed: 10, need: 700 },
-  { ru: 'Китобой', art: 1, len: 22, hold: 28, view: 17, hp: 6, speed: 11, need: 4500 }];
+// A player can be the fisherman. The boat goes left and right, the hook down and up, one button strikes and reels.
+//   What he fishes with is his own choice: four baits, and gear bought with what the catch brings in.
+//   · A strike hooks whoever has its mouth at the hook at that moment; a miss leaves the hook jumping and then the rod useless for a while.
+//   · A fish on the hook fights: it makes runs, and reeling during a run strains the line (it snaps at 1); between runs it comes in.
+//     A hooked player is played the same way, only the runs are his own.
+//   · A small fish left on the hook is live bait: a hunter that takes it is hooked itself — or snaps the line if it is too big. A player
+//     who eats a hooked fish swallows the hook with it.
+//   · The lure is never eaten, draws fish only while it is jigged up and down, and a player that bites it is hooked at once.
+export const GEAR = {
+  line: { ru: 'Леска', about: 'какую рыбу удержит', hold: [2, 4.2, 8.5, 15, 28], view: [1.6, 3.2, 6, 10, 17], cost: [0, 150, 900, 5000, 26000] },
+  reel: { ru: 'Катушка', about: 'быстрее мотает и опускает', k: [1, 1.3, 1.6, 2], cost: [0, 120, 800, 4500] },
+  boat: { ru: 'Лодка', about: 'крепче борт, быстрее ход', names: ['Лодка', 'Баркас', 'Сейнер', 'Траулер', 'Китобой'], len: [3.8, 5.4, 11, 16, 22], art: [0, 0, 1, 1, 1], hp: [2, 3, 4, 5, 6], speed: [7, 8, 9, 10, 11], cost: [0, 200, 1500, 8000, 40000] },
+  rod: { ru: 'Удилище', about: 'быстрее готово после промаха, шире подсечка', cd: [1, 0.8, 0.6, 0.45], reach: [0, 0.08, 0.16, 0.25], cost: [0, 100, 700, 4000] },
+  sonar: { ru: 'Эхолот', about: 'показывает игроков-рыб под лодкой', range: [0, 200, 500, 1200], cost: [0, 80, 600, 3500] },
+  lure: { ru: 'Блесна', about: 'не съедается; игрок, куснув её, сразу на крючке', cost: [0, 300] } };
+export const GEAR_KEYS = ['line', 'reel', 'boat', 'rod', 'sonar', 'lure'];
+//   worm: small fish · live bait (a small catch kept alive): hunters · meat (cut from a middling catch): big hunters · lure: see above
+export const BAITS = [{ ru: 'Червь', n: 3, size: 0.4 }, { ru: 'Живец', n: 1, size: 0.6 }, { ru: 'Мясо', n: 3, size: 1 }, { ru: 'Блесна', n: 1, size: 0.5 }];
+export const baitSize = (bt, line) => BAITS[bt].size*(1 + 0.25*line);
 export const BOATS = [];
 { const hash = (n) => { const q = Math.sin(n*91.7 + 1.3)*43758.5453; return q - Math.floor(q); }, put = (k, x, deep) => { const i = BOATS.length; BOATS.push({ i, k, x, deep: Math.round(clamp(deep, 5, floorAt(x) - 8)), side: i % 2 ? -1 : 1 }); };
   for (let i = 0; i < 5; i++) { const x = 95 + i*88 + hash(i)*30; put('skiff', x, i % 2 ? 10 + hash(i + 9)*45 : floorAt(x) - 16 - hash(i + 9)*24); }   // over the reef: every other line goes all the way down to the corals
@@ -152,7 +162,7 @@ export const BOATS = [];
   for (let i = 0; i < 2; i++) put('ship', WW*(0.91 + i*0.045), [300, 900][i]); }
 // where the line leaves the rod, and where the hook hangs when nothing is going on
 export const rodTip = (B) => [B.x + B.side*BOAT[B.k].len*0.54, -BOAT[B.k].len*0.3];
-const tipOf = (f) => { const l = TACKLE[f.tier].len; return [f.bx + f.side*l*0.54, -l*0.3]; };
+const tipOf = (f) => { const l = GEAR.boat.len[f.gear.boat]; return [f.bx + f.side*l*0.54, -l*0.3]; };
 export const REEL = 0.45;   // a hooked fish is reeled in at this share of its own cruising speed
 // ---------- how fast things of a given length swim, turn and see
 export const cruise = (len) => 2.2 + 3.1*Math.sqrt(len);   // everything swims at this pace: players, prey and hunters alike
@@ -191,7 +201,7 @@ export class Ocean {
   // ----- players
   join(key, name, role = 0) { const p = { key, name, id: this.id(), isP: true, x: 0, y: 0, a: 0, v: 0, len: STAGE_LEN[0], mass: STAGE_LEN[0]**2, stage: 0, sp: STAGES[0], hp: 3, dash: 1, rest: 0, stun: 0, inv: 0, kx: 0, ky: 0, dashing: false, combo: 0, comboT: 0, score: 0, eaten: 0, best: 0, alive: false, dead: 0, heal: 0, open: 0, hid: false, safe: 0, predT: 0, line: 0, lx: 0, ly: 0, pull: 0, strain: 0, land: 0, nibT: 0, auto: 0, tire: 0, role: 0,
       inp: { ax: 0, ay: 0, dash: false }, seq: 0, ev: [], asp: 0.5, lag: 0, near: [], hX: new Float32Array(8), hY: new Float32Array(8) };
-    if (role) { Object.assign(p, { role: 1, isP: false, tier: 0, cm: 0, caught: 0, bx: 0, side: 1, deep: 10, bait: 3, st: 0, t: 0, cd: 0, up: 0, who: null, whoN: false, btn: false, ayT: 0, biteT: 0, qx: 0, qy: 0, max: 0, idle: 0, safe: 1e9 }); this.F.push(p); this.A.push(p); this.sail(p, 0); return p; }
+    if (role) { Object.assign(p, { role: 1, isP: false, gear: { line: 0, reel: 0, boat: 0, rod: 0, sonar: 0, lure: 0 }, coins: 0, bt: 0, live: 0, meat: 0, want: null, jig: 0, run: 0, runT: 2, bv: 0, wv: 0, tire: 0, caught: 0, bx: 0, side: 1, deep: 10, bait: 3, st: 0, t: 0, cd: 0, up: 0, who: null, whoN: false, btn: false, ayT: 0, biteT: 0, qx: 0, qy: 0, max: 0, line0: 1, idle: 0, safe: 1e9 }); this.F.push(p); this.A.push(p); this.sail(p); return p; }
     this.P.push(p); this.A.push(p); this.rise(p, 0); return p; }
   leave(p) { if (p.role) this.drop(p); else this.unhook(p); for (const L of [this.P, this.F, this.A]) { const i = L.indexOf(p); if (i >= 0) L.splice(i, 1); } }
   // come (back) to life: `stage` rungs up the ladder, somewhere quiet on the coral shelf
@@ -204,50 +214,72 @@ export class Ocean {
   unhook(p) { if (p.line > 0) { for (const b of this.boats) if (b.who === p) { b.who = null; b.st = 4; b.t = 7; } for (const f of this.F) if (f.who === p) { f.who = null; f.st = 4; f.t = 5; f.up = 0; } } p.line = 0; p.pull = p.strain = p.land = p.auto = p.tire = 0; }
 
   // ----- the fisherman who is a player
-  // put out (again) with the tackle of this tier
-  sail(f, tier) { const K = TACKLE[tier]; this.drop(f); f.tier = f.stage = tier; f.len = K.view; f.hp = K.hp; f.cm = Math.max(f.cm || 0, K.need); f.alive = true; f.dead = 0; f.bx = tier < 2 ? rr(90, WW*0.2) : rr(WW*0.3, WW*0.72); f.side = 1; f.deep = 10 + K.view*3; f.bait = 3; f.st = 0; f.t = 0; f.cd = 0; f.up = 0; f.biteT = 0; f.best = Math.max(f.best, tier);
+  // put out (again) with the gear he owns
+  sail(f) { const g = f.gear; this.drop(f); f.stage = g.boat; f.len = GEAR.line.view[g.line]; f.hp = GEAR.boat.hp[g.boat]; f.alive = true; f.dead = 0; f.bx = g.line < 2 ? rr(90, WW*0.2) : rr(WW*0.3, WW*0.72); f.side = 1; f.deep = 10 + f.len*3; f.st = 0; f.t = 0; f.cd = 0; f.up = 0; f.biteT = 0; f.strain = 0; f.bv = f.wv = 0; f.best = Math.max(f.best, g.boat); this.rig(f, f.bt);
     const tip = tipOf(f); f.qx = f.x = tip[0]; f.qy = f.y = f.deep; f.hX.fill(f.x); f.hY.fill(f.y); }
+  // put a bait on: the one asked for if there is any of it, a worm otherwise
+  rig(f, bt) { if ((bt === 1 && f.live < 1) || (bt === 2 && f.meat < 1) || (bt === 3 && !f.gear.lure) || !BAITS[bt]) bt = 0; if (bt === 1) f.live--; if (bt === 2) f.meat--; f.bt = bt; f.bait = BAITS[bt].n; f.want = null; }
+  baitSet(f, k) { k |= 0; if (!f.alive || f.st === 3 || f.st === 6 || !BAITS[k] || (k === 1 && f.live < 1) || (k === 2 && f.meat < 1) || (k === 3 && !f.gear.lure)) return false; if (k === f.bt && f.bait === BAITS[k].n && f.st === 0) return true; f.want = k; f.st = 4; f.t = 1.5; f.up = 0; return true; }
+  buy(f, key) { const G = GEAR[key]; if (!G || !f.alive || f.st === 3 || f.st === 6) return false; const lv = f.gear[key], c = G.cost[lv + 1]; if (c == null || f.coins < c) return false; f.coins -= c; f.gear[key] = lv + 1;
+    if (key === 'boat') { f.hp = GEAR.boat.hp[lv + 1]; f.stage = lv + 1; f.best = Math.max(f.best, lv + 1); } if (key === 'line') f.len = GEAR.line.view[lv + 1]; f.ev.push([13, GEAR_KEYS.indexOf(key), lv + 1, 0]); return true; }
   // let go of whatever is on the hook
-  drop(f) { const w = f.who; f.who = null; if (!w) return; if (f.whoN) { if (!w.gone) { w.mode = 0; w.tired = 3; w.tg = null; } } else if (w.line > 0) { w.line = 0; w.pull = w.strain = w.land = w.auto = w.tire = 0; } }
-  earn(f, len, k, id, sp) { const pts = Math.round(10*len*len*k) + 10; f.score += pts; f.caught++; f.eaten = f.caught; f.cm += len*len*k; f.ev.push([12, k > 1 ? 1 : 0, id, sp]); while (f.tier < TACKLE.length - 1 && f.cm >= TACKLE[f.tier + 1].need) { f.tier++; f.stage = f.tier; const K = TACKLE[f.tier]; f.len = K.view; f.hp = K.hp; f.best = Math.max(f.best, f.tier); f.ev.push([13, f.tier, 0, 0]); } }
+  drop(f) { const w = f.who; f.who = null; if (!w) return; if (f.whoN) { if (!w.gone) { w.mode = 0; w.tired = 3; w.tg = null; w.run = 0; } } else if (w.line > 0) { w.line = 0; w.pull = w.strain = w.land = w.auto = w.tire = 0; } }
+  // what a catch brings: coins, and bait for bigger fish
+  earn(f, len, k, id, sp) { const pts = Math.round(14*len*len*k) + 15; f.score += pts; f.coins += pts; f.caught++; f.eaten = f.caught; if (k === 1) { if (len <= 0.7) f.live = Math.min(5, f.live + 1); else if (len <= 3) f.meat = Math.min(9, f.meat + 2); } f.ev.push([12, k > 1 ? 1 : 0, id, sp]); }
+  hookPlayer(f, p) { const tip = tipOf(f); if (p.len > GEAR.line.hold[f.gear.line]) { f.ev.push([11, 3, p.id, 0]); p.ev.push([9, 1, 0x8000 | f.id, 0]); f.st = 4; f.t = 4; f.bait = 0; return; }
+    f.st = 3; f.who = p; f.whoN = false; p.lx = tip[0]; p.ly = tip[1]; p.line = Math.hypot(p.x - tip[0], p.y - tip[1]) + 0.3; f.max = p.line + 60 + p.len*6; f.line0 = p.line; p.auto = 0; p.strain = p.land = p.pull = p.tire = 0; if (p.hp > 1) p.hp--; p.heal = 0; p.combo = 0; p.ev.push([8, 1, 0x8000 | f.id, 0]); f.ev.push([11, 2, p.id, 0]); }
+  hookFish(f, n, why) { f.st = 6; f.who = n; f.whoN = true; f.idle = 0; f.strain = 0; f.run = 0; f.tire = 0; f.runT = rr(0.3, 0.9); n.mode = 5; n.tg = f; n.lead = null; n.run = 0; const tip = tipOf(f); f.line0 = Math.hypot(n.x - tip[0], n.y - tip[1]) + 0.3; f.ev.push([11, why, n.id, 0]); }
+  // somebody ate the fish that was on the hook: now the hook is in him
+  snatch(f, e, npc) { f.who = null; if (!f.alive) return; if (!npc) return this.hookPlayer(f, e); if (e.len > GEAR.line.hold[f.gear.line]) { f.ev.push([9, 5, e.id, 0]); f.st = 4; f.t = 4; f.bait = 0; } else this.hookFish(f, e, 4); }
   fisherStep(dt) { const P = this.P;
-    for (const f of this.F) { if (!f.alive) { f.dead += dt; continue; } const K = TACKLE[f.tier], B = baitOf(K.len), inp = f.inp, btn = !!inp.dash, hit = btn && !f.btn; f.btn = btn; if (f.biteT > 0) f.biteT -= dt; if (f.cd > 0) f.cd -= dt;
+    for (const f of this.F) { if (!f.alive) { f.dead += dt; continue; } const g = f.gear, BL = GEAR.boat.len[g.boat], HOLD = GEAR.line.hold[g.line], RK = GEAR.reel.k[g.reel], B = baitSize(f.bt, g.line), reach = GEAR.rod.reach[g.rod], inp = f.inp, btn = !!inp.dash, hit = btn && !f.btn; f.btn = btn; if (f.biteT > 0) f.biteT -= dt; if (f.cd > 0) f.cd -= dt; if (f.jig > 0) f.jig -= dt;
       // the boat and the winch
-      const busy = f.st === 3 || f.st === 6; if (Math.abs(inp.ax) > 0.2) { f.bx = clamp(f.bx + inp.ax*K.speed*(busy ? 0.3 : 1)*dt, 20, WW - 20); if (!busy) f.side = inp.ax > 0 ? 1 : -1; }
-      const tip = tipOf(f); if (!busy) { if (Math.abs(inp.ay) > 0.2) { f.ayT = Math.min(1, f.ayT + dt*0.8); f.deep += inp.ay*(5 + 40*f.ayT*f.ayT)*dt; } else f.ayT = 0; f.deep = clamp(f.deep, 3, floorAt(clamp(tip[0], 5, WW - 5)) - 2); }
+      const busy = f.st === 3 || f.st === 6, goX = Math.abs(inp.ax) > 0.2, goY = !busy && Math.abs(inp.ay) > 0.2; f.bv += ((goX ? inp.ax*GEAR.boat.speed[g.boat]*(busy ? 0.45 : 1) : 0) - f.bv)*(1 - Math.exp(-dt*5)); f.bx = clamp(f.bx + f.bv*dt, 20, WW - 20); if (goX && !busy) f.side = inp.ax > 0 ? 1 : -1;   // the boat and the winch pick up speed and run on a little: nothing starts or stops dead
+      const tip = tipOf(f); if (goY) { f.ayT = Math.min(1, f.ayT + dt*0.8); f.jig = 1.5; } else f.ayT = 0; f.wv += ((goY ? inp.ay*(5 + 40*f.ayT*f.ayT)*RK : 0) - f.wv)*(1 - Math.exp(-dt*6)); if (busy) f.wv = 0; else f.deep = clamp(f.deep + f.wv*dt, 3, floorAt(clamp(tip[0], 5, WW - 5)) - 2);
       f.qx = tip[0]; f.qy = f.deep - f.up;
       // a big enough fish bites the hull
-      if (f.biteT <= 0) for (const p of P) { if (!p.alive || p.len < K.len*0.8 || Math.abs(p.x - f.bx) > K.len + p.len) continue; const mx = p.x + Math.cos(p.a)*p.len*0.36, my = p.y + Math.sin(p.a)*p.len*0.36; if (Math.abs(mx - f.bx) > K.len*0.5 || my > K.len*0.1 + 0.5) continue;
-        f.biteT = 0.7; f.hp -= p.len >= K.len*1.8 ? K.hp : 1; p.open = 6; p.ev.push([7, Math.max(0, f.hp), 0x8000 | f.id, 0]); f.ev.push([7, Math.max(0, f.hp), p.id, 0]);
-        if (f.hp <= 0) { this.drop(f); f.alive = false; f.dead = 0; f.st = 5; f.ev.push([4, 1, p.id, 253]); p.score += 150 + 100*f.tier; const n = this.spawn(SP.fisher, clamp(f.bx, 5, WW - 5), 0.9, 1); if (n) { n.gx = n.x + rr(-6, 6); n.gy = 0.9; n.goT = 3; } } break; }
+      if (f.biteT <= 0) for (const p of P) { if (!p.alive || p.len < BL*0.8 || Math.abs(p.x - f.bx) > BL + p.len) continue; const mx = p.x + Math.cos(p.a)*p.len*0.36, my = p.y + Math.sin(p.a)*p.len*0.36; if (Math.abs(mx - f.bx) > BL*0.5 || my > BL*0.1 + 0.5) continue;
+        f.biteT = 0.7; f.hp -= p.len >= BL*1.8 ? 9 : 1; p.open = 6; p.ev.push([7, Math.max(0, f.hp), 0x8000 | f.id, 0]); f.ev.push([7, Math.max(0, f.hp), p.id, 0]);
+        if (f.hp <= 0) { this.drop(f); f.alive = false; f.dead = 0; f.st = 5; f.coins = Math.floor(f.coins*0.7); f.live = f.meat = 0; f.ev.push([4, 1, p.id, 253]); p.score += 150 + 100*g.boat; const n = this.spawn(SP.fisher, clamp(f.bx, 5, WW - 5), 0.9, 1); if (n) { n.gx = n.x + rr(-6, 6); n.gy = 0.9; n.goT = 3; } } break; }
       if (!f.alive) continue;
-      if (f.st === 4) { if ((f.t -= dt) <= 0) { f.st = 0; f.bait = 3; f.up = 0; } }
-      else if (f.st === 2) { f.t -= dt; f.up = 1.8*B*Math.sin(Math.PI*clamp(1 - f.t/0.9, 0, 1)); if (f.t <= 0) { f.st = 0; f.up = 0; f.cd = 1; } }
+      if (f.st === 4) { if ((f.t -= dt) <= 0) { f.st = 0; f.up = 0; this.rig(f, f.want != null ? f.want : f.bt); } }
+      else if (f.st === 2) { f.t -= dt; f.up = 1.8*B*Math.sin(Math.PI*clamp(1 - f.t/0.9, 0, 1)); if (f.t <= 0) { f.st = 0; f.up = 0; f.cd = GEAR.rod.cd[g.rod]; } }
       else if (f.st === 0) {
         if (f.bait > 0) for (const p of P) { if (!p.alive || p.line > 0 || p.nibT > 0) continue; const mx = p.x + Math.cos(p.a)*p.len*0.36, my = p.y + Math.sin(p.a)*p.len*0.36; if (Math.hypot(mx - f.qx, my - f.qy) > 0.2*B + 0.12 + p.len*0.2) continue;
-          f.bait--; p.nibT = 0.35; p.v *= 0.3; this.gain(p, Math.max(0.4, Math.min(p.len, K.hold)*0.9)*Math.sqrt([0.5, 0.3, 0.2][f.bait]), 0, 0); p.ev.push([6, f.bait, 0x8000 | f.id, 0]); f.ev.push([10, f.bait, p.id, 1]); if (!f.bait) break; }
-        // the fish of the sea come for the bait too
-        if (f.bait > 0 && (this.tick + f.id) % 8 === 0) { let on = 0; for (const n of f.near) if (n.mode === 4 && n.tg === f) on++; if (on < 2) { const c = f.near.filter((n) => { const k = SPECIES[n.sp].kind; return !n.gone && n.mode === 0 && n.tired <= 0 && n.len >= 0.12 && n.len <= K.hold*1.5 && k !== 'drift' && k !== 'jelly' && k !== 'crab' && k !== 'giant' && Math.hypot(n.x - f.qx, n.y - f.qy) < 8 + viewH(f.len)*0.45; }); if (c.length && rnd() < 0.55) { const n = c[Math.floor(rnd()*c.length)]; n.mode = 4; n.tg = f; n.tm = 6; n.nib = 0; } } }
-        if (hit && f.cd <= 0) {   // the strike: whose mouth is at the hook right now, as the fisherman saw it
-          let who = null, npc = false, bd = 1e9; const hi = (this.tick - f.lag) & 7;
-          for (const p of P) { if (!p.alive || p.line > 0) continue; const d = Math.hypot(p.hX[hi] + Math.cos(p.a)*p.len*0.36 - f.qx, p.hY[hi] + Math.sin(p.a)*p.len*0.36 - f.qy); if (d < 0.2*B + 0.3 + p.len*0.3 && d < bd) { bd = d; who = p; } }
-          if (!who) for (const n of f.near) { const k = SPECIES[n.sp].kind; if (n.gone || n.len < 0.12 || k === 'drift' || k === 'jelly' || k === 'crab') continue; const d = Math.hypot(n.hX[hi] + Math.cos(n.a)*n.len*0.36 - f.qx, n.hY[hi] + Math.sin(n.a)*n.len*0.36 - f.qy); if (d < 0.2*B + 0.3 + n.len*0.3 && d < bd) { bd = d; who = n; npc = true; } }
+          if (f.bt === 3) { this.hookPlayer(f, p); break; }   // the lure: no food in it, only the hook
+          f.bait--; p.nibT = 0.35; p.v *= 0.3; this.gain(p, Math.max(0.4, Math.min(p.len, HOLD)*0.9*(f.bt === 2 ? 1.25 : 1))*Math.sqrt(BAITS[f.bt].n === 1 ? 1 : [0.5, 0.3, 0.2][f.bait]), 0, 0); p.ev.push([6, f.bait, 0x8000 | f.id, 0]); f.ev.push([10, f.bait, p.id, 1]); if (!f.bait) break; }
+        // the fish of the sea come for the bait too: each bait draws its own kind
+        if (f.st === 0 && f.bait > 0 && (this.tick + f.id) % 8 === 0 && (f.bt !== 3 || f.jig > 0)) { let on = 0; for (const n of f.near) if (n.mode === 4 && n.tg === f) on++; if (on < 2) { const bt = f.bt, c = f.near.filter((n) => { const k = SPECIES[n.sp].kind, l = n.len; if (n.gone || n.mode !== 0 || n.tired > 0 || l > HOLD*1.6 || k === 'drift' || k === 'jelly' || k === 'crab' || k === 'giant') return false; if (bt === 0 ? l < 0.12 || l > 1.6 : bt === 1 ? k !== 'pred' || l < 0.8 || l > 7 : bt === 2 ? k !== 'pred' || l < 2 : l < 0.4 || l > 4 || k === 'prey') return false; return Math.hypot(n.x - f.qx, n.y - f.qy) < 8 + viewH(f.len)*0.45; }); if (c.length && rnd() < 0.55) { const n = c[Math.floor(rnd()*c.length)]; n.mode = 4; n.tg = f; n.tm = 6; n.nib = 0; } } }
+        if (f.st === 0 && hit && f.cd <= 0) {   // the strike: whose mouth is at the hook right now, as the fisherman saw it
+          let who = null, npc = false, bd = 1e9; const hi = (this.tick - f.lag) & 7, R = 0.2*B + 0.3 + reach;
+          for (const p of P) { if (!p.alive || p.line > 0) continue; const d = Math.hypot(p.hX[hi] + Math.cos(p.a)*p.len*0.36 - f.qx, p.hY[hi] + Math.sin(p.a)*p.len*0.36 - f.qy); if (d < R + p.len*0.3 && d < bd) { bd = d; who = p; } }
+          if (!who) for (const n of f.near) { const k = SPECIES[n.sp].kind; if (n.gone || n.len < 0.12 || k === 'drift' || k === 'jelly' || k === 'crab') continue; const d = Math.hypot(n.hX[hi] + Math.cos(n.a)*n.len*0.36 - f.qx, n.hY[hi] + Math.sin(n.a)*n.len*0.36 - f.qy); if (d < R + n.len*0.3 && d < bd) { bd = d; who = n; npc = true; } }
           if (!who) { f.st = 2; f.t = 0.9; f.ev.push([11, 0, 0, 0]); }
-          else if (who.len > K.hold) { f.ev.push([11, 3, who.id, 0]); if (!npc) who.ev.push([9, 1, 0x8000 | f.id, 0]); else { who.mode = 1; who.tg = { x: f.qx, y: f.qy, gone: false }; who.tm = 1.5; } f.st = 4; f.t = 5; f.bait = 0; }
-          else if (npc) { f.st = 6; f.who = who; f.whoN = true; f.idle = 0; who.mode = 5; who.tg = f; who.lead = null; f.ev.push([11, 1, who.id, 0]); }
-          else { f.st = 3; f.who = who; f.whoN = false; who.lx = tip[0]; who.ly = tip[1]; who.line = Math.hypot(who.x - tip[0], who.y - tip[1]) + 0.3; f.max = who.line + 60 + who.len*6; f.line0 = who.line; who.auto = 0; who.strain = who.land = who.pull = who.tire = 0; if (who.hp > 1) who.hp--; who.heal = 0; who.combo = 0; who.ev.push([8, 1, 0x8000 | f.id, 0]); f.ev.push([11, 2, who.id, 0]); } }
-        if (f.st === 0 && !f.bait) { f.st = 4; f.t = 5; } }
-      else if (f.st === 3) { const p = f.who; if (!p || !p.alive || p.line <= 0 || P.indexOf(p) < 0) { this.drop(f); f.st = 4; f.t = 5; }
-        else { p.lx = tip[0]; p.ly = tip[1]; const c = cruise(p.len), pull = p.pull*(1 - 0.6*p.tire), Tb = 3.4 - 2*clamp(p.len/K.hold, 0, 1); p.tire = Math.min(1, p.tire + dt*p.pull/16);
-          if (btn) { p.line = Math.max(1.5, p.line - (3 + 0.5*c)*(1 - 0.7*Math.min(1, pull))*dt); p.strain = Math.max(0, p.strain + dt*(pull > 0.2 ? pull/Tb : -0.1)); } else { if (pull > 0.2) p.line = Math.min(f.max, p.line + pull*c*0.6*dt); p.strain = Math.max(0, p.strain - 0.25*dt); }
+          else if (!npc) this.hookPlayer(f, who);
+          else if (who.len > HOLD) { f.ev.push([11, 3, who.id, 0]); who.mode = 1; who.tg = { x: f.qx, y: f.qy, gone: false }; who.tm = 1.5; f.st = 4; f.t = 4; f.bait = 0; }
+          else this.hookFish(f, who, 1); }
+        if (f.st === 0 && !f.bait) { f.st = 4; f.t = 4; } }
+      else if (f.st === 3) { const p = f.who; if (!p || !p.alive || p.line <= 0 || P.indexOf(p) < 0) { this.drop(f); f.st = 4; f.t = 4; }
+        else { p.lx = tip[0]; p.ly = tip[1]; const c = cruise(p.len), pull = p.pull*(1 - 0.6*p.tire), Tb = 3.4 - 2*clamp(p.len/HOLD, 0, 1), side = 1 + Math.min(1, Math.abs(p.x - tip[0])/Math.max(4, p.line)); p.tire = Math.min(1, p.tire + dt*p.pull/16);   // a line that runs off to the side is strained harder: keep the boat over the fish
+          if (btn) { p.line = Math.max(1.5, p.line - (3 + 0.5*c)*RK*(1 - 0.7*Math.min(1, pull))*dt); p.strain = Math.max(0, p.strain + dt*(pull > 0.2 ? pull*side/Tb : -0.1)); } else { if (pull > 0.2) p.line = Math.min(f.max, p.line + pull*c*0.6*dt); p.strain = Math.max(0, p.strain - 0.25*dt); }
           const near = 2 + p.len*0.5; p.land = clamp(1 - (p.line - near)/Math.max(1, f.line0 - near), 0, 1); f.x = p.x; f.y = p.y;
           if (p.strain >= 1 || (p.line >= f.max && !btn)) { const why = p.strain >= 1 ? 0 : 3; this.unhook(p); p.inv = Math.max(p.inv, 1.2); p.ev.push([9, why, 0x8000 | f.id, 0]); f.ev.push([9, why, p.id, 0]); }
           else if (p.line <= near) { const len = p.len, id = p.id, sp = p.sp; this.unhook(p); p.alive = false; p.dead = 0; p.combo = 0; p.ev.push([4, 1, f.id, 252]); this.earn(f, len, 3, id, sp); f.st = 4; f.t = 3; } } }
       else if (f.st === 6) { const n = f.who; if (!n || n.gone) { f.who = null; f.st = 4; f.t = 3; f.ev.push([9, 4, 0, 0]); }
-        else { const dx = tip[0] - n.x, dy = tip[1] - n.y, d = Math.hypot(dx, dy) || 1; if (btn) { const v = 6 + cruise(n.len)*0.6; n.x += dx/d*v*dt; n.y += dy/d*v*dt; f.idle = 0; } else { f.idle += dt; n.y = Math.min(n.y + dt, floorAt(n.x) - 1); } n.a = Math.atan2(-dy, -dx) + Math.sin(this.tick*0.9 + n.id)*0.5; n.v = 0; f.x = n.x; f.y = Math.max(0.5, n.y);
-          if (d < 2 + n.len*0.5) { n.gone = true; f.who = null; this.earn(f, n.len, 1, n.id, n.sp); f.st = 4; f.t = 2.5; } else if (f.idle > 4) { this.drop(f); f.ev.push([9, 0, 0, 0]); f.st = 4; f.t = 4; } } }
+        else { const dx = tip[0] - n.x, dy = tip[1] - n.y, d = Math.hypot(dx, dy) || 1, k = clamp(n.len/HOLD, 0, 1), c = cruise(n.len), near = 2 + n.len*0.5;
+          // a fish worth the name makes runs; reeling against a run strains the line, between runs it comes in
+          if (f.run > 0) { if ((f.run -= dt) <= 0) f.tire = Math.min(1, f.tire + 0.2); } else if (k > 0.3 && f.tire < 0.9 && (f.runT -= dt) <= 0) { f.run = rr(1.1, 1.5 + k); f.runT = rr(1.2, 2.4); } n.run = f.run > 0 ? 1 : 0;   // every run takes it out of the fish: after four or five it has no more in it
+          if (f.run > 0) { const w = 1 - 0.5*f.tire; if (btn) f.strain += dt*w/(2.4 - 1.5*k); else { n.x -= dx/d*c*0.6*w*dt; n.y = clamp(n.y - dy/d*c*0.6*w*dt, 0.5, floorAt(clamp(n.x, 5, WW - 5)) - 1); f.strain = Math.max(0, f.strain - 0.3*dt); } }
+          else { if (btn) { const v = (2.5 + c*0.4)*RK*(1 - 0.55*k*(1 - f.tire)); n.x += dx/d*v*dt; n.y += dy/d*v*dt; f.idle = 0; } else { f.idle += dt; n.y = Math.min(n.y + dt*0.6, floorAt(clamp(n.x, 5, WW - 5)) - 1); } f.strain = Math.max(0, f.strain - 0.3*dt); }
+          n.x = clamp(n.x, 5, WW - 5); n.a = Math.atan2(-dy, -dx) + Math.sin(this.tick*(f.run > 0 ? 1.6 : 0.9) + n.id)*0.5; n.v = f.run > 0 ? c : 0; f.x = n.x; f.y = Math.max(0.5, n.y);
+          // left hanging, a small fish is live bait for a hunter
+          if (!btn && f.idle > 1 && (this.tick + f.id) % 10 === 0) { const c2 = f.near.filter((o) => !o.gone && o !== n && o.mode === 0 && o.tired <= 0 && SPECIES[o.sp].kind === 'pred' && o.len >= n.len*1.7 && o.len <= n.len*9 && Math.hypot(o.x - n.x, o.y - n.y) < 10 + o.len*3); if (c2.length && rnd() < 0.5) { const o = c2[Math.floor(rnd()*c2.length)]; o.mode = 3; o.tg = n; o.tm = 4; } }
+          if (f.strain >= 1) { this.drop(f); f.ev.push([9, 0, 1, 0]); f.st = 4; f.t = 4; f.bait = 0; }
+          else if (d < near) { n.gone = true; f.who = null; this.earn(f, n.len, 1, n.id, n.sp); f.st = 4; f.t = 2.5; }
+          else if (f.idle > 14) { this.drop(f); f.ev.push([9, 0, 0, 0]); f.st = 4; f.t = 4; } } }
       if (f.st !== 3 && f.st !== 6) { f.x = f.qx; f.y = f.qy; } } }
 
+  // ----- the boats nobody steers
   boatStep(dt) { const P = this.P;
     for (const B of BOATS) { const b = this.boats[B.i], K = BOAT[B.k]; if (b.biteT > 0) b.biteT -= dt;
       if (b.st === 5) { if ((b.t -= dt) <= 0) { b.st = 0; b.hp = K.hp; b.bait = 3; b.up = 0; } continue; }
@@ -363,9 +395,9 @@ export class Ocean {
       if (n.lunge > 0) { n.lunge -= dt; sp = pc*1.3; } else if (d < n.len*1.5 + p.len + 1 && n.lungeCd <= 0) { n.lunge = 0.45; n.lungeCd = 3.5; } if (n.lungeCd > 0) n.lungeCd -= dt;
       if (d < n.len*0.5 + p.len*0.3) { const hi = (this.tick - p.lag) & 7, mx = n.hX[hi] + Math.cos(n.a)*n.len*0.4, my = n.hY[hi] + Math.sin(n.a)*n.len*0.4; if (Math.hypot(p.x - mx, p.y - my) < n.len*0.2 + p.len*0.3 && p.inv <= 0) { this.hurt(p, n, 0); n.open = 6; n.mode = 0; n.tg = null; n.tired = 7; } }
       else if (d < n.len*1.4 + 1) n.open = 3; }
-    else if (n.mode === 3 && n.tg) { const o = n.tg; tx = o.x; ty = o.y; sp = c; if (Math.hypot(o.x - n.x, o.y - n.y) < n.len*0.45) { o.gone = true; n.open = 6; n.mode = 0; n.tg = null; n.tired = 4; } }
+    else if (n.mode === 3 && n.tg) { const o = n.tg; tx = o.x; ty = o.y; sp = c; if (Math.hypot(o.x - n.x, o.y - n.y) < n.len*0.45) { o.gone = true; n.open = 6; n.mode = 0; n.tg = null; n.tired = 4; if (o.tg && o.tg.role && o.tg.who === o) this.snatch(o.tg, n, true); } }
     else if (n.mode === 4 && n.tg) { const f = n.tg; if (!f.alive || f.st !== 0 || !f.bait) { n.mode = 0; n.tired = 2; n.tg = null; } else { tx = f.qx; ty = f.qy; sp = c*0.55; turn *= 1.3;
-        if (n.nib > 0) { sp = c*0.04; if ((n.nib -= dt) <= 0) { n.mode = 0; n.tired = 4; n.tg = null; n.goT = 0; } } else if (Math.hypot(n.x + Math.cos(n.a)*n.len*0.36 - tx, n.y + Math.sin(n.a)*n.len*0.36 - ty) < 0.2*baitOf(TACKLE[f.tier].len) + 0.12 + n.len*0.2) { f.bait--; f.ev.push([10, f.bait, n.id, 0]); n.nib = rr(0.3, 0.8); n.open = 4; } } }
+        if (n.nib > 0) { sp = c*0.04; if ((n.nib -= dt) <= 0) { n.mode = 0; n.tired = 4; n.tg = null; n.goT = 0; } } else if (Math.hypot(n.x + Math.cos(n.a)*n.len*0.36 - tx, n.y + Math.sin(n.a)*n.len*0.36 - ty) < 0.2*baitSize(f.bt, f.gear.line) + 0.12 + n.len*0.2) { if (f.bt !== 3) f.bait--; f.ev.push([10, f.bait, n.id, 0]); n.nib = rr(0.3, 0.8); n.open = 4; } } }
     else if (n.lead && !n.lead.gone) { const l = n.lead; tx = l.x + n.ox - Math.cos(l.a)*n.len; ty = l.y + n.oy; const d = Math.hypot(tx - n.x, ty - n.y); sp = Math.min(c*1.1, l.v*0.9 + d*1.2); }
     else { const d = Math.hypot(tx - n.x, ty - n.y); if (d < n.len*0.6 + 0.3) sp = c*0.08; }
     const da = wrapA(Math.atan2(ty - n.y, tx - n.x) - n.a), w = turn*dt; n.a = wrapA(n.a + clamp(da, -w, w)); n.v += (sp*Math.max(n.mode === 1 ? 0.7 : 0.3, Math.cos(da*0.5)) - n.v)*Math.min(1, dt*(n.mode === 1 ? 9 : 3.5));
@@ -374,7 +406,7 @@ export class Ocean {
   // a player's mouth: swallow what fits, get hurt by what does not
   feed(p) { const mx = p.x + Math.cos(p.a)*p.len*0.36, my = p.y + Math.sin(p.a)*p.len*0.36, L = p.len, hi = (this.tick - p.lag) & 7;
     for (const n of p.near) { if (n.gone) continue; const nx = n.hX[hi], ny = n.hY[hi], dx = nx - mx, dy = ny - my, reach = L*0.33 + n.len*0.36; if (dx > reach + L || dx < -reach - L) continue; const K = SPECIES[n.sp].kind, d = Math.hypot(dx, dy), puffed = n.puff > 0 && n.puff < 2.9;
-      if (canEat(L, n.sp, n.len, puffed)) { if (d < reach) { n.gone = true; this.gain(p, n.sp === SP.fisher ? Math.max(n.len, L*0.5) : n.len, n.id, n.sp); } else if (d < reach*2.2) p.open = 3; continue; }
+      if (canEat(L, n.sp, n.len, puffed)) { if (d < reach) { n.gone = true; this.gain(p, n.sp === SP.fisher ? Math.max(n.len, L*0.5) : n.len, n.id, n.sp); if (n.tg && n.tg.role && n.tg.who === n && p.line <= 0) this.snatch(n.tg, p, false); } else if (d < reach*2.2) p.open = 3; continue; }
       if (p.inv > 0) continue; const body = Math.hypot(nx - p.x, ny - p.y);
       if ((K === 'jelly' || K === 'sting') && body < L*0.3 + n.len*0.42) { p.stun = 1.5; p.inv = 2.2; p.combo = 0; p.ev.push([2, 1, n.id, 0]); }
       else if (K === 'puffer' && puffed && body < L*0.3 + n.len*0.75) this.hurt(p, n, 2); }
@@ -396,39 +428,40 @@ export class Ocean {
       for (const q of this.P) if (q !== p && q.alive && Math.abs(q.x - p.x) < hx*1.2 + q.len && Math.abs(q.y - p.y) < hy*1.2 + q.len) out.push(q); }
     if (out.length > 170) { out.sort((a, b) => b.len - a.len); out.length = 170; }
     const bs = []; for (const B of BOATS) { const b = this.boats[B.i]; if (b.who === p || (Math.abs(B.x - p.x) < hx*1.3 + BOAT[B.k].len && p.y - hy*1.3 < B.deep + 4)) bs.push(B); }
-    for (const f of this.F) if ((f.alive || f.dead < 4) && (f === p || f.who === p || (Math.abs(f.bx - p.x) < hx*1.3 + TACKLE[f.tier].len && p.y - hy*1.3 < f.deep + 4))) bs.push(f);
+    for (const f of this.F) if ((f.alive || f.dead < 4) && (f === p || f.who === p || (Math.abs(f.bx - p.x) < hx*1.3 + GEAR.boat.len[f.gear.boat] && p.y - hy*1.3 < f.deep + 4))) bs.push(f);
     const ev = p.ev, buf = new ArrayBuffer(HEAD + out.length*12 + ev.length*6 + bs.length*20), v = new DataView(buf);
     v.setUint8(0, 1); v.setUint8(1, (p.alive ? 1 : 0) | (p.hid ? 4 : 0) | (p.dashing ? 8 : 0) | (p.open > 0 ? 16 : 0)); v.setUint16(2, p.seq & 65535, true); v.setUint32(4, this.tick, true);
-    let prog; if (p.role) { const a = TACKLE[p.tier].need, b = p.tier < TACKLE.length - 1 ? TACKLE[p.tier + 1].need : a; prog = b > a ? clamp((p.cm - a)/(b - a), 0, 1) : 1; } else { const next = p.stage < STAGES.length - 1 ? STAGE_LEN[p.stage + 1] : MAX_LEN, base = STAGE_LEN[p.stage]; prog = clamp((p.mass - base*base)/(next*next - base*base), 0, 1); }
-    const hooked = p.role && (p.st === 3 || p.st === 6) && p.who, fs = [p.x, p.y, p.role ? 0 : p.a, p.role ? 0 : p.v, p.len, p.role ? clamp(1 - p.cd, 0, 1) : p.dash, prog, Math.max(0, p.stun), Math.max(0, p.inv), Math.max(0, p.rest), p.kx, p.ky];
-    for (let i = 0; i < 12; i++) v.setFloat32(8 + i*4, fs[i], true); v.setUint8(71, bs.length); v.setFloat32(72, hooked && !p.whoN ? p.who.line : p.line, true); v.setFloat32(76, p.lx, true); v.setFloat32(80, p.ly, true); v.setFloat32(84, hooked && !p.whoN ? p.who.strain : p.strain, true); v.setFloat32(88, hooked && !p.whoN ? p.who.land : p.land, true);
+    let prog; if (p.role) { let c = 1e9; for (const k of GEAR_KEYS) { const q = GEAR[k].cost[p.gear[k] + 1]; if (q != null && q < c) c = q; } prog = c < 1e9 ? clamp(p.coins/c, 0, 1) : 1; } else { const next = p.stage < STAGES.length - 1 ? STAGE_LEN[p.stage + 1] : MAX_LEN, base = STAGE_LEN[p.stage]; prog = clamp((p.mass - base*base)/(next*next - base*base), 0, 1); }
+    const hooked = p.role && (p.st === 3 || p.st === 6) && p.who, hn = hooked && p.whoN ? p.who : null, hd = hn ? Math.hypot(hn.x - p.qx, hn.y + GEAR.boat.len[p.gear.boat]*0.3) : 0, fs = [p.x, p.y, p.role ? 0 : p.a, p.role ? 0 : p.v, p.len, p.role ? clamp(1 - p.cd, 0, 1) : p.dash, prog, Math.max(0, p.stun), Math.max(0, p.inv), Math.max(0, p.rest), p.kx, p.ky];
+    for (let i = 0; i < 12; i++) v.setFloat32(8 + i*4, fs[i], true); v.setUint8(71, bs.length); v.setFloat32(72, hn ? hd : hooked ? p.who.line : p.line, true); v.setFloat32(76, p.lx, true); v.setFloat32(80, p.ly, true); v.setFloat32(84, hn ? p.strain : hooked ? p.who.strain : p.strain, true); v.setFloat32(88, hn ? clamp(1 - (hd - 2 - hn.len*0.5)/Math.max(1, p.line0 - 2 - hn.len*0.5), 0, 1) : hooked ? p.who.land : p.land, true);
     v.setUint8(56, Math.max(0, p.hp)); v.setUint8(57, p.stage); v.setUint16(58, p.combo, true); v.setUint16(60, out.length, true); v.setUint16(62, ev.length, true); v.setUint32(64, p.score >>> 0, true); v.setUint16(68, Math.min(65535, p.eaten), true); v.setUint8(70, p.best);
-    v.setUint8(92, p.role); v.setUint8(93, p.role ? p.st : 0); v.setUint8(94, p.role ? p.bait : 0); v.setUint8(95, p.auto ? 1 : 0); v.setFloat32(96, p.role ? p.bx : 0, true); v.setFloat32(100, qs, true);
+    v.setUint8(92, p.role); v.setUint8(93, p.role ? p.st : 0); v.setUint8(94, p.role ? p.bait : 0); v.setUint8(95, (p.auto ? 1 : 0) | (p.role && p.run > 0 ? 2 : 0)); v.setFloat32(96, p.role ? p.bx : 0, true); v.setFloat32(100, qs, true);
+    if (p.role) { const g = p.gear; v.setUint32(104, p.coins >>> 0, true); v.setUint32(108, g.line | (g.reel << 4) | (g.boat << 8) | (g.rod << 12) | (g.sonar << 16) | (g.lure << 20), true); v.setUint8(112, p.bt); v.setUint8(113, p.live); v.setUint8(114, p.meat); }
     let o = HEAD;
-    for (const n of out) { const fl = (n.open > 0 ? 1 : 0) | (n.puff > 0 && n.puff < 2.9 ? 2 : 0) | (n.isP ? 4 : 0) | (n.mode === 2 && n.tg === p ? 8 : 0) | (n.inv > 0 ? 16 : 0) | (n.mode === 1 ? 32 : 0) | (n.isP && n.dashing ? 64 : 0) | (n.isP && n.hid ? 128 : 0);
+    for (const n of out) { const fl = (n.open > 0 ? 1 : 0) | (n.puff > 0 && n.puff < 2.9 ? 2 : 0) | (n.isP ? 4 : 0) | (n.mode === 2 && n.tg === p ? 8 : 0) | (n.inv > 0 ? 16 : 0) | (n.mode === 1 || (n.mode === 5 && n.run) ? 32 : 0) | (n.isP && n.dashing ? 64 : 0) | (n.isP && n.hid ? 128 : 0);
       v.setUint16(o, n.id, true); v.setUint8(o + 2, n.sp); v.setUint8(o + 3, fl); v.setInt16(o + 4, clamp(Math.round((n.x - p.x)/qs), -32767, 32767), true); v.setInt16(o + 6, clamp(Math.round((n.y - p.y)/qs), -32767, 32767), true); v.setUint16(o + 8, Math.min(65535, Math.round(n.len*500)), true);
       v.setUint8(o + 10, Math.round(((n.a % TAU) + TAU) % TAU/TAU*256) & 255); v.setUint8(o + 11, n.isP ? n.hp : Math.min(255, Math.round(n.v*8))); o += 12; }
     for (const e of ev) { v.setUint8(o, e[0]); v.setUint8(o + 1, e[1]); v.setUint16(o + 2, e[2], true); v.setUint16(o + 4, e[3], true); o += 6; }
-    for (const B of bs) { const f = B.role ? B : null, b = f || this.boats[B.i], K = f ? TACKLE[f.tier] : BOAT[B.k], st = f ? (f.alive ? f.st : 5) : b.st;
-      v.setUint16(o, f ? 0x8000 | f.id : B.i, true); v.setUint8(o + 2, st | (b.bait << 3) | (Math.min(7, Math.max(0, b.hp)) << 5)); v.setUint8(o + 3, (f ? K.art : B.k === 'ship' ? 1 : 0) | ((f ? f.side : B.side) < 0 ? 2 : 0) | (f ? 4 : 0)); v.setFloat32(o + 4, f ? f.bx : B.x, true); v.setFloat32(o + 8, f ? f.deep : B.deep, true);
-      v.setUint16(o + 12, Math.round(clamp(b.up, 0, 600)*100), true); v.setUint16(o + 14, b.who ? b.who.id : 0, true); v.setFloat32(o + 16, K.len, true); o += 20; }
+    for (const B of bs) { const f = B.role ? B : null, b = f || this.boats[B.i], st = f ? (f.alive ? f.st : 5) : b.st, blen = f ? GEAR.boat.len[f.gear.boat] : BOAT[B.k].len;
+      v.setUint16(o, f ? 0x8000 | f.id : B.i, true); v.setUint8(o + 2, st | (b.bait << 3) | (Math.min(7, Math.max(0, b.hp)) << 5)); v.setUint8(o + 3, (f ? GEAR.boat.art[f.gear.boat] : B.k === 'ship' ? 1 : 0) | ((f ? f.side : B.side) < 0 ? 2 : 0) | (f ? 4 | (f.bt << 3) | (f.gear.line << 5) : 0)); v.setFloat32(o + 4, f ? f.bx : B.x, true); v.setFloat32(o + 8, f ? f.deep : B.deep, true);
+      v.setUint16(o + 12, Math.round(clamp(b.up, 0, 600)*100), true); v.setUint16(o + 14, b.who ? b.who.id : 0, true); v.setFloat32(o + 16, blen, true); o += 20; }
     ev.length = 0; return buf; }
 }
 
-const HEAD = 104;
+const HEAD = 116;
 // Read what look() packed: { tick, seq, me: {...}, ents: [{ id, sp, fl, x, y, len, a, k }], ev: [[type, a, b, c]] }
 // ent flags: 1 mouth open, 2 puffed up, 4 a player, 8 hunting you, 16 cannot be hurt now, 32 fleeing, 64 dashing
 // events: [1, combo, id, points] ate · [2, why, id, thing] hurt (0 bitten, 1 stung by a jelly, 2 pricked, 3 urchin, 4 worm, 5 anemone, 6 fire coral) · [3, stage] grew into the next creature
 //         [4, byPlayer, id, species] eaten (species 250 urchin, 251 worm, 252 landed by a fisherman) · [5, 0, id] you ate a player
 //         [6, baitLeft, boat] bit the bait · [7, hullLeft, boat] bit a boat · [8, 0, boat] hooked · [9, why, boat] the line parted (0 you broke it, 1 you are too big for it, 2 the boat sank)
-//         to a fisherman: [10, baitLeft, id, byPlayer] a bite · [11, 0 missed | 1 a fish on | 2 a player on | 3 too big, id] the strike · [12, wasPlayer, id, species] landed · [13, tier] new tackle · [4, 1, id, 253] sunk
+//         to a fisherman: [10, baitLeft, id, byPlayer] a bite · [11, 0 missed | 1 a fish on | 2 a player on | 3 too big | 4 a hunter took the live bait and is on, id] the strike · [12, wasPlayer, id, species] landed · [13, gearIndex, level] bought · [9, 0 snapped | 3 line ran out | 4 the catch was eaten | 5 a hunter too big took it, …] · [4, 1, id, 253] sunk
 // boats: [{ i (a player's boat: 0x8000 + its id), st (0 waiting, 1 about to strike, 2 jerking, 3 playing a player, 4 no bait, 5 sunk, 6 a fish on), bait, hp, art, side, man, x, deep, up, who, len }]
 export function unpack(buf) { const v = new DataView(buf), fl = v.getUint8(1), f = (i) => v.getFloat32(8 + i*4, true);
-  const me = { alive: !!(fl & 1), hid: !!(fl & 4), dashing: !!(fl & 8), open: !!(fl & 16), x: f(0), y: f(1), a: f(2), v: f(3), len: f(4), dash: f(5), prog: f(6), stun: f(7), inv: f(8), rest: f(9), kx: f(10), ky: f(11), hp: v.getUint8(56), stage: v.getUint8(57), combo: v.getUint16(58, true), score: v.getUint32(64, true), eaten: v.getUint16(68, true), best: v.getUint8(70), line: v.getFloat32(72, true), lx: v.getFloat32(76, true), ly: v.getFloat32(80, true), strain: v.getFloat32(84, true), land: v.getFloat32(88, true), role: v.getUint8(92), fst: v.getUint8(93), bait: v.getUint8(94), auto: v.getUint8(95), bx: v.getFloat32(96, true) };
+  const me = { alive: !!(fl & 1), hid: !!(fl & 4), dashing: !!(fl & 8), open: !!(fl & 16), x: f(0), y: f(1), a: f(2), v: f(3), len: f(4), dash: f(5), prog: f(6), stun: f(7), inv: f(8), rest: f(9), kx: f(10), ky: f(11), hp: v.getUint8(56), stage: v.getUint8(57), combo: v.getUint16(58, true), score: v.getUint32(64, true), eaten: v.getUint16(68, true), best: v.getUint8(70), line: v.getFloat32(72, true), lx: v.getFloat32(76, true), ly: v.getFloat32(80, true), strain: v.getFloat32(84, true), land: v.getFloat32(88, true), role: v.getUint8(92), fst: v.getUint8(93), bait: v.getUint8(94), auto: v.getUint8(95) & 1, run: !!(v.getUint8(95) & 2), bx: v.getFloat32(96, true), coins: v.getUint32(104, true), gear: (() => { const q = v.getUint32(108, true); return { line: q & 15, reel: (q >> 4) & 15, boat: (q >> 8) & 15, rod: (q >> 12) & 15, sonar: (q >> 16) & 15, lure: (q >> 20) & 15 }; })(), bt: v.getUint8(112), live: v.getUint8(113), meat: v.getUint8(114) };
   const n = v.getUint16(60, true), ne = v.getUint16(62, true), nb = v.getUint8(71), ents = new Array(n), ev = [], boats = [], qs = v.getFloat32(100, true); let o = HEAD;
   for (let i = 0; i < n; i++) { ents[i] = { id: v.getUint16(o, true), sp: v.getUint8(o + 2), fl: v.getUint8(o + 3), x: me.x + v.getInt16(o + 4, true)*qs, y: me.y + v.getInt16(o + 6, true)*qs, len: v.getUint16(o + 8, true)/500, a: v.getUint8(o + 10)/256*TAU, k: v.getUint8(o + 11) }; o += 12; }
   for (let i = 0; i < ne; i++) { ev.push([v.getUint8(o), v.getUint8(o + 1), v.getUint16(o + 2, true), v.getUint16(o + 4, true)]); o += 6; }
-  for (let i = 0; i < nb; i++) { const f = v.getUint8(o + 2), k = v.getUint8(o + 3); boats.push({ i: v.getUint16(o, true), st: f & 7, bait: (f >> 3) & 3, hp: f >> 5, art: k & 1, side: k & 2 ? -1 : 1, man: !!(k & 4), x: v.getFloat32(o + 4, true), deep: v.getFloat32(o + 8, true), up: v.getUint16(o + 12, true)/100, who: v.getUint16(o + 14, true), len: v.getFloat32(o + 16, true) }); o += 20; }
+  for (let i = 0; i < nb; i++) { const f = v.getUint8(o + 2), k = v.getUint8(o + 3); boats.push({ i: v.getUint16(o, true), st: f & 7, bait: (f >> 3) & 3, hp: f >> 5, art: k & 1, side: k & 2 ? -1 : 1, man: !!(k & 4), bt: (k >> 3) & 3, bsz: k & 4 ? baitSize((k >> 3) & 3, k >> 5) : 0, x: v.getFloat32(o + 4, true), deep: v.getFloat32(o + 8, true), up: v.getUint16(o + 12, true)/100, who: v.getUint16(o + 14, true), len: v.getFloat32(o + 16, true) }); o += 20; }
   return { tick: v.getUint32(4, true), seq: v.getUint16(2, true), me, ents, ev, boats }; }
 
 // ---------- the phone's clock for showing what the server sends: a little behind, evenly, however unevenly it arrives
