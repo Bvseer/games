@@ -1,8 +1,8 @@
 // The phone's side: draws the ocean, reads the fingers, and talks either to the shared ocean on the server
 // or to a private one that runs right here when there is no connection.
 import * as THREE from 'three';
-import * as G from './sim.js?v=0.22';
-import { paint, paintDecor, HALF } from './art.js?v=0.22';
+import * as G from './sim.js?v=0.23';
+import { paint, painter, paintDecor, HALF } from './art.js?v=0.23';
 
 const $ = (id) => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI*2, lerp = (a, b, t) => a + (b - a)*t;
 const wrapA = (a) => { a %= TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
@@ -22,8 +22,18 @@ window.addEventListener('resize', resize); resize();
 
 const mkTex = (cv) => { const t = new THREE.CanvasTexture(cv); t.flipY = false; t.premultiplyAlpha = true; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; return t; };
 // Every sea has its own sheet of pictures: only its own creatures are on it, so each is drawn as large as the sheet allows.
-const artOf = (S) => S.art || S.id, sheetFor = (sea) => paint(4096, 1, 2048, new Set(G.SPECIES.filter((S) => (S.sea || 0) === sea).map(artOf).concat(['glow', 'bait', 'rod', 'skiff', 'ship', 'fisher'])));
-let SHEET = sheetFor(0), AT = G.SPECIES.map((S) => SHEET.at[artOf(S)]), GLOW = SHEET.at.glow, SEAI = 0;
+// And the sheet is made for the size the player is now. Whatever is about as long as the player is drawn about as large as the
+// player is on a good screen; what towers over it gets up to three times as many pixels across; what is a speck beside it, or is
+// too far from its size ever to be met, gets few. When the player has grown enough, a new sheet is painted a little every frame
+// and swapped in (see repaint): so a shark that fills the screen is sharp, and so is the fry that started it all.
+const artOf = (S) => S.art || S.id, keysOf = (sea) => new Set(G.SPECIES.filter((S) => (S.sea || 0) === sea).map(artOf).concat(['glow', 'bait', 'rod', 'skiff', 'ship', 'fisher']));
+const LOWMEM = (navigator.deviceMemory || 4) <= 2 || R.capabilities.maxTextureSize < 4096 || /[?&]flat=1/.test(location.search), TALL = LOWMEM ? 2048 : 3072;
+// (On the screen a player is some 200 pixels long, and a creature r times its length is r times that. A hunter is never met more
+//  than 3.2 times the player's length, anything else never more than 7 times: what is beyond that is only ever another player.)
+const LADDERS = new Set(); for (const S of G.SEAS) for (const id of S.ladder) LADDERS.add(id);
+const pxFor = (sea, L) => { const want = {}; for (const S of G.SPECIES) { if ((S.sea || 0) !== sea) continue; const r = S.len/L, k = artOf(S), met = r >= 0.05 && r <= (S.kind === 'pred' ? 3.3 : 7.3), w = met ? clamp(270*r, 120, 1400) : LADDERS.has(S.id) ? 200 : 110; if (!(want[k] > w)) want[k] = w; } return (k, px) => want[k] || px; };
+const sheetArgs = (sea, L) => [4096, LOWMEM ? 1 : 1.2, TALL, keysOf(sea), LOWMEM ? null : pxFor(sea, L)];
+let SHEETL = G.STAGE_LEN[0], SHEET = paint(...sheetArgs(0, SHEETL)), AT = G.SPECIES.map((S) => SHEET.at[artOf(S)]), GLOW = SHEET.at.glow, SEAI = 0, REPAINT = null;
 const DSHEET = paintDecor(1024), TEX = mkTex(SHEET.canvas), DTEX = mkTex(DSHEET.canvas), ANGLER = G.SPECIES.findIndex((S) => S.id === 'angler'), FISHER = G.SP.fisher;
 const UPDOWN = new Set(['dolphin', 'orca', 'sperm', 'leviathan', 'basilo', 'blue', 'fisher', 'ketos', 'leviath']), JET = new Set(['squid', 'gsquid', 'csquid', 'kraken']), OARS = new Set(['turtle', 'krono', 'elasmo', 'hydra', 'tiamat', 'aspido']);
 // how fast the tail beats (radians a second): the bigger, the slower — a fry three times a second, a two-metre fish one and a half,
@@ -278,7 +288,14 @@ if (HERE && $('toHub')) $('toHub').classList.remove('hide');   // on the bot's o
 const SWING = { drift: 0, jelly: 0, crab: 0.01, turtle: 0.015, giant: 0.022 };
 const mtr = (v) => { const m = v*G.UNIT; return m >= 10000 ? (m/1000).toFixed(1) + ' км' : Math.round(m) + ' м'; };
 // Make another sea the one that is played and drawn: its rules, its pictures, its seabed and its colours.
-function useSea(i) { i = clamp(i | 0, 0, G.SEAS.length - 1); G.use(i); if (i === SEAI) return; SEAI = i; SHEET = sheetFor(i); TEX.image = SHEET.canvas; TEX.needsUpdate = true; AT = G.SPECIES.map((S) => SHEET.at[artOf(S)]); GLOW = SHEET.at.glow;
+// put a freshly painted sheet in the place of the old one
+function wear(sheet, L) { const old = SHEET.canvas; SHEET = sheet; SHEETL = L; TEX.image = sheet.canvas; TEX.needsUpdate = true; AT = G.SPECIES.map((S) => SHEET.at[artOf(S)]); GLOW = SHEET.at.glow; if (old !== sheet.canvas) old.width = old.height = 0; ME.stage = -1; }
+// Is the sheet still right for a player of length L? If it is far off (the game has just begun with a grown fish), paint a new one
+// at once; if the player has merely outgrown it, paint one over the coming frames and swap it in when it is ready.
+function repaint(L, now) { if (LOWMEM || !(L > 0)) return; if (REPAINT && REPAINT.sea !== SEAI) REPAINT = null;
+  if (!REPAINT && (L > SHEETL*1.4 || L < SHEETL/1.6)) { if (now) { wear(paint(...sheetArgs(SEAI, L)), L); return; } REPAINT = painter(...sheetArgs(SEAI, L)); REPAINT.sea = SEAI; REPAINT.L = L; }
+  if (REPAINT && REPAINT.step(4)) { wear(REPAINT.sheet, REPAINT.L); REPAINT = null; } }
+function useSea(i) { i = clamp(i | 0, 0, G.SEAS.length - 1); G.use(i); if (i === SEAI) return; SEAI = i; REPAINT = null; wear(paint(...sheetArgs(i, G.STAGE_LEN[0])), G.STAGE_LEN[0]);
   U.uFl.value = G.FL; U.uMood.value.set(...MOOD[i]); DECOR_N = plantDecor(); paintMap(); ME.stage = -1; ME.zone = -1; ME.dp = ''; }
 // How many seas are open to this player. The first always is; the next opens to whoever has stood on the last rung of the one
 // before (here or in the shared ocean, which says so itself). On a preview page, where there is nothing to lose, all are open.
@@ -295,7 +312,7 @@ function ladder() { const el = $('ladder'); el.innerHTML = ''; G.STAGES.forEach(
   const sv = saved(), local = !HERE; $('goPlay').textContent = local && sv ? 'Продолжить: ' + G.SPECIES[G.STAGES[sv.stage]].ru + ' (' + (sv.stage + 1) + '/' + G.STAGES.length + ')' : 'Нырнуть'; { const sf = savedF(); $('goFish').textContent = sf ? 'Рыбак: ' + G.GEAR.boat.names[clamp(sf.gear.boat | 0, 0, 4)] + ' · 🪙 ' + sf.coins : 'Быть рыбаком'; }
   $('goSolo').textContent = sv && !local ? 'Свой океан: ' + G.SPECIES[G.STAGES[sv.stage]].ru + ' (' + (sv.stage + 1) + '/' + G.STAGES.length + ')' : 'Свой океан (без сети)'; $('goNew').classList.toggle('hide', !sv);
   const best = BESTS[SEAI]; $('rec').textContent = best.score ? 'Рекорд: ' + G.SPECIES[G.STAGES[clamp(best.stage, 0, G.STAGES.length - 1)]].ru + ' · ' + best.score + ' очков' : ''; seaBar(); }
-function start(kind, role) { ROLE = role ? 1 : 0; useSea(ROLE || SEAPICK >= seasOpen() ? 0 : SEAPICK); ME.F = null; audio(); if (LINK) LINK.close(); ENT.clear(); ROSTER.clear(); CLK = G.playClock(); ME.base = null; ME.tick = 0; ME.shown = false; ME.log.length = 0; ME.stage = -1; ME.zone = -1; ME.deadAt = 0; ME.ex = ME.ey = 0; lastScore = 0;
+function start(kind, role) { ROLE = role ? 1 : 0; ME.sheetOk = false; useSea(ROLE || SEAPICK >= seasOpen() ? 0 : SEAPICK); ME.F = null; audio(); if (LINK) LINK.close(); ENT.clear(); ROSTER.clear(); CLK = G.playClock(); ME.base = null; ME.tick = 0; ME.shown = false; ME.log.length = 0; ME.stage = -1; ME.zone = -1; ME.deadAt = 0; ME.ex = ME.ey = 0; lastScore = 0;
   const go = () => { RUN = true; $('menu').classList.add('hide'); $('over').classList.add('hide'); $('hud').classList.remove('hide'); $('pad').classList.remove('hide'); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); meT = ROLE ? 0 : 6; if (ROLE) hint(matchMedia('(pointer: coarse)').matches ? 'Палец влево-вправо — лодка, вверх-вниз — крючок. Кнопка — подсечь, когда клюёт' : 'A/D — лодка, W/S — крючок выше/глубже, пробел — подсечь, когда клюёт, и тянуть. Чем глубже крючок, тем рыба реже и дороже', 10); else if (SEAI) hint('Здесь всё в шесть раз больше. Киты — еда, а от тех, кто светится в темноте, уходи', 8); else hint(matchMedia('(pointer: coarse)').matches ? 'Веди пальцем — куда плыть. Ешь тех, кто меньше тебя' : 'Стрелки или WASD — плыть, пробел — рывок. Ешь тех, кто меньше тебя', 7); };
   if (kind === 'local') { LINK = localLink(ROLE); go(); $('net').textContent = ''; }
   else { $('net').textContent = 'Соединяюсь…'; LINK = netLink((why) => { if (RUN && LINK && LINK.kind === 'net') { home(); $('net').textContent = 'Связь с океаном потеряна (' + why + ')'; } else { $('net').textContent = 'Общий океан недоступен (' + why + ') — ныряю в свой'; start('local', ROLE); } }, ROLE); LINK.onOpen = () => { $('net').textContent = ''; go(); }; } }
@@ -322,6 +339,7 @@ function drawMap() { const c = $('map').getContext('2d'); c.drawImage(mapBg, 0, 
 let last = performance.now(), T = 0, mapT = 0, hudKey = '', warnEls = [], tagEls = [], meT = 0;
 const order = [];
 function frame(now) { requestAnimationFrame(frame); if (document.hidden) { last = now; return; } if (CAP && now - last < CAP) return; const dt = Math.min(0.1, (now - last)/1000), t0 = performance.now(); last = now; T += dt; U.uT.value = T;
+  if (RUN && ME.base) { repaint(ME.base.len, !ME.sheetOk); ME.sheetOk = true; }
   let n = 0;
   if (RUN && LINK) { LINK.step(dt, now); orders(now); predict(now, dt); const b = ME.base;
     if (b && ME.shown) { const p = ME.p, vh = G.viewH(p.len)*(VIEW.asp > 1.3 ? 0.62 : 1), k = 1 - Math.exp(-dt*1.6); VIEW.hh = lerp(VIEW.hh, vh/2, k); VIEW.hw = VIEW.hh*VIEW.asp;
@@ -370,4 +388,4 @@ function quality(dt, ms, n) { qT += dt; if (qT < 0) return; QF.push(dt); qMs += 
 $('ver').textContent = 'v' + G.VERSION; { let taps = 0, tapT = 0; $('ver').addEventListener('pointerdown', () => { const t = performance.now(); taps = t - tapT < 600 ? taps + 1 : 1; tapT = t; if (taps >= 3) { taps = 0; STATS = !STATS; store.set('gl_stats', STATS ? '1' : ''); $('stats').textContent = STATS ? 'считаю…' : ''; } }); }
 if (SEAPICK && SEAPICK < seasOpen()) useSea(SEAPICK); else SEAPICK = 0;
 ladder(); requestAnimationFrame(frame);
-window.__gl = { get SHEET() { return SHEET; }, get SEAI() { return SEAI; }, useSea, seasOpen, BITS, ROSTER, BST, G, VIEW, ME, ENT, CTL, start, cg, get LINK() { return LINK; }, R, get DECOR_N() { return DECOR_N; } };
+window.__gl = { get SHEET() { return SHEET; }, get SHEETL() { return SHEETL; }, get REPAINT() { return REPAINT; }, LOWMEM, get SEAI() { return SEAI; }, useSea, seasOpen, BITS, ROSTER, BST, G, VIEW, ME, ENT, CTL, start, cg, get LINK() { return LINK; }, R, get DECOR_N() { return DECOR_N; } };

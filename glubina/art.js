@@ -9,19 +9,28 @@ const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16), f = (v) => Mat
 function curve(pts) { return (x) => { let i = 0; while (i < pts.length - 2 && x > pts[i + 1][0]) i++; const a = pts[Math.max(0, i - 1)], b = pts[i], c = pts[i + 1], d = pts[Math.min(pts.length - 1, i + 2)], t = Math.max(0, Math.min(1, (x - b[0])/(c[0] - b[0] || 1)));
   const m1 = (c[1] - a[1])/((c[0] - a[0]) || 1)*(c[0] - b[0]), m2 = (d[1] - b[1])/((d[0] - b[0]) || 1)*(c[0] - b[0]), t2 = t*t, t3 = t2*t; return (2*t3 - 3*t2 + 1)*b[1] + (t3 - 2*t2 + t)*m1 + (-2*t3 + 3*t2)*c[1] + (t3 - t2)*m2; }; }
 
-function eye(c, x, y, r, o = {}) { r *= o.k ?? 0.62; const g = c.createRadialGradient(x, y, r*0.2, x, y, r); g.addColorStop(0, o.iris2 || shade(o.iris || '#c9c2a0', -0.25)); g.addColorStop(1, o.iris || '#c9c2a0'); c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
-  c.strokeStyle = 'rgba(10,14,20,0.7)'; c.lineWidth = r*0.14; c.stroke(); c.fillStyle = '#05070a'; c.beginPath(); c.arc(x + r*0.06, y, r*(o.pupil ?? 0.56), 0, TAU); c.fill(); c.fillStyle = 'rgba(255,255,255,0.85)'; c.beginPath(); c.arc(x - r*0.2, y + r*0.28, r*0.15, 0, TAU); c.fill(); }
+const sh = (col, k) => typeof col === 'string' && col[0] === '#' && col.length === 7 ? shade(col, k) : col;
+// An eye: it sits in a shadowed socket, its iris is streaked and darker at the rim, and the light comes from above.
+function eye(c, x, y, r, o = {}) { r *= o.k ?? 0.62; const ir = o.iris || '#c9c2a0';
+  let g = c.createRadialGradient(x, y, r*0.9, x, y, r*1.5); g.addColorStop(0, 'rgba(0,0,0,0.36)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.beginPath(); c.arc(x, y, r*1.5, 0, TAU); c.fill();
+  g = c.createRadialGradient(x, y, r*0.2, x, y, r); g.addColorStop(0, o.iris2 || sh(ir, -0.3)); g.addColorStop(0.72, ir); g.addColorStop(1, sh(ir, -0.5)); c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+  c.strokeStyle = 'rgba(0,0,0,0.2)'; c.lineWidth = r*0.05; for (let i = 0; i < 18; i++) { const a = i/18*TAU + 0.1; c.beginPath(); c.moveTo(x + Math.cos(a)*r*0.5, y + Math.sin(a)*r*0.5); c.lineTo(x + Math.cos(a)*r*0.93, y + Math.sin(a)*r*0.93); c.stroke(); }
+  c.strokeStyle = 'rgba(8,10,16,0.8)'; c.lineWidth = r*0.13; c.beginPath(); c.arc(x, y, r, 0, TAU); c.stroke(); c.fillStyle = '#05070a'; c.beginPath(); c.arc(x + r*0.06, y, r*(o.pupil ?? 0.56), 0, TAU); c.fill();
+  g = c.createLinearGradient(0, y + r, 0, y + r*0.1); g.addColorStop(0, 'rgba(0,0,0,0.4)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.beginPath(); c.arc(x, y, r*0.98, 0, TAU); c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.92)'; c.beginPath(); c.arc(x - r*0.24, y + r*0.3, r*0.17, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,255,255,0.32)'; c.beginPath(); c.arc(x + r*0.3, y - r*0.34, r*0.08, 0, TAU); c.fill(); }
 
 // The fish machine. P: h (half height), belly, peak, ped, tx, snout [x-shift of roundness], col {top, side, belly, fin, line}, tail, dorsal, anal, pect, pelvic, pattern, eye, mouth
 function fish(c, P, open) {
-  const H = P.h, B = P.belly ?? H, pk = P.peak ?? 0.14, ped = P.ped ?? 0.04, tx = P.tx ?? -0.3, sy = P.snoutY ?? 0, C = P.col, lw = P.lw ?? 0.0045, blunt = P.blunt ?? 0.5;
+  const H = P.h, B = P.belly ?? H, pk = P.peak ?? 0.14, ped = P.ped ?? 0.04, tx = P.tx ?? -0.3, sy = P.snoutY ?? 0, C = P.col, lw = P.lw ?? 0.0036, blunt = P.blunt ?? 0.5;
   const top = curve([[tx, ped], [tx + 0.07, ped*1.25 + H*0.12], [-0.1, H*0.8], [pk, H], [0.33, H*(0.62 + blunt*0.3)], [0.45, H*blunt*0.75 + sy], [0.5, sy + H*blunt*0.12]]);
   const bot = curve([[tx, -ped], [tx + 0.07, -ped*1.25 - B*0.12], [-0.1, -B*0.82], [pk, -B], [0.33, -B*(0.6 + blunt*0.3)], [0.45, -B*blunt*0.7 + sy], [0.5, sy - B*blunt*0.12]]);
   const body = () => { c.beginPath(); c.moveTo(tx, ped); for (let i = 1; i <= 36; i++) { const x = tx + (0.5 - tx)*i/36; c.lineTo(x, top(x)); } c.lineTo(0.505, sy); for (let i = 36; i >= 0; i--) { const x = tx + (0.5 - tx)*i/36; c.lineTo(x, bot(x)); } c.closePath(); };
   const fin = (pts, col, rays) => { let x0 = 9, x1 = -9, y0 = 9, y1 = -9; for (const q of pts) { const fx = q[q.length - 2], fy = q[q.length - 1]; x0 = Math.min(x0, fx); x1 = Math.max(x1, fx); y0 = Math.min(y0, fy); y1 = Math.max(y1, fy); }
-    c.globalAlpha = P.finA ?? 0.88; c.fillStyle = col || C.fin; c.strokeStyle = C.line; c.lineWidth = lw*0.9; c.lineJoin = 'round'; c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) { const p = pts[i]; if (p.length === 4) c.quadraticCurveTo(p[0], p[1], p[2], p[3]); else c.lineTo(p[0], p[1]); } c.closePath(); c.fill(); c.stroke(); c.globalAlpha = 1;
-    if (rays !== null && P.rays !== 0) { c.save(); c.clip(); c.strokeStyle = 'rgba(0,0,0,0.12)'; c.lineWidth = 0.0026; const a = pts[0], b = pts[pts.length - 1], mx = (a[0] + b[0])/2, my = (a[1] + b[1])/2; let far = a, fd = 0; for (const q of pts) { const fx = q[q.length - 2], fy = q[q.length - 1], d = (fx - mx)**2 + (fy - my)**2; if (d > fd) { fd = d; far = [fx, fy]; } } const n = 10, spread = Math.sqrt(fd)*0.9, nx = -(far[1] - my), ny = far[0] - mx, nl = Math.hypot(nx, ny) || 1;
-      for (let i = 0; i <= n; i++) { const t = i/n; c.beginPath(); c.moveTo(a[0] + (b[0] - a[0])*t, a[1] + (b[1] - a[1])*t); c.lineTo(far[0] + nx/nl*spread*(t - 0.5)*1.6 + (far[0] - mx)*0.3, far[1] + ny/nl*spread*(t - 0.5)*1.6 + (far[1] - my)*0.3); c.stroke(); } c.restore(); } };
+    const fa = pts[0], fb = pts[pts.length - 1], fmx = (fa[0] + fb[0])/2, fmy = (fa[1] + fb[1])/2; let ffar = fa, ffd = 0; for (const q of pts) { const fx = q[q.length - 2], fy = q[q.length - 1], d = (fx - fmx)**2 + (fy - fmy)**2; if (d > ffd) { ffd = d; ffar = [fx, fy]; } }
+    const base = col || C.fin; let paintF = base; if (ffd > 1e-6 && sh(base, 0) !== base) { const g = c.createLinearGradient(fmx, fmy, ffar[0], ffar[1]); g.addColorStop(0, shade(base, -0.24)); g.addColorStop(0.5, base); g.addColorStop(1, shade(base, 0.2)); paintF = g; }
+    c.globalAlpha = P.finA ?? 0.88; c.fillStyle = paintF; c.strokeStyle = C.line; c.lineWidth = lw*0.9; c.lineJoin = 'round'; c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) { const p = pts[i]; if (p.length === 4) c.quadraticCurveTo(p[0], p[1], p[2], p[3]); else c.lineTo(p[0], p[1]); } c.closePath(); c.fill(); c.stroke(); c.globalAlpha = 1;
+    if (rays !== null && P.rays !== 0) { c.save(); c.clip(); c.lineWidth = 0.002; const a = pts[0], b = pts[pts.length - 1], mx = (a[0] + b[0])/2, my = (a[1] + b[1])/2; let far = a, fd = 0; for (const q of pts) { const fx = q[q.length - 2], fy = q[q.length - 1], d = (fx - mx)**2 + (fy - my)**2; if (d > fd) { fd = d; far = [fx, fy]; } } const n = 18, spread = Math.sqrt(fd)*0.9, nx = -(far[1] - my), ny = far[0] - mx, nl = Math.hypot(nx, ny) || 1;
+      for (let i = 0; i <= n; i++) { const t = i/n; c.strokeStyle = i % 2 ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.15)'; c.beginPath(); c.moveTo(a[0] + (b[0] - a[0])*t, a[1] + (b[1] - a[1])*t); c.lineTo(far[0] + nx/nl*spread*(t - 0.5)*1.6 + (far[0] - mx)*0.3, far[1] + ny/nl*spread*(t - 0.5)*1.6 + (far[1] - my)*0.3); c.stroke(); } c.restore(); } };
   // ---- tail
   const T = P.tail || { kind: 'fork', h: H*0.9 }, th = T.h, tb = tx + 0.03;
   if (T.kind === 'fork') fin([[tb, ped], [-0.42, th*0.75, -0.5, th], [-0.46, th*0.3, -0.42 + (T.notch ?? 0), 0], [-0.46, -th*0.3, -0.5, -th], [-0.42, -th*0.75, tb, -ped]], T.col, [[tb, 0, -0.47, th*0.6], [tb, 0, -0.47, -th*0.6]]);
@@ -50,10 +59,21 @@ function fish(c, P, open) {
     else if (pat.kind === 'spots') { c.fillStyle = pat.col; let s = pat.seed || 7; const rnd = () => (s = (s*16807) % 2147483647)/2147483647; for (let i = 0; i < pat.n; i++) { const x = tx + 0.05 + rnd()*(0.42 - tx), y = (rnd()*2 - 1)*H*0.8 + (pat.up || 0); c.beginPath(); c.arc(x, y, (pat.r || 0.012)*(0.6 + rnd()*0.8), 0, TAU); c.fill(); } }
     else if (pat.kind === 'lines') { c.strokeStyle = pat.col; c.lineWidth = pat.w || 0.008; for (let i = 0; i < pat.n; i++) { const y = H*0.75 - i*(pat.gap || 0.03); c.beginPath(); for (let k = 0; k <= 20; k++) { const x = tx + (0.36 - tx)*k/20, yy = y*Math.sin(Math.PI*(0.12 + 0.76*k/20))**0.5 + Math.sin(x*40 + i)*(pat.wob || 0); k ? c.lineTo(x, yy) : c.moveTo(x, yy); } c.stroke(); } }
     if (pat.extra) pat.extra(c, top, bot); }
-  if (P.scales) { c.strokeStyle = 'rgba(0,0,0,' + (P.scaleA ?? 0.1) + ')'; c.lineWidth = 0.0022; const q = P.scales; for (let x = tx; x < 0.3; x += q) for (let y = -B, k = 0; y < H; y += q*0.62, k++) { c.beginPath(); c.arc(x + (k % 2)*q*0.5, y, q*0.52, -0.9, 0.9); c.stroke(); } }
+  const bony = P.rays !== 0, sq = P.scales ?? (bony && pk < 0.28 ? Math.max(0.012, Math.min(0.024, (H + B)*0.075)) : 0);
+  if (sq) { c.lineWidth = 0.002; for (let x = tx; x < 0.3; x += sq) for (let y = -B, k = 0; y < H; y += sq*0.62, k++) { const cx = x + (k % 2)*sq*0.5; c.strokeStyle = 'rgba(0,0,0,' + (P.scaleA ?? (P.scales ? 0.1 : 0.075)) + ')'; c.beginPath(); c.arc(cx, y, sq*0.52, -0.9, 0.9); c.stroke(); c.strokeStyle = 'rgba(255,255,255,0.07)'; c.beginPath(); c.arc(cx - sq*0.12, y, sq*0.52, -0.6, 0.6); c.stroke(); } }
+  // ---- skin: what makes it a body and not a flat shape
+  { let q = 7; for (const ch of String(C.side) + Math.round(H*1000)) q = (q*31 + ch.charCodeAt(0)) % 2147483647; const rnd = () => (q = (q*16807) % 2147483647)/2147483647;
+    // fine grain on a bony fish, soft dapples on the smooth skin of a shark or a whale
+    if (bony) for (let i = 0; i < 320; i++) { const x = tx + rnd()*(0.5 - tx), y = -B + rnd()*(H + B); c.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.07)'; c.fillRect(x, y, 0.004 + rnd()*0.005, 0.003 + rnd()*0.003); }
+    else for (let i = 0; i < 54; i++) { const x = tx + rnd()*(0.5 - tx), y = -B + rnd()*(H + B), r = 0.012 + rnd()*0.03, g = c.createRadialGradient(x, y, 0, x, y, r), d = rnd() < 0.55; g.addColorStop(0, d ? 'rgba(0,0,0,0.075)' : 'rgba(255,255,255,0.06)'); g.addColorStop(1, d ? 'rgba(0,0,0,0)' : 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(x - r, y - r, r*2, r*2); }
+    // light through the waves, rippling over the back
+    c.strokeStyle = 'rgba(255,255,255,0.06)'; c.lineCap = 'round'; for (let i = 0; i < 7; i++) { const x0 = tx + 0.06 + rnd()*(0.34 - tx), w = 0.06 + rnd()*0.1, y = H*(0.22 + rnd()*0.62); c.lineWidth = 0.007 + rnd()*0.009; c.beginPath(); c.moveTo(x0, y); c.bezierCurveTo(x0 + w*0.3, y + 0.02, x0 + w*0.6, y - 0.02, x0 + w, y + 0.006); c.stroke(); }
+    // the edge turns away from the eye: darker all round
+    const k = Math.max(0.25, Math.min(1.3, (H + B)/0.3)); c.strokeStyle = 'rgba(0,8,26,0.08)'; c.lineJoin = 'round'; for (const w of [0.075, 0.048, 0.024]) { c.lineWidth = w*k; body(); c.stroke(); } }
   if (P.lateral !== 0) { c.strokeStyle = 'rgba(0,0,0,0.16)'; c.lineWidth = 0.003; c.beginPath(); c.moveTo(tx + 0.02, 0.004); c.quadraticCurveTo(0.05, H*0.24, 0.26, H*0.2); c.stroke(); }
   // a soft light along the back and a darker underside line give the body its roundness
   const gl = c.createLinearGradient(0, H, 0, H*0.2); gl.addColorStop(0, 'rgba(255,255,255,0)'); gl.addColorStop(0.45, 'rgba(255,255,255,' + (P.gloss ?? 0.2) + ')'); gl.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gl; c.fillRect(-0.3, H*0.2, 0.75, H*0.8);
+  { const g2 = c.createLinearGradient(0, H*0.86, 0, H*0.62); g2.addColorStop(0, 'rgba(255,255,255,0)'); g2.addColorStop(0.5, 'rgba(255,255,255,' + (P.gloss ?? 0.2)*0.7 + ')'); g2.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g2; c.fillRect(-0.22, H*0.62, 0.6, H*0.24); }
   const gd = c.createLinearGradient(0, -B*0.45, 0, -B); gd.addColorStop(0, 'rgba(0,10,40,0)'); gd.addColorStop(1, 'rgba(0,10,40,0.22)'); c.fillStyle = gd; c.fillRect(-0.5, -B, 1, B*0.6);
   c.restore();
   // ---- mouth
@@ -67,7 +87,7 @@ function fish(c, P, open) {
       else if (M.show) { const y = my + (M.smile ?? -0.012)*0.6; c.beginPath(); c.moveTo(x - w, y); c.lineTo(x, y + (i % 2 ? -ts : ts)*0.8); c.lineTo(x + w, y); c.fill(); c.stroke(); } } }
   // ---- outline, gill, side fin, eye
   c.strokeStyle = C.line; c.lineWidth = lw; c.lineJoin = 'round'; if (!open) { body(); c.stroke(); } else { c.beginPath(); c.moveTo(0.47, top(0.47)); for (let i = 34; i >= 0; i--) { const x = tx + (0.5 - tx)*i/36; c.lineTo(x, top(x)); } for (let i = 0; i <= 33; i++) { const x = tx + (0.5 - tx)*i/36; c.lineTo(x, bot(x)); } c.stroke(); }
-  if (P.gill !== 0) { const gx = P.gill ?? 0.24; c.strokeStyle = 'rgba(0,0,0,0.26)'; c.lineWidth = 0.004; const n = P.gills || 1; for (let i = 0; i < n; i++) { c.beginPath(); c.moveTo(gx - i*0.028, H*0.42); c.quadraticCurveTo(gx - 0.035 - i*0.028, 0, gx - i*0.028 - 0.005, -B*(n > 1 ? 0.3 : 0.5)); c.stroke(); } }
+  if (P.gill !== 0) { const gx = P.gill ?? 0.24; const n = P.gills || 1; for (let i = 0; i < n; i++) { if (n === 1) { c.strokeStyle = 'rgba(0,0,0,0.07)'; c.lineWidth = 0.016; c.beginPath(); c.moveTo(gx - 0.008, H*0.4); c.quadraticCurveTo(gx - 0.043, 0, gx - 0.013, -B*0.48); c.stroke(); } c.strokeStyle = 'rgba(0,0,0,0.26)'; c.lineWidth = 0.0035; c.beginPath(); c.moveTo(gx - i*0.028, H*0.42); c.quadraticCurveTo(gx - 0.035 - i*0.028, 0, gx - i*0.028 - 0.005, -B*(n > 1 ? 0.3 : 0.5)); c.stroke(); } }
   if (P.pect) { const F = P.pect, y = F.y ?? -B*0.3; fin([[F.x, y + 0.012], [F.x - F.l*0.4, y + 0.02, F.x - F.l, y - F.l*(F.drop ?? 0.55)], [F.x - F.l*0.3, y - F.l*0.5, F.x + 0.01, y - 0.02]], F.col, F.rays === 0 ? null : [[F.x, y, F.x - F.l*0.8, y - F.l*0.4]]); }
   const E = P.eye || {}; eye(c, E.x ?? 0.36, (E.y ?? H*0.28) + sy, E.r ?? H*0.26, E);
   if (P.over) P.over(c, top, bot, open);
@@ -240,7 +260,7 @@ function turtle(c) { c.lineJoin = 'round'; const line = '#1e2410'; c.strokeStyle
   eye(c, 0.42, 0.018, 0.03, { iris: '#1a1a14', pupil: 0.7 }); c.strokeStyle = line; c.lineWidth = 0.005; c.beginPath(); c.moveTo(0.495, -0.012); c.lineTo(0.44, -0.03); c.stroke(); }
 
 // ---------- the list: who is painted how. box = half-height of the picture in body lengths; size = how many pixels wide
-const f2 = (k, box, px) => ({ box, px, two: 1, draw: (c, o) => fish(c, F[k], o) });
+const f2 = (k, box, px) => ({ box, px, two: 1, fish: 1, draw: (c, o) => fish(c, F[k], o) });
 // ---------- the deep and the ancient
 Object.assign(F, {
   viper: mk(F.barracuda, { h: 0.085, belly: 0.095, blunt: 0.7, col: { top: '#0e1418', side: '#1c2a30', belly: '#2c3c44', fin: '#162026', line: '#05080a' }, pattern: null, gloss: 0.1, eye: { x: 0.4, r: 0.034, y: 0.03, iris: '#9adac8', pupil: 0.5 }, mouth: { x: 0.3, y: -0.03, smile: 0.0, gape: 0.8, teeth: 6, ts: 0.05, show: true }, maw: '#12060a',
@@ -280,7 +300,7 @@ Object.assign(F, {
   snail: mk(F.eel, { h: 0.12, belly: 0.13, peak: 0.36, ped: 0.012, blunt: 0.4, tx: -0.46, col: { top: '#eec4cc', side: '#f6dade', belly: '#fff2f2', fin: '#e8b8c2', line: '#b08890' }, pattern: null, gloss: 0.35, gill: 0, eye: { x: 0.4, r: 0.016, y: 0.03, iris: '#1a1418', pupil: 0.7 }, mouth: { x: 0.44, y: -0.03, smile: 0.01, gape: 0.25, teeth: 0, show: true },
     over: (c) => { c.fillStyle = 'rgba(120,60,80,0.28)'; c.beginPath(); c.ellipse(0.16, -0.01, 0.1, 0.05, 0, 0, TAU); c.fill(); } }),
 });
-const f1 = (k, box, px) => ({ box, px, draw: (c) => fish(c, F[k], false) });
+const f1 = (k, box, px) => ({ box, px, fish: 1, draw: (c) => fish(c, F[k], false) });
 
 // a plesiosaur: a small head on a very long neck, a barrel of a body and four paddles
 function plesio(c, open) { const top = '#2e4a56', mid = '#4f7280', bel = '#dcdcc4', ln = '#101c22'; c.lineJoin = c.lineCap = 'round';
@@ -390,18 +410,30 @@ export const ART = {
   white: f2('white', 0.34, 448), gsquid: { box: 0.4, px: 416, two: 1, draw: (c, o) => squid(c, '#a8362e', '#3a0a0a', o) }, orca: f2('orca', 0.4, 448), basking: f2('basking', 0.34, 448), dunk: f2('dunk', 0.36, 480), megalodon: f2('megalodon', 0.38, 512), whalesh: f2('whalesh', 0.34, 448), basilo: f2('basilo', 0.16, 512),
   mosa: f2('mosa', 0.26, 512), sperm: f2('sperm', 0.3, 480), leeds: f2('leeds', 0.34, 448), leviathan: f2('leviathan', 0.32, 512), blue: { box: 0.22, px: 512, draw: (c) => fish(c, F.blue, false) },
 };
+// pictures that are light or glass, not skin: no grain on them
+const PLAIN = new Set(['glow', 'bait', 'rod', 'plankton', 'egg', 'jelly', 'medusa']);
+let GRAIN = null;
+function grain(c) { if (!GRAIN) { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d'), d = x.createImageData(128, 128); let q = 12345; for (let i = 0; i < 128*128; i++) { q = (q*16807) % 2147483647; const v = q/2147483647, w = v < 0.5 ? 0 : 255; d.data[i*4] = d.data[i*4 + 1] = d.data[i*4 + 2] = w; d.data[i*4 + 3] = Math.round(Math.abs(v - 0.5)*2*26); } x.putImageData(d, 0, 0); GRAIN = cv; } return c.createPattern(GRAIN, 'repeat'); }
 export const HALF = 0.56;   // every picture is this many body lengths to each side of the middle
 
-// Paint everything (or only the pictures named in `keys`) onto one sheet. Returns { canvas, at: { name: { u, v, w, h (0..1), u2 (the open-mouth picture), box } } }
-// (if everything does not fit at full size, it is all drawn a little smaller)
-export function paint(size = 4096, scale = 1, tall = 2048, keys = null) { for (let k = scale; k > 0.4; k *= 0.94) { try { const r = paint1(size, k, tall, keys); r.scale = k; return r; } catch (e) { if (!/too small/.test(e.message)) throw e; } } throw new Error('the sheet is too small'); }
-function paint1(size, scale, tall, keys) { const cv = document.createElement('canvas'); cv.width = size; cv.height = tall; const c = cv.getContext('2d'), at = {}; let x = 2, y = 2, row = 0;
-  const cells = []; for (const k in ART) { if (keys && !keys.has(k)) continue; const a = ART[k], w = Math.round(a.px*scale), h = Math.round(w*a.box/HALF); for (let f = 0; f < (a.two ? 2 : 1); f++) cells.push({ k, f, w, h }); }
-  cells.sort((a, b) => b.h - a.h);
-  for (const q of cells) { if (x + q.w + 2 > size) { x = 2; y += row + 4; row = 0; } if (y + q.h > tall) throw new Error('the sheet is too small'); row = Math.max(row, q.h); const a = ART[q.k];
-    c.save(); c.beginPath(); c.rect(x, y, q.w, q.h); c.clip(); c.translate(x + q.w/2, y + q.h/2); const s = q.w/(HALF*2); c.scale(s, -s); a.draw(c, !!q.f); c.restore();
-    const e = at[q.k] || (at[q.k] = { box: a.box, w: q.w/size, h: q.h/tall, pw: q.w, ph: q.h }); if (q.f) { e.u2 = x/size; e.v2 = y/tall; } else { e.u = x/size; e.v = y/tall; if (!a.two) { e.u2 = e.u; e.v2 = e.v; } } x += q.w + 4; }
-  return { canvas: cv, at }; }
+// Paint the pictures named in `keys` (all of them if none are named) onto one sheet.
+// Returns { canvas, at: { name: { u, v, w, h (0..1), u2 (the open-mouth picture), box } }, scale }.
+//   pxOf(name, px): how many pixels wide this picture is wanted (px is what the list above suggests). A creature that will be
+//   seen large gets many, one that will be a speck gets few; if all of it does not fit, everything is made a little smaller.
+// First the places are found without drawing anything, then each picture is drawn once.
+function layout(size, tall, scale, keys, pxOf) { const cells = []; for (const k in ART) { if (keys && !keys.has(k)) continue; const a = ART[k], w = Math.max(24, Math.round(Math.min(1500, pxOf ? pxOf(k, a.px) : a.px)*scale)), h = Math.max(4, Math.round(w*a.box/HALF)); for (let f = 0; f < (a.two ? 2 : 1); f++) cells.push({ k, f, w, h }); }
+  cells.sort((a, b) => b.h - a.h); let x = 2, y = 2, row = 0; for (const q of cells) { if (q.w + 4 > size) return null; if (x + q.w + 2 > size) { x = 2; y += row + 4; row = 0; } if (y + q.h > tall) return null; row = Math.max(row, q.h); q.x = x; q.y = y; x += q.w + 4; } return cells; }
+function fit(size, scale, tall, keys, pxOf) { for (let k = scale; k > 0.2; k *= 0.96) { const cells = layout(size, tall, k, keys, pxOf); if (cells) return [cells, k]; } throw new Error('the sheet is too small'); }
+function drawCell(c, q, size, tall, at) { const a = ART[q.k], x = q.x, y = q.y;
+  c.save(); c.beginPath(); c.rect(x, y, q.w, q.h); c.clip(); c.translate(x + q.w/2, y + q.h/2); const s = q.w/(HALF*2); c.scale(s, -s); a.draw(c, !!q.f);
+  // what the fish machine did not make gets its grain and its light from above here
+  if (!a.fish && !PLAIN.has(q.k)) { c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-atop'; c.fillStyle = grain(c); c.fillRect(x, y, q.w, q.h); const g = c.createLinearGradient(0, y, 0, y + q.h); g.addColorStop(0, 'rgba(255,255,255,0.07)'); g.addColorStop(0.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,8,26,0.12)'); c.fillStyle = g; c.fillRect(x, y, q.w, q.h); } c.restore();
+  const e = at[q.k] || (at[q.k] = { box: a.box, w: q.w/size, h: q.h/tall, pw: q.w, ph: q.h }); if (q.f) { e.u2 = x/size; e.v2 = y/tall; } else { e.u = x/size; e.v = y/tall; if (!a.two) { e.u2 = e.u; e.v2 = e.v; } } }
+export function paint(size = 4096, scale = 1, tall = 2048, keys = null, pxOf = null) { const P = painter(size, scale, tall, keys, pxOf); while (!P.step(1e9)) {} return P.sheet; }
+// The same, a little at a time: step(ms) draws for about that long and says whether the sheet is finished. So a new sheet can
+// be made while the game goes on, without a frame being lost.
+export function painter(size = 4096, scale = 1, tall = 2048, keys = null, pxOf = null) { const [cells, k] = fit(size, scale, tall, keys, pxOf), cv = document.createElement('canvas'); cv.width = size; cv.height = tall; const c = cv.getContext('2d'), at = {}; let i = 0;
+  const P = { sheet: { canvas: cv, at, scale: k }, done: false, step(ms) { const t0 = performance.now(); while (i < cells.length) { drawCell(c, cells[i++], size, tall, at); if (performance.now() - t0 >= ms) break; } P.done = i >= cells.length; return P.done; } }; return P; }
 
 // ---------- what grows and lies on the seabed. Each is drawn standing on y = 0, x from -0.5 to 0.5, and `tall` high.
 const R = (seed) => { let s = seed; return () => (s = (s*16807) % 2147483647)/2147483647; };
