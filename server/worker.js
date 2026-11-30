@@ -1,6 +1,8 @@
-// The shared ocean: a Durable Object that runs sim.js twenty times a second and tells every phone what is in its sight.
-// The same worker serves the game's files and answers the Telegram bot.
-import * as G from '../sim.js';
+// One bot with all the games. This worker serves the menu page and the games that live on this site, answers the bot,
+// and runs the shared ocean of «Глубина»: a Durable Object that steps sim.js twenty times a second and tells every phone
+// what is in its sight.
+import * as G from '../glubina/sim.js';
+import { GAMES, linkOf } from '../games.js';
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' };
 const json = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, CORS) });
@@ -9,7 +11,9 @@ const enc = new TextEncoder();
 async function hmac(key, msg) { const k = await crypto.subtle.importKey('raw', typeof key === 'string' ? enc.encode(key) : key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); return crypto.subtle.sign('HMAC', k, enc.encode(msg)); }
 function same(a, b) { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
 const FRESH = 7*24*3600, TICK = G.TICK_MS, KEEP = 7*24*3600*1000;
-const botName = (env) => env.BOT_NAME || 'GlubinaGameBot';
+// the bot's own username: asked from Telegram once and remembered for as long as this copy of the worker lives
+let BOT = null;
+async function botName(env) { if (env.BOT_NAME) return env.BOT_NAME; if (!BOT && env.BOT_TOKEN) { const r = await tg(env, 'getMe', {}); if (r && r.ok && r.result) BOT = r.result.username; } return BOT || ''; }
 const cleanName = (u) => String(u.first_name || u.username || 'Рыба').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Рыба';
 
 // who is asking: Telegram signs the data it hands to a Mini App with the bot's token.
@@ -72,19 +76,26 @@ export class Sea {
 }
 
 // ---- the bot ----------------------------------------------------------------
-async function telegram(env, request) {
+// In a private chat a button opens the page itself. In a group Telegram allows only links, so every game there is a link
+// to the bot's Mini App with the game's name in it: the menu page reads the name and goes straight to the game.
+async function telegram(env, request, origin) {
   if (!env.HOOK_SECRET || request.headers.get('X-Telegram-Bot-Api-Secret-Token') !== env.HOOK_SECRET) return new Response('no', { status: 403 });
   let up = null; try { up = await request.json(); } catch (e) { return new Response('ok'); }
   const m = up && up.message; if (!m || !m.chat || typeof m.text !== 'string') return new Response('ok');
-  const cmd = m.text.trim().split(/[\s@]/)[0].toLowerCase(), who = m.from ? cleanName(m.from) : '', play = { inline_keyboard: [[{ text: '🌊 Нырнуть', url: 'https://t.me/' + botName(env) + '?startapp=sea' }]] };
-  if (cmd === '/dive' || cmd === '/game' || cmd === '/play' || (cmd === '/start' && m.chat.type !== 'private')) await tg(env, 'sendMessage', { chat_id: m.chat.id, text: '🦈 ' + who + ' зовёт в океан! Все ныряют в одно море: начинаешь мальком, ешь тех, кто меньше, — и растёшь до вершины пищевой цепочки.', reply_markup: play });
-  else if (cmd === '/start' || cmd === '/help') await tg(env, 'sendMessage', { chat_id: m.chat.id, text: 'Ты малёк в большом океане. Ешь тех, кто меньше тебя, уходи от тех, кто больше, — и вырасти до вершины пищевой цепочки. В океане плавают и другие игроки.\n\nС друзьями: добавь меня в группу и напиши /dive.', reply_markup: play });
+  const cmd = m.text.trim().split(/[\s@]/)[0].toLowerCase(), who = m.from ? cleanName(m.from) : '', solo = m.chat.type === 'private', hub = await botName(env);
+  const btn = (g) => solo && g.path ? { text: g.emoji + ' ' + g.name, web_app: { url: origin + g.path } } : { text: g.emoji + ' ' + g.name, url: linkOf(g, hub) };
+  const rows = []; GAMES.forEach((g, i) => { if (i % 2) rows[rows.length - 1].push(btn(g)); else rows.push([btn(g)]); });
+  const sea = GAMES.find((g) => g.id === 'glubina');
+  if (cmd === '/dive') await tg(env, 'sendMessage', { chat_id: m.chat.id, text: '🦈 ' + who + ' зовёт в океан! Все ныряют в одно море: начинаешь мальком, ешь тех, кто меньше, и растёшь — или садишься в лодку и ловишь остальных.', reply_markup: { inline_keyboard: [[btn(sea)]] } });
+  else if (cmd === '/games' || cmd === '/game' || cmd === '/play' || (cmd === '/start' && !solo)) await tg(env, 'sendMessage', { chat_id: m.chat.id, text: (solo ? 'Во что играем?' : '🎮 ' + who + ' зовёт играть! Выбирайте игру:'), reply_markup: { inline_keyboard: rows } });
+  else if (cmd === '/start' || cmd === '/help') await tg(env, 'sendMessage', { chat_id: m.chat.id, text: 'Здесь все игры сразу — выбирай любую.\n\nС друзьями: добавь меня в группу и напиши /games. Сразу в океан — /dive.', reply_markup: { inline_keyboard: rows } });
   return new Response('ok');
 }
 async function setup(env, origin) {
   const hook = await tg(env, 'setWebhook', { url: origin + '/tg', secret_token: env.HOOK_SECRET, allowed_updates: ['message'] });
-  const cmds = await tg(env, 'setMyCommands', { commands: [{ command: 'dive', description: 'Позвать всех в океан' }, { command: 'help', description: 'Как играть' }] });
-  return { webhook: !!(hook && hook.ok), commands: !!(cmds && cmds.ok) };
+  const cmds = await tg(env, 'setMyCommands', { commands: [{ command: 'games', description: 'Все игры' }, { command: 'dive', description: 'Глубина: позвать всех в океан' }, { command: 'help', description: 'Что здесь есть' }] });
+  const menu = await tg(env, 'setChatMenuButton', { menu_button: { type: 'web_app', text: 'Игры', web_app: { url: origin + '/' } } });
+  return { bot: await botName(env), webhook: !!(hook && hook.ok), commands: !!(cmds && cmds.ok), button: !!(menu && menu.ok) };
 }
 
 export default {
@@ -95,9 +106,9 @@ export default {
       if (path === '/ws') { const me = await whoIs(url.searchParams.get('init'), env); if (!me) return json({ ok: false, err: 'auth' }, 401);
         const h = new Headers(request.headers); h.set('X-Uid', me.id); h.set('X-Name', encodeURIComponent(me.name)); h.set('X-Role', url.searchParams.get('role') === '1' ? '1' : '0');
         return env.SEAS.get(env.SEAS.idFromName('sea1')).fetch(new Request(request.url, { headers: h })); }
-      if (path === '/tg' && request.method === 'POST') return await telegram(env, request);
+      if (path === '/tg' && request.method === 'POST') return await telegram(env, request, url.origin);
       if (path === '/setup') { if (!env.HOOK_SECRET || url.searchParams.get('key') !== env.HOOK_SECRET) return json({ ok: false, err: 'key' }, 403); return json(Object.assign({ ok: true }, await setup(env, url.origin))); }
-      if (path === '/health') return json({ ok: true, name: 'Glubina', v: G.VERSION, seas: !!env.SEAS, token: !!env.BOT_TOKEN, key: !!env.HOOK_SECRET, guest: env.GUEST === '1' });
+      if (path === '/health') return json({ ok: true, name: 'Games', glubina: G.VERSION, games: GAMES.map((g) => g.id), bot: await botName(env), seas: !!env.SEAS, token: !!env.BOT_TOKEN, key: !!env.HOOK_SECRET, guest: env.GUEST === '1' });
       return json({ ok: false, err: 'path' }, 404);
     } catch (e) { return json({ ok: false, err: 'server', msg: String(e && e.message || e).slice(0, 200) }, 500); }
   },

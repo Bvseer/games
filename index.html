@@ -2,109 +2,62 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Глубина</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="color-scheme" content="dark">
+<title>Игры</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<script type="importmap">{ "imports": { "three": "./lib/three.module.js" } }</script>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #06243a; color: #fff; font: 15px/1.35 -apple-system, "SF Pro Text", Roboto, "Segoe UI", sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; overscroll-behavior: none; }
-  canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  html, body { margin: 0; min-height: 100%; background: #0e1116; color: #eef1f5; font: 16px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+  body { visibility: hidden; }
+  body.on { visibility: visible; }
+  main { max-width: 560px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + var(--tg-top, 0px) + 22px) 16px calc(env(safe-area-inset-bottom) + 28px); }
+  h1 { margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.02em; }
+  .sub { margin: 4px 0 20px; color: #98a2b0; font-size: 15px; }
+  #list { display: grid; gap: 12px; }
+  .game { display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 14px; width: 100%; padding: 12px 14px 12px 12px; border: 1px solid #ffffff12; border-radius: 18px; background: #171b22; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: transform .08s ease, background .15s ease; }
+  .game:active { transform: scale(0.985); background: #1c212a; }
+  .game.first { border-color: hsl(var(--h) 70% 55% / .55); background: linear-gradient(120deg, hsl(var(--h) 60% 22% / .55), #171b22 70%); }
+  .tile { width: 64px; height: 64px; border-radius: 16px; display: grid; place-items: center; font-size: 34px; background: linear-gradient(140deg, hsl(var(--h) 72% 46%), hsl(calc(var(--h) + 28) 70% 30%)); box-shadow: inset 0 1px 0 #ffffff30; }
+  .name { font-size: 18px; font-weight: 750; }
+  .about { margin-top: 2px; color: #a3adba; font-size: 14px; }
+  .go { padding: 9px 14px; border-radius: 999px; background: #ffffff14; font-size: 14px; font-weight: 700; white-space: nowrap; }
+  .game.first .go { background: hsl(var(--h) 80% 60%); color: #06202c; }
+  #call { display: block; width: 100%; margin-top: 18px; padding: 14px; border: 0; border-radius: 16px; background: #2b7fff; color: #fff; font: inherit; font-size: 16px; font-weight: 750; cursor: pointer; }
+  #call:active { background: #2168d6; }
   .hide { display: none !important; }
-  /* ---- the panel during play */
-  #hud { position: fixed; inset: 0; pointer-events: none; padding: calc(env(safe-area-inset-top) + var(--tg-top, 0px) + 8px) 10px 0; }
-  #top { display: flex; align-items: center; gap: 8px; }
-  .pic { width: 58px; height: 30px; flex: none; }
-  #grow { flex: 1; min-width: 0; }
-  #meName { font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 3px #0009; }
-  #meName small { font-weight: 500; opacity: .8; }
-  #bar { height: 8px; border-radius: 5px; background: #0006; overflow: hidden; margin-top: 3px; box-shadow: inset 0 0 0 1px #fff3; }
-  #barFill { height: 100%; width: 0; background: linear-gradient(90deg, #4fd2a0, #b6f06a); border-radius: 5px; transition: width .25s; }
-  #right { text-align: right; flex: none; text-shadow: 0 1px 3px #0009; }
-  #hearts { font-size: 15px; letter-spacing: 1px; } #hearts i { font-style: normal; opacity: .25; } #hearts i.on { opacity: 1; }
-  #score { font-weight: 700; font-variant-numeric: tabular-nums; }
-  #map { display: block; width: 100%; height: 44px; margin-top: 6px; border-radius: 6px; opacity: .85; }
-  #depth { font-size: 12px; font-weight: 600; opacity: .9; margin-top: 3px; text-shadow: 0 1px 3px #000c; font-variant-numeric: tabular-nums; }
-  #btns { position: absolute; right: 10px; top: calc(env(safe-area-inset-top) + var(--tg-top, 0px) + 122px); display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
-  #btns button { width: 36px; height: 36px; border-radius: 10px; border: 0; background: #0005; color: #fff; font-size: 16px; }
-  #toast { position: absolute; left: 0; right: 0; top: 24%; text-align: center; font-size: 22px; font-weight: 800; text-shadow: 0 2px 8px #000c; opacity: 0; transition: opacity .35s; padding: 0 16px; }
-  #toast.on { opacity: 1; } #toast small { display: block; font-size: 14px; font-weight: 600; opacity: .9; margin-top: 4px; } #toast canvas { display: block; margin: 0 auto 6px; width: 150px; height: 76px; }
-  #hint { position: absolute; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 150px); text-align: center; font-size: 14px; font-weight: 600; text-shadow: 0 1px 4px #000c; opacity: 0; transition: opacity .4s; }
-  #hint.on { opacity: .95; }
-  #hid { position: absolute; left: 0; right: 0; top: calc(env(safe-area-inset-top) + var(--tg-top, 0px) + 126px); text-align: center; font-size: 13px; font-weight: 700; color: #c8ffd8; text-shadow: 0 1px 4px #000c; }
-  #hook { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + var(--tg-top, 0px) + 150px); transform: translateX(-50%); width: min(78vw, 300px); text-align: center; font-size: 15px; font-weight: 800; color: #ffd0c0; text-shadow: 0 1px 4px #000c; }
-  #hook b { display: block; font-size: 22px; color: #fff; } #hook small { display: block; font-size: 11px; font-weight: 600; color: #fff; opacity: .9; text-align: left; margin: 5px 0 2px; }
-  #hook .hb { height: 9px; border-radius: 5px; background: #0007; overflow: hidden; box-shadow: inset 0 0 0 1px #fff3; } #hook .hb i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #4fd2a0, #b6f06a); } #hook .hb.r i { background: linear-gradient(90deg, #ff9a5a, #ff4a3a); }
-  #baits { position: absolute; left: 10px; bottom: calc(env(safe-area-inset-bottom) + 14px); display: flex; gap: 6px; pointer-events: auto; }
-  #baits button { position: relative; min-width: 62px; padding: 9px 6px 6px; border-radius: 12px; border: 1px solid #ffffff40; background: #06223ccc; color: #fff; font-size: 12px; font-weight: 700; }
-  #baits button b { position: absolute; left: 5px; top: 2px; font-size: 9px; opacity: .6; } #baits button i { display: block; font-style: normal; font-size: 11px; opacity: .8; } #baits button.on { background: #f0a04f; color: #2b1702; border-color: #fff; } #baits button.no { opacity: .4; }
-  #bShop { font-size: 18px; }
-  #shop { z-index: 30; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(92vw, 420px); max-height: 80vh; overflow: auto; background: #06223cf2; border: 1px solid #ffffff40; border-radius: 18px; padding: 14px; pointer-events: auto; box-shadow: 0 10px 40px #000a; }
-  #shop h3 { margin: 0 0 8px; font-size: 18px; display: flex; justify-content: space-between; align-items: center; } #shop h3 button { border: 0; background: #ffffff22; color: #fff; border-radius: 10px; width: 32px; height: 32px; font-size: 16px; }
-  #shop .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid #ffffff1a; font-size: 13px; } #shop .row small { opacity: .65; } #shop .row span { opacity: .9; font-size: 12px; } #shop .row u { color: #b6f06a; text-decoration: none; }
-  #shop .row button { flex: none; border: 0; border-radius: 12px; padding: 9px 12px; font-weight: 800; background: linear-gradient(#ffe2a8, #f0a04f); color: #3d2204; } #shop .row button:disabled { filter: grayscale(1); opacity: .5; } #shop .row em { opacity: .6; font-style: normal; font-size: 12px; }
-  #sonar { position: absolute; left: 10px; top: calc(env(safe-area-inset-top) + var(--tg-top, 0px) + 150px); width: 78px; height: 220px; border-radius: 10px; border: 1px solid #78ffc860; }
-  #hook.run b, #hook.run span { color: #ff6a4a; }
-  #me { position: absolute; transform: translate(-50%, -100%); font-size: 18px; color: #fff; text-shadow: 0 1px 4px #000c; pointer-events: none; }
-  #combo { position: absolute; left: 0; right: 0; top: 36%; text-align: center; font-size: 26px; font-weight: 900; color: #ffe27a; text-shadow: 0 2px 6px #000b; opacity: 0; transition: opacity .2s; }
-  #combo.on { opacity: 1; }
-  #vig { position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 90px 30px #c00000; opacity: 0; transition: opacity .25s; }
-  .pop { position: absolute; font-weight: 800; font-size: 15px; color: #d8ffb0; text-shadow: 0 1px 3px #000c; transform: translate(-50%, -50%); pointer-events: none; transition: transform .7s ease-out, opacity .7s ease-in; }
-  .tag { position: absolute; font-weight: 700; font-size: 12px; text-shadow: 0 1px 3px #000c; transform: translate(-50%, -100%); white-space: nowrap; pointer-events: none; }
-  .warn { position: absolute; width: 26px; height: 26px; margin: -13px; border-radius: 50%; background: #e02a2ad0; color: #fff; font-weight: 900; text-align: center; line-height: 26px; pointer-events: none; }
-  #pad { position: fixed; inset: 0; }
-  #stick { position: absolute; width: 110px; height: 110px; margin: -55px; border-radius: 50%; background: #ffffff18; box-shadow: inset 0 0 0 2px #fff4; pointer-events: none; }
-  #knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: #ffffffb0; }
-  #bDash { position: absolute; right: 18px; bottom: calc(env(safe-area-inset-bottom) + 34px); width: 86px; height: 86px; border-radius: 50%; border: 0; color: #fff; font-weight: 800; font-size: 13px; background: conic-gradient(#35c8ff calc(var(--g, 100)*1%), #0006 0); padding: 0; pointer-events: auto; }
-  #bDash span { position: absolute; inset: 6px; border-radius: 50%; background: #0a3a5ccc; display: flex; align-items: center; justify-content: center; flex-direction: column; line-height: 1.1; } #bDash b { font-size: 24px; }
-  #bDash.on span { background: #1f7fc0; }
-  /* ---- the menu and the cards */
-  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; background: linear-gradient(#04233dcc, #021223ee); text-align: center; overflow-y: auto; }
-  h1 { font-size: 44px; margin: 0 0 4px; letter-spacing: 1px; text-shadow: 0 3px 14px #000a; } .sub { opacity: .85; margin-bottom: 18px; max-width: 330px; }
-  .big.alt { background: linear-gradient(#ffe2a8, #f0a04f); color: #3d2204; }
-  .big { font-size: 19px; font-weight: 800; padding: 15px 34px; border-radius: 16px; border: 0; color: #04233d; background: linear-gradient(#aef3ff, #4fc6f0); box-shadow: 0 6px 18px #0008; min-width: 230px; margin: 5px; }
-  .ghost { font-size: 15px; font-weight: 700; padding: 11px 22px; border-radius: 13px; border: 0; color: #fff; background: #ffffff22; margin: 5px; min-width: 230px; }
-  #ladder { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; max-width: 520px; margin: 14px 0 6px; } #ladder canvas { width: 62px; height: 31px; opacity: .35; } #ladder canvas.on { opacity: 1; }
-  #rec { opacity: .85; font-size: 14px; margin-top: 6px; } #net { opacity: .7; font-size: 13px; margin-top: 10px; min-height: 18px; }
-  #ver { position: fixed; right: 8px; bottom: calc(env(safe-area-inset-bottom) + 6px); font-size: 11px; opacity: .5; padding: 6px; }
-  #stats { position: fixed; left: 0; right: 0; bottom: 2px; z-index: 50; text-align: center; font: 10px/1.2 ui-monospace, Menlo, monospace; text-shadow: 0 0 3px #000, 0 0 3px #000; pointer-events: none; padding: 0 6px; }
-  #oPic { width: 220px; height: 110px; } #oTitle { font-size: 26px; font-weight: 800; margin: 6px 0 2px; } #oRows { margin: 10px 0 14px; font-size: 16px; } #oRows b { font-variant-numeric: tabular-nums; }
+  .foot { margin-top: 16px; color: #6f7986; font-size: 13px; text-align: center; }
 </style>
 </head>
 <body>
-<canvas id="c"></canvas>
-<div id="pad" class="hide"><div id="stick" class="hide"><div id="knob"></div></div><button id="bDash"><span><b>💨</b>РЫВОК</span></button></div>
-<div id="vig"></div>
-<div id="hud" class="hide">
-  <div id="top"><canvas id="meImg" class="pic" width="174" height="90"></canvas>
-    <div id="grow"><div id="meName"></div><div id="bar"><div id="barFill"></div></div></div>
-    <canvas id="nextImg" class="pic" width="174" height="90"></canvas>
-    <div id="right"><div id="hearts"><i>❤</i><i>❤</i><i>❤</i></div><div id="score">0</div></div></div>
-  <canvas id="map" width="720" height="96"></canvas><div id="depth"></div>
-  <div id="btns"><button id="mute">🔊</button><button id="quit">✕</button><button id="bShop" class="hide" title="Снасти (B)">🛒</button></div>
-  <div id="baits" class="hide"><button></button><button></button><button></button><button></button></div>
-  <canvas id="sonar" class="hide" width="156" height="440"></canvas>
-  <div id="shop" class="hide"><h3><span>Снасти <small id="shopCoins"></small></span><button id="shopX">✕</button></h3><div id="shopRows"></div></div>
-  <div id="hid" class="hide">🪸 ты в укрытии — хищники не видят</div><div id="hook" class="hide"><b id="hkT">На крючке!</b><span id="hkD">плыви прочь от лодки, рывок рвёт леску</span><small id="hkA">леска рвётся</small><div class="hb r"><i id="hkS"></i></div><small id="hkB">рыбак вытягивает</small><div class="hb"><i id="hkL"></i></div></div><div id="me" style="display:none">▼</div><div id="toast"></div><div id="combo"></div><div id="hint"></div><div id="tags"></div>
-</div>
-<div id="menu" class="screen">
-  <h1>Глубина</h1>
-  <div class="sub">Ты малёк. Ешь тех, кто меньше, уходи от тех, кто больше — и вырасти до вершины пищевой цепочки.</div>
-  <button id="goPlay" class="big">Нырнуть</button>
-  <button id="goFish" class="big alt">Быть рыбаком</button>
-  <button id="goSolo" class="ghost">Свой океан (без сети)</button>
-  <button id="goNew" class="ghost hide">Начать заново с малька</button>
-  <div id="ladder"></div>
-  <div id="rec"></div><div id="net"></div>
-</div>
-<div id="over" class="screen hide">
-  <canvas id="oPic" width="440" height="220"></canvas>
-  <div id="oTitle"></div><div id="oSub" class="sub" style="margin-bottom:0"></div>
-  <div id="oRows"></div>
-  <button id="oAgain" class="big">Ещё раз</button>
-  <button id="oMenu" class="ghost">В меню</button>
-</div>
-<div id="ver"></div><div id="stats"></div>
-<script type="module" src="./game.js?v=0.21"></script>
+<main>
+  <h1>Игры</h1>
+  <div class="sub">Выбирай игру и зови друзей</div>
+  <div id="list"></div>
+  <button id="call" class="hide">Позвать друзей</button>
+  <div class="foot" id="foot"></div>
+</main>
+<script type="module">
+import { GAMES, linkOf } from './games.js?v=1';
+const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null, Q = new URLSearchParams(location.search);
+// A link to the bot can name a game: "glubina", or "glubina-<something for the game itself>". Then the list is skipped.
+const sp = (TG && TG.initDataUnsafe && TG.initDataUnsafe.start_param) || Q.get('tgWebAppStartParam') || Q.get('g') || '', cut = sp.indexOf('-'), slug = cut < 0 ? sp : sp.slice(0, cut), rest = cut < 0 ? '' : sp.slice(cut + 1);
+const named = GAMES.find((g) => g.id === slug), inside = (g, r) => g.path + (r ? '?sp=' + encodeURIComponent(r) : '');
+if (named && named.path && !Q.has('menu')) location.replace(inside(named, rest));
+else {
+  if (TG) { try { TG.ready(); TG.expand(); const top = () => document.documentElement.style.setProperty('--tg-top', ((TG.contentSafeAreaInset && TG.contentSafeAreaInset.top) || 0) + ((TG.safeAreaInset && TG.safeAreaInset.top) || 0) + 'px'); top(); TG.onEvent && TG.onEvent('contentSafeAreaChanged', top); TG.onEvent && TG.onEvent('safeAreaChanged', top); TG.setHeaderColor && TG.setHeaderColor('#0e1116'); TG.setBackgroundColor && TG.setBackgroundColor('#0e1116'); } catch (e) {} }
+  let hub = '';
+  const out = (url) => { if (TG && TG.openTelegramLink) { try { TG.openTelegramLink(url); return; } catch (e) {} } location.href = url; };
+  const play = (g) => { if (TG && TG.HapticFeedback) try { TG.HapticFeedback.impactOccurred('light'); } catch (e) {} if (g.path) location.href = inside(g, ''); else out(linkOf(g, hub)); };
+  const list = document.getElementById('list');
+  GAMES.forEach((g, i) => { const b = document.createElement('button'); b.className = 'game' + (i ? '' : ' first'); b.style.setProperty('--h', g.hue);
+    const tile = document.createElement('div'); tile.className = 'tile'; tile.textContent = g.emoji; const mid = document.createElement('div'), name = document.createElement('div'), about = document.createElement('div'), go = document.createElement('div');
+    name.className = 'name'; name.textContent = g.name; about.className = 'about'; about.textContent = g.about; mid.append(name, about); go.className = 'go'; go.textContent = 'Играть'; b.append(tile, mid, go); b.onclick = () => play(g); list.appendChild(b); });
+  document.body.classList.add('on');
+  // the bot's own name is known to the server only; with it, friends can be called here
+  fetch('/health').then((r) => r.json()).then((h) => { if (!h || !h.bot) return; hub = h.bot; const c = document.getElementById('call'); c.classList.remove('hide');
+    c.onclick = () => out('https://t.me/share/url?url=' + encodeURIComponent('https://t.me/' + hub + '?startapp') + '&text=' + encodeURIComponent('Все игры в одном боте — заходи, сыграем!')); }).catch(() => {});
+}
+</script>
 </body>
 </html>

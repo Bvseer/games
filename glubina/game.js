@@ -267,6 +267,7 @@ function place(r, pt) { const h = r.h; let i = h.length - 1; while (i > 0 && h[i
   const t = clamp((pt - a.t)/(b.t - a.t || 1), 0, 1); r.x = lerp(a.x, b.x, t); r.y = lerp(a.y, b.y, t); r.a = a.a + wrapA(b.a - a.a)*t; r.len = lerp(a.len, b.len, t); r.sp1 = Math.hypot(b.x - a.x, b.y - a.y)/((b.t - a.t || 1)*G.TICK); }
 
 const HERE = /workers\.dev$|^localhost$|^127\./.test(location.hostname);   // anywhere else (a preview page) there is no server: dive into the private ocean at once
+if (HERE && $('toHub')) $('toHub').classList.remove('hide');   // on the bot's own site the game is one of several: a way back to the list
 // ---------- screens
 const SWING = { drift: 0, jelly: 0, crab: 0.01, turtle: 0.015, giant: 0.022 };
 function ladder() { const el = $('ladder'); el.innerHTML = ''; G.STAGES.forEach((sp, i) => { const cv = document.createElement('canvas'); cv.width = 124; cv.height = 62; if (i <= best.stage) cv.className = 'on'; thumb(cv, sp, false); cv.title = G.SPECIES[sp].ru; el.appendChild(cv); });

@@ -3,7 +3,7 @@ name: Deploy worker
 on:
   push:
     branches: [main]
-    paths: ['server/**', 'sim.js', 'art.js', 'game.js', 'index.html', 'lib/**', 'test/**', 'wrangler.toml', '.assetsignore', '_headers', '.github/workflows/deploy.yml']
+    paths: ['server/**', 'glubina/**', 'games.js', 'index.html', 'test/**', 'wrangler.toml', '.assetsignore', '_headers', '.github/workflows/deploy.yml']
   workflow_dispatch:
     inputs:
       target:
@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check the server and the game rules
-        run: node --check server/worker.js && node test/sim.test.mjs
+        run: node --check server/worker.js && node test/sim.test.mjs && node test/bot.test.mjs
       - name: Deploy the test copy
         if: ${{ env.CF_TOKEN != '' && env.TARGET == 'test' }}
         uses: cloudflare/wrangler-action@v3

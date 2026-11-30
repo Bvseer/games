@@ -1,5 +1,5 @@
 // A robot plays the ocean: it must be able to climb the whole ladder, not too fast and not too slowly.
-import * as G from '../sim.js';
+import * as G from '../glubina/sim.js';
 let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.log('FAIL', m); } };
 // packing round trip
 { G.seed(3); const O = new G.Ocean(), p = O.join('a', 'A'); for (let i = 0; i < 200; i++) O.step(); const s = G.unpack(O.look(p)); ok(Math.abs(s.me.x - p.x) < 1e-3 && s.me.hp === p.hp && s.ents.length > 5, 'pack/unpack ' + s.ents.length); ok(s.ents.every((e) => e.sp < G.SPECIES.length && e.len > 0), 'ents sane'); console.log('in sight after 10 s:', s.ents.length, 'in the sea:', O.N.length); }
