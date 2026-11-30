@@ -1,8 +1,8 @@
 // The phone's side: draws the ocean, reads the fingers, and talks either to the shared ocean on the server
 // or to a private one that runs right here when there is no connection.
 import * as THREE from 'three';
-import * as G from './sim.js?v=0.21';
-import { paint, paintDecor, HALF } from './art.js?v=0.21';
+import * as G from './sim.js?v=0.22';
+import { paint, paintDecor, HALF } from './art.js?v=0.22';
 
 const $ = (id) => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI*2, lerp = (a, b, t) => a + (b - a)*t;
 const wrapA = (a) => { a %= TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
@@ -21,17 +21,20 @@ function resize() { const w = window.innerWidth, h = window.innerHeight; R.setPi
 window.addEventListener('resize', resize); resize();
 
 const mkTex = (cv) => { const t = new THREE.CanvasTexture(cv); t.flipY = false; t.premultiplyAlpha = true; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; return t; };
-const SHEET = paint(4096, 1, 2048), DSHEET = paintDecor(1024), TEX = mkTex(SHEET.canvas), DTEX = mkTex(DSHEET.canvas);
-const AT = G.SPECIES.map((S) => SHEET.at[S.id]), GLOW = SHEET.at.glow, ANGLER = G.SPECIES.findIndex((S) => S.id === 'angler'), FISHER = G.SP.fisher;
-const UPDOWN = new Set(['dolphin', 'orca', 'sperm', 'leviathan', 'basilo', 'blue', 'fisher']), JET = new Set(['squid', 'gsquid', 'csquid']), OARS = new Set(['turtle', 'krono', 'elasmo']);
+// Every sea has its own sheet of pictures: only its own creatures are on it, so each is drawn as large as the sheet allows.
+const artOf = (S) => S.art || S.id, sheetFor = (sea) => paint(4096, 1, 2048, new Set(G.SPECIES.filter((S) => (S.sea || 0) === sea).map(artOf).concat(['glow', 'bait', 'rod', 'skiff', 'ship', 'fisher'])));
+let SHEET = sheetFor(0), AT = G.SPECIES.map((S) => SHEET.at[artOf(S)]), GLOW = SHEET.at.glow, SEAI = 0;
+const DSHEET = paintDecor(1024), TEX = mkTex(SHEET.canvas), DTEX = mkTex(DSHEET.canvas), ANGLER = G.SPECIES.findIndex((S) => S.id === 'angler'), FISHER = G.SP.fisher;
+const UPDOWN = new Set(['dolphin', 'orca', 'sperm', 'leviathan', 'basilo', 'blue', 'fisher', 'ketos', 'leviath']), JET = new Set(['squid', 'gsquid', 'csquid', 'kraken']), OARS = new Set(['turtle', 'krono', 'elasmo', 'hydra', 'tiamat', 'aspido']);
 // how fast the tail beats (radians a second): the bigger, the slower — a fry three times a second, a two-metre fish one and a half,
 // a ten-metre shark less than once, a whale once in two seconds; lazily when drifting, harder in a dash
 const spin = (o, a, dt) => { const w = dt > 0 && o.pa != null ? clamp(wrapA(a - o.pa)/dt, -12, 12) : 0; o.pa = a; o.w = (o.w || 0) + (w - (o.w || 0))*Math.min(1, dt*12); return o.w; };
 const curl = (w, len, v) => clamp(0.5*w*len/Math.max(v, G.cruise(len)*0.45), -1.1, 1.1);
 const beat = (len, v) => 13.8*Math.pow(Math.max(0.1, len), -0.45)*(0.35 + 0.65*Math.min(1.6, v/G.cruise(len)));
-const WAY = G.SPECIES.map((S) => S.kind === 'drift' || S.kind === 'crab' || S.kind === 'jelly' ? 3 : JET.has(S.id) ? 2 : OARS.has(S.id) ? 4 : UPDOWN.has(S.id) ? 0 : 1);
+const WAY = G.SPECIES.map((S) => S.kind === 'drift' || S.kind === 'crab' || S.kind === 'jelly' ? 3 : JET.has(artOf(S)) ? 2 : OARS.has(artOf(S)) ? 4 : UPDOWN.has(artOf(S)) ? 0 : 1);
 const PRE = { side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation, transparent: true, depthTest: false, depthWrite: false };
-const U = { uT: { value: 0 }, uCam: { value: new THREE.Vector4() } };
+// uFl: the shape of the seabed in use · uMood: the first sea is seen as it is; another sea is washed with its own colour (rgb) this much (a)
+const U = { uT: { value: 0 }, uCam: { value: new THREE.Vector4() }, uFl: { value: G.FL }, uMood: { value: new THREE.Vector4(1, 1, 1, 0) } }, MOOD = [[1, 1, 1, 0], [1.3, 0.4, 0.74, 0.74]];
 
 // the water itself, the sky over it, the far hills and the seabed: one picture drawn straight onto the screen
 const D = (m) => (m*G.DEEP/256).toFixed(1);   // the light was tuned when the ocean was 256 m deep: it reaches as far down as before, in shares of the depth
@@ -43,7 +46,7 @@ const SEA = `
     vec3 c = mix(top, top*0.42 + vec3(0.0, 0.02, 0.07), smoothstep(0.0, ${D(75)}, d)); return mix(c, vec3(0.012, 0.034, 0.095), smoothstep(${D(60)}, ${D(235)}, d)); }`;
 const bg = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: U, depthTest: false, depthWrite: false,
   vertexShader: `varying vec2 vP; void main(){ vP = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
-  fragmentShader: `precision highp float; uniform vec4 uCam; uniform float uT; varying vec2 vP; ${SEA}
+  fragmentShader: `precision highp float; uniform vec4 uCam; uniform vec4 uMood; uniform float uT; varying vec2 vP; ${SEA}
     void main(){ float x = uCam.x + vP.x*uCam.z, d = uCam.y - vP.y*uCam.w, px = uCam.w*0.003;
       float wave = sin(x*0.9 + uT*1.3)*0.1 + sin(x*0.37 - uT*0.8)*0.16 + sin(x*0.11 + uT*0.4)*0.25;
       vec3 c;
@@ -57,21 +60,23 @@ const bg = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMateria
         if (d > f) { float sl = floorG(x + 0.5) - floorG(x - 0.5), t = (d - f)/sqrt(1.0 + sl*sl), z = x/${G.WW}.0; vec3 s = mix(vec3(0.86, 0.8, 0.62), vec3(0.6, 0.57, 0.5), smoothstep(0.18, 0.3, z)); s = mix(s, vec3(0.42, 0.38, 0.3), smoothstep(0.5, 0.6, z)); s = mix(s, vec3(0.22, 0.22, 0.26), smoothstep(0.76, 0.86, z));
           s *= 1.0 - 0.22*smoothstep(1.0, 3.0, abs(sl)); float n = vn(vec2(x, d)*1.7)*0.5 + vn(vec2(x, d)*6.0)*0.3 + vn(vec2(x*0.3, d*0.3))*0.4; s *= 0.78 + 0.3*n; s *= 1.0 - 0.55*smoothstep(0.0, 22.0, t); s += 0.1*exp(-t*2.5);
           float lit = 1.0 - 0.58*smoothstep(${D(25)}, ${D(215)}, d); c = mix(s*lit, waterAt(x, d), 0.22 + 0.25*smoothstep(${D(40)}, ${D(200)}, d)); } }
+      c = mix(c, dot(c, vec3(0.3, 0.5, 0.2))*uMood.rgb, uMood.a);
       gl_FragColor = vec4(c, 1.0); }` }));
 bg.frustumCulled = false; bg.renderOrder = 0; scene.add(bg);
 
 // ----- what stands on the seabed: one batch of stickers
 const hash = (n) => { const s = Math.sin(n*127.1 + 3.7)*43758.5453; return s - Math.floor(s); };
-function plantDecor() { const list = G.THINGS.map((t) => ({ a: DSHEET.at[t.k], x: t.x, y: t.y, w: t.w, h: t.h, sway: t.sway, ph: t.ph })).filter((d) => d.a);
+let DECOR = null;
+function plantDecor() { if (DECOR) { scene.remove(DECOR); DECOR.geometry.dispose(); DECOR.material.dispose(); DECOR = null; } const list = G.THINGS.map((t) => ({ a: DSHEET.at[t.k], x: t.x, y: t.y, w: t.w, h: t.h, sway: t.sway, ph: t.ph })).filter((d) => d.a);
   const n = list.length, g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1, 1, 6); q.translate(0, 0.5, 0); g.index = q.index; g.setAttribute('position', q.attributes.position);
   const A = new Float32Array(n*4), B = new Float32Array(n*4), C = new Float32Array(n*2); list.forEach((d, i) => { A.set([d.x, d.y, d.w, d.h], i*4); B.set([d.a.u, d.a.v, d.a.w, d.a.h], i*4); C.set([d.sway, d.ph], i*2); });
   g.setAttribute('iBox', new THREE.InstancedBufferAttribute(A, 4)); g.setAttribute('iUV', new THREE.InstancedBufferAttribute(B, 4)); g.setAttribute('iSway', new THREE.InstancedBufferAttribute(C, 2)); g.instanceCount = n;
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...U, uTex: { value: DTEX } }, ...PRE,
     vertexShader: `attribute vec4 iBox; attribute vec4 iUV; attribute vec2 iSway; uniform float uT; varying vec2 vUv; varying float vD;
       void main(){ float sw = sin(uT*0.9 + iSway.y + position.y*2.0)*iSway.x*position.y*position.y*iBox.w; vec2 w = vec2(iBox.x + position.x*iBox.z + sw, -iBox.y + position.y*iBox.w); vUv = vec2(iUV.x + (position.x + 0.5)*iUV.z, iUV.y + (1.0 - position.y)*iUV.w); vD = iBox.y - position.y*iBox.w; gl_Position = projectionMatrix*viewMatrix*vec4(w, 0.0, 1.0); }`,
-    fragmentShader: `precision highp float; uniform sampler2D uTex; varying vec2 vUv; varying float vD; void main(){ vec4 t = texture2D(uTex, vUv); float lit = 1.0 - 0.52*smoothstep(${D(25)}, ${D(215)}, vD); vec3 fog = vec3(0.03, 0.16, 0.3)*(1.0 - 0.6*smoothstep(${D(40)}, ${D(220)}, vD)); float fg = 0.2 + 0.14*smoothstep(${D(40)}, ${D(200)}, vD); gl_FragColor = vec4(mix(t.rgb*lit, fog*t.a, fg), t.a); }` }));
-  m.frustumCulled = false; m.renderOrder = 1; scene.add(m); return n; }
-const DECOR_N = plantDecor();
+    fragmentShader: `precision highp float; uniform sampler2D uTex; uniform vec4 uMood; varying vec2 vUv; varying float vD; void main(){ vec4 t = texture2D(uTex, vUv); float lit = 1.0 - 0.52*smoothstep(${D(25)}, ${D(215)}, vD); vec3 fog = vec3(0.03, 0.16, 0.3)*(1.0 - 0.6*smoothstep(${D(40)}, ${D(220)}, vD)); float fg = 0.2 + 0.14*smoothstep(${D(40)}, ${D(200)}, vD); vec3 c = mix(t.rgb*lit, fog*t.a, fg); gl_FragColor = vec4(mix(c, dot(c, vec3(0.3, 0.5, 0.2))*uMood.rgb, uMood.a*0.85), t.a); }` }));
+  m.frustumCulled = false; m.renderOrder = 1; scene.add(m); DECOR = m; return n; }
+let DECOR_N = plantDecor();
 
 // ----- everything that swims: one batch, refilled every frame
 const MAXD = 260, cg = new THREE.InstancedBufferGeometry(), cq = new THREE.PlaneGeometry(HALF*2, 2, 18, 4); cg.index = cq.index; cg.setAttribute('position', cq.attributes.position);
@@ -96,8 +101,8 @@ const swimmers = new THREE.Mesh(cg, new THREE.ShaderMaterial({ uniforms: { ...U,
       float kb = -aBend*fl, th = kb*x; if (abs(kb) > 0.002) { float cx = sin(th)/kb, cy = (1.0 - cos(th))/kb; x = cx - y*sin(th); y = cy + y*cos(th); }
       vec2 l = vec2(x, y*fl)*aPos.z;
       vec2 w = vec2(aPos.x + l.x*ca + l.y*sa, -aPos.y - l.x*sa + l.y*ca); vUv = vec2(aUV.x + (position.x/${(HALF*2).toFixed(2)} + 0.5)*aUV.z, aUV.y + (0.5 - position.y*0.5)*aUV.w); vD = aPos.y; vA = aFx.w; vT = aTint; gl_Position = projectionMatrix*viewMatrix*vec4(w, 0.0, 1.0); }`,
-  fragmentShader: `precision highp float; uniform sampler2D uTex; varying vec2 vUv; varying float vD; varying float vA; varying vec4 vT; varying float vS;
-    void main(){ vec4 t = texture2D(uTex, vUv); t.rgb *= 1.0 + vS; float lit = 1.0 - 0.36*smoothstep(${D(30)}, ${D(220)}, vD); vec3 fog = vec3(0.03, 0.17, 0.32)*(1.0 - 0.6*smoothstep(${D(40)}, ${D(220)}, vD)); float fg = 0.1 + 0.1*smoothstep(${D(40)}, ${D(200)}, vD);
+  fragmentShader: `precision highp float; uniform sampler2D uTex; uniform vec4 uMood; varying vec2 vUv; varying float vD; varying float vA; varying vec4 vT; varying float vS;
+    void main(){ vec4 t = texture2D(uTex, vUv); t.rgb *= 1.0 + vS; float lit = 1.0 - 0.36*smoothstep(${D(30)}, ${D(220)}, vD); vec3 fog = vec3(0.03, 0.17, 0.32)*(1.0 - 0.6*smoothstep(${D(40)}, ${D(220)}, vD)); float fg = 0.1 + 0.1*smoothstep(${D(40)}, ${D(200)}, vD); fog = mix(fog, vec3(0.16)*uMood.rgb, uMood.a);
       vec3 c = mix(t.rgb*lit, fog*t.a, fg); c = mix(c, vT.rgb*t.a, vT.a); gl_FragColor = vec4(c, t.a)*vA; }` }));
 swimmers.frustumCulled = false; swimmers.renderOrder = 3; scene.add(swimmers);
 
@@ -145,26 +150,26 @@ const SFX = { bite(big) { noise(0.09, 0.5, big ? 900 : 2200, 300); tone(big ? 16
 let LINK = null, CLK = G.playClock(), SEQ = 0;
 const ENT = new Map(), ROSTER = new Map();
 const ME = { dp: '', gulpT: 0, gulpS: 0, hooked: false, btnLab: 'РЫВОК', runs: false, F: null, in: { ax: 0, ay: 0 }, base: null, tick: 0, fresh: false, p: { x: 0, y: 0, a: 0, v: 0, len: 0.5, dash: 1, stun: 0, rest: 0, kx: 0, ky: 0, dashing: false }, sx: 0, sy: 0, sa: 0, ex: 0, ey: 0, log: [], phase: 0, open: 0, id: 0, stage: -1, zone: -1, hp: 3, flash: 0, deadAt: 0, shown: false };
-const SAVE = 'gl_run', WEEK = 7*24*3600*1000;
-function saved() { try { const v = JSON.parse(store.get(SAVE) || 'null'); return v && Date.now() - v.at < WEEK && v.stage >= 0 && v.stage < G.STAGES.length && (v.stage > 0 || v.mass > G.STAGE_LEN[0]**2 + 0.001) ? v : null; } catch (e) { return null; } }
+const WEEK = 7*24*3600*1000, sfx = () => SEAI ? String(SEAI + 1) : '', saveKey = () => 'gl_run' + sfx();   // the first sea keeps the names it always had
+function saved() { try { const v = JSON.parse(store.get(saveKey()) || 'null'); return v && Date.now() - v.at < WEEK && v.stage >= 0 && v.stage < G.STAGES.length && (v.stage > 0 || v.mass > G.STAGE_LEN[0]**2 + 0.001) ? v : null; } catch (e) { return null; } }
 const SAVEF = 'gl_fisher';
 function savedF() { try { const v = JSON.parse(store.get(SAVEF) || 'null'); return v && Date.now() - v.at < WEEK && v.gear && typeof v.coins === 'number' ? v : null; } catch (e) { return null; } }
-function localLink(role) { const O = new G.Ocean(), p = O.join('me', NAME, role ? 1 : 0); let acc = 0; ME.id = p.id;
+function localLink(role) { const O = new G.Ocean(SEAI), p = O.join('me', NAME, role ? 1 : 0); let acc = 0; ME.id = p.id;
   if (role) { const was = savedF(); if (was) { for (const k of G.GEAR_KEYS) p.gear[k] = clamp(was.gear[k] | 0, 0, G.GEAR[k].cost.length - 1); p.coins = Math.max(0, was.coins | 0); p.live = clamp(was.live | 0, 0, 5); p.meat = clamp(was.meat | 0, 0, 9); p.score = was.score | 0; p.caught = p.eaten = was.caught | 0; O.sail(p); }
     const keep = () => store.set(SAVEF, JSON.stringify({ at: Date.now(), gear: p.gear, coins: p.coins, live: p.live, meat: p.meat, score: p.score, caught: p.caught })); keepLocal = keep;
     return { kind: 'local', lead: 0, rtt: 0, O, p, step(dt, now) { acc = Math.min(acc + dt, 0.25); while (acc >= G.TICK) { acc -= G.TICK; O.step(); if (O.tick % 2 === 0 || p.ev.length) onLook(O.look(p), now); if (O.tick % 20 === 0) onRoster(O.roster()); if (O.tick % 40 === 0) keep(); } },
       order(seq, ax, ay, dash, lag) { O.order(p, seq, ax, ay, dash, lag, VIEW.asp); }, again() { O.sail(p); keep(); }, buy(k) { O.buy(p, k); keep(); }, bait(k) { O.baitSet(p, k); }, close() { keep(); keepLocal = null; } }; }
   const was = saved(); if (was) { O.rise(p, was.stage); p.mass = clamp(+was.mass || 0, p.mass, G.MAX_LEN**2); if (was.stage < G.STAGES.length - 1) p.mass = Math.min(p.mass, G.STAGE_LEN[was.stage + 1]**2*0.999); p.len = Math.sqrt(p.mass); p.score = was.score | 0; p.eaten = was.eaten | 0; p.best = Math.max(p.stage, was.best | 0); }
-  const keep = () => store.set(SAVE, JSON.stringify({ at: Date.now(), stage: p.alive ? p.stage : Math.max(0, p.stage - 1), mass: p.alive ? p.mass : 0, score: p.score, eaten: p.eaten, best: p.best })); keepLocal = keep;
+  const key = saveKey(), keep = () => store.set(key, JSON.stringify({ at: Date.now(), stage: p.alive ? p.stage : Math.max(0, p.stage - 1), mass: p.alive ? p.mass : 0, score: p.score, eaten: p.eaten, best: p.best })); keepLocal = keep;
   return { kind: 'local', lead: 0, rtt: 0, O, p, step(dt, now) { acc = Math.min(acc + dt, 0.25); while (acc >= G.TICK) { acc -= G.TICK; O.step(); if (O.tick % 2 === 0 || p.ev.length) onLook(O.look(p), now); if (O.tick % 20 === 0) onRoster(O.roster()); if (O.tick % 40 === 0) keep(); } },
     order(seq, ax, ay, dash, lag) { O.order(p, seq, ax, ay, dash, lag, VIEW.asp); }, again() { O.rise(p, Math.max(0, p.stage - 1)); keep(); }, close() { keep(); keepLocal = null; } }; }
 let keepLocal = null; for (const ev of ['pagehide', 'visibilitychange']) window.addEventListener(ev, () => { if (keepLocal) keepLocal(); });
 function netLink(onFail, role) { const proto = location.protocol === 'https:' ? 'wss:' : 'ws:', init = TG ? TG.initData : 'guest:' + (store.get('gl_guest') || (() => { const g = Math.random().toString(36).slice(2, 10); store.set('gl_guest', g); return g; })()) + ':' + NAME;
   const L = { kind: 'net', lead: 2, rtt: 120, rA: 1e9, rB: 1e9, rT: 0, ok: false, ws: null, pingT: 0, step(dt, now) { if (L.ok && now - L.pingT > 1500) { L.pingT = now; L.send({ t: 'p', c: now }); } },
     send(m) { if (L.ws && L.ws.readyState === 1) L.ws.send(JSON.stringify(m)); }, order(seq, ax, ay, dash, lag) { L.send({ t: 'o', s: seq, x: Math.round(ax*100), y: Math.round(ay*100), d: dash ? 1 : 0, l: lag, a: Math.round(VIEW.asp*100) }); }, again() { L.send({ t: 'again' }); }, buy(k) { L.send({ t: 'buy', k }); }, bait(k) { L.send({ t: 'bait', k }); }, close() { L.dead = true; try { L.ws.close(); } catch (e) {} } };
-  let ws; try { ws = new WebSocket(proto + '//' + location.host + '/ws?init=' + encodeURIComponent(init) + (role ? '&role=1' : '')); } catch (e) { setTimeout(() => onFail('нет связи'), 0); return L; } ws.binaryType = 'arraybuffer'; L.ws = ws; const timer = setTimeout(() => { if (!L.ok && !L.dead) { L.dead = true; try { ws.close(); } catch (e) {} onFail('сервер не отвечает'); } }, 6000);
+  let ws; try { ws = new WebSocket(proto + '//' + location.host + '/ws?init=' + encodeURIComponent(init) + (role ? '&role=1' : '') + (SEAI ? '&sea=' + SEAI : '')); } catch (e) { setTimeout(() => onFail('нет связи'), 0); return L; } ws.binaryType = 'arraybuffer'; L.ws = ws; const timer = setTimeout(() => { if (!L.ok && !L.dead) { L.dead = true; try { ws.close(); } catch (e) {} onFail('сервер не отвечает'); } }, 6000);
   ws.onmessage = (e) => { const now = performance.now(); if (typeof e.data !== 'string') return onLook(e.data, now); let m; try { m = JSON.parse(e.data); } catch (x) { return; }
-    if (m.t === 'hi') { L.ok = true; clearTimeout(timer); ME.id = m.id; if (m.v !== G.VERSION) { $('net').textContent = 'Вышла новая версия — обнови страницу'; } L.onOpen && L.onOpen(); } else if (m.t === 'r') onRoster(m.p); else if (m.t === 'q') { const r = now - m.c; if (now - L.rT > 6000) { L.rT = now; L.rB = L.rA; L.rA = 1e9; } if (r < L.rA) L.rA = r; L.rtt = Math.min(L.rA, L.rB); L.lead = clamp(L.rtt/G.TICK_MS + 0.5, 0.5, 10); } else if (m.t === 'no') { L.dead = true; clearTimeout(timer); onFail(m.why || 'не пустили'); } };
+    if (m.t === 'hi') { L.ok = true; clearTimeout(timer); ME.id = m.id; if (m.seas) opened(m.seas); if ((m.sea | 0) !== SEAI) { const asked = SEAI; useSea(m.sea | 0); setTimeout(() => toast('«' + G.SEAS[asked].ru + '» ещё закрыто<small>в общем океане дорасти до последней ступени — ' + G.SPECIES[G.SP[G.SEAS[asked - 1].ladder[G.topOf(asked - 1)]]].ru + '</small>', 5), 600); } if (m.v !== G.VERSION) { $('net').textContent = 'Вышла новая версия — обнови страницу'; } L.onOpen && L.onOpen(); } else if (m.t === 'r') onRoster(m.p); else if (m.t === 'q') { const r = now - m.c; if (now - L.rT > 6000) { L.rT = now; L.rB = L.rA; L.rA = 1e9; } if (r < L.rA) L.rA = r; L.rtt = Math.min(L.rA, L.rB); L.lead = clamp(L.rtt/G.TICK_MS + 0.5, 0.5, 10); } else if (m.t === 'no') { L.dead = true; clearTimeout(timer); onFail(m.why || 'не пустили'); } };
   ws.onclose = () => { clearTimeout(timer); if (!L.dead) { L.dead = true; onFail(L.ok ? 'связь оборвалась' : 'нет связи'); } }; return L; }
 function onRoster(list) { ROSTER.clear(); for (const r of list) ROSTER.set(r[0], { name: r[1], stage: r[2], score: r[3], x: r[4], y: r[5], alive: r[6], role: r[7] || 0 }); }
 function onLook(buf, now) { const s = G.unpack(buf); if (CLK.off == null || s.tick < ME.tick - 40) { CLK = G.playClock(); ENT.clear(); } G.clockHeard(CLK, s.tick, now); if (s.tick < ME.tick) return;
@@ -184,7 +189,7 @@ function bits(n, dt, mine) { for (let i = BITS.length - 1; i >= 0; i--) { const 
     cA.set([x, y, m.len*sc, ang], n*4); cB.set([a.u, a.v, a.w, a.h], n*4); cC.set([m.phase, WAY[m.sp] + (WAY[m.sp] === 3 ? 0 : 0.075*hs), a.box*hs, al], n*4); cD.set([0, 0, 0, 0], n*4); cE[n*2] = 0; cE[n*2 + 1] = 0; n++; } return n; }
 // the lump: it starts behind the head and runs towards the belly, swelling and settling
 function lump(o, dt, n) { if (o.gulpT > 0) { o.gulpT -= dt; const k = 1 - Math.max(0, o.gulpT)/GULP; cE[n*2] = 0.3 - 0.4*k; cE[n*2 + 1] = (o.gulpS || 0.15)*Math.sin(Math.PI*Math.min(1, k)); } else { cE[n*2] = 0; cE[n*2 + 1] = 0; } }
-let RUN = false, shake = 0, toastT = 0, hintT = 0, comboT = 0, best = { stage: +(store.get('gl_stage') || 0), score: +(store.get('gl_score') || 0) }, lastScore = 0, killer = '';
+let RUN = false, shake = 0, toastT = 0, hintT = 0, comboT = 0, BESTS = G.SEAS.map((_, i) => ({ stage: +(store.get('gl_stage' + (i ? i + 1 : '')) || 0), score: +(store.get('gl_score' + (i ? i + 1 : '')) || 0) })), lastScore = 0, killer = '';
 function thumb(cv, sp, open) { const c = cv.getContext('2d'), a = AT[sp]; c.clearRect(0, 0, cv.width, cv.height); if (!a) return; const W = SHEET.canvas.width, H = SHEET.canvas.height, sw = a.w*W, sh = a.h*H, k = Math.min(cv.width/sw, cv.height/sh); c.drawImage(SHEET.canvas, (open ? a.u2 : a.u)*W, (open ? a.v2 : a.v)*H, sw, sh, (cv.width - sw*k)/2, (cv.height - sh*k)/2, sw*k, sh*k); }
 function toast(html, t = 2.4) { const el = $('toast'); el.innerHTML = html; el.classList.add('on'); toastT = t; return el; }
 function hint(text, t = 5) { const el = $('hint'); el.textContent = text; el.classList.add('on'); hintT = t; }
@@ -212,6 +217,7 @@ function happen(s) { if (s.me.role) return happenF(s); for (const e of s.ev) { c
     if (e[0] === 1) { const x = who ? who.x : ME.sx, y = who ? who.y : ME.sy, big = who && who.len > ME.p.len*0.45; if (who) swallow(who, ME); else { puff(x, y, 4, ME.p.len*0.5); ME.open = Math.max(ME.open, 0.22); } pop(x, y, '+' + e[3]); SFX.bite(ME.p.len > 4); if (big) shake = Math.max(shake, 0.25); if (e[1] >= 3) { const c = $('combo'); c.textContent = 'x' + e[1]; c.classList.add('on'); comboT = 1.2; } if (who) ENT.delete(e[2]); }
     else if (e[0] === 2) { ME.flash = 0.5; shake = 0.7; const th = e[1] >= 3 ? G.THINGS[e[3]] : null; if (th) puff(th.x, th.y - th.h*0.6, 8, Math.max(0.5, ME.p.len*0.5));
       if (e[1] === 1 || e[1] === 5 || e[1] === 6) { SFX.sting(); hint(e[1] === 1 ? 'Медуза жжётся! Её можно есть, только когда вырастешь' : 'Актиния жалит всех, кроме рыбы-клоуна — ему она дом. Кораллы и водоросли безопасны', 3.5); } else { SFX.hurt(); if (e[1] === 3) hint('Морской ёж! Не задевай иглы', 3); if (e[1] === 4) hint('Червь-боббит прячется в песке и хватает тех, кто проплывает над ним', 4); if (e[1] === 0 && ME.p.len < 2.5) hint('Спрячься в кораллах или водорослях — хищник тебя потеряет', 4); $('vig').style.opacity = 0.85; setTimeout(() => { $('vig').style.opacity = 0; }, 260); } if (TG && TG.HapticFeedback) try { TG.HapticFeedback.impactOccurred('heavy'); } catch (x) {} }
+    else if (e[0] === 15) { opened(e[1] + 1); const el = toast('Открыт новый океан!<small>«' + G.SEAS[e[1]].ru + '» — больше, глубже и опаснее. Выбери его в меню</small>', 7); SFX.grow(); }
     else if (e[0] === 3) { const S = G.SPECIES[G.STAGES[e[1]]]; const el = toast('<canvas width="300" height="152"></canvas>Ты теперь — ' + S.ru + '!<small>ступень ' + (e[1] + 1) + ' из ' + G.STAGES.length + '</small>', 3); thumb(el.querySelector('canvas'), S.i, false); SFX.grow(); puff(ME.sx, ME.sy, 26, ME.p.len*1.6); if (TG && TG.HapticFeedback) try { TG.HapticFeedback.notificationOccurred('success'); } catch (x) {} }
     else if (e[0] === 4) { const S = G.SPECIES[e[3]] || { ru: e[3] === 250 ? 'морской ёж' : e[3] === 251 ? 'червь-боббит' : e[3] === 252 ? 'рыбак' : 'кто-то' }, pl = e[1] ? ROSTER.get(e[2]) : null; killer = pl ? pl.name + ' (' + S.ru + ')' : S.ru; ME.killSp = e[3]; ME.deadAt = performance.now(); SFX.over(); }
     else if (e[0] === 6) { const mx = ME.sx + Math.cos(ME.sa)*ME.p.len*0.4, my = ME.sy + Math.sin(ME.sa)*ME.p.len*0.4; puff(mx, my, 5, Math.max(0.3, ME.p.len*0.3), 1, 1.4); ME.open = Math.max(ME.open, 0.2); if (!e[1]) hint('Наживка съедена! Рыбак насадит новую', 3); else if (e[1] === 2) hint('Уходи от крючка — сейчас подсекут! Потом вернись за следующим куском', 4); }
@@ -270,31 +276,47 @@ const HERE = /workers\.dev$|^localhost$|^127\./.test(location.hostname);   // an
 if (HERE && $('toHub')) $('toHub').classList.remove('hide');   // on the bot's own site the game is one of several: a way back to the list
 // ---------- screens
 const SWING = { drift: 0, jelly: 0, crab: 0.01, turtle: 0.015, giant: 0.022 };
-function ladder() { const el = $('ladder'); el.innerHTML = ''; G.STAGES.forEach((sp, i) => { const cv = document.createElement('canvas'); cv.width = 124; cv.height = 62; if (i <= best.stage) cv.className = 'on'; thumb(cv, sp, false); cv.title = G.SPECIES[sp].ru; el.appendChild(cv); });
+const mtr = (v) => { const m = v*G.UNIT; return m >= 10000 ? (m/1000).toFixed(1) + ' км' : Math.round(m) + ' м'; };
+// Make another sea the one that is played and drawn: its rules, its pictures, its seabed and its colours.
+function useSea(i) { i = clamp(i | 0, 0, G.SEAS.length - 1); G.use(i); if (i === SEAI) return; SEAI = i; SHEET = sheetFor(i); TEX.image = SHEET.canvas; TEX.needsUpdate = true; AT = G.SPECIES.map((S) => SHEET.at[artOf(S)]); GLOW = SHEET.at.glow;
+  U.uFl.value = G.FL; U.uMood.value.set(...MOOD[i]); DECOR_N = plantDecor(); paintMap(); ME.stage = -1; ME.zone = -1; ME.dp = ''; }
+// How many seas are open to this player. The first always is; the next opens to whoever has stood on the last rung of the one
+// before (here or in the shared ocean, which says so itself). On a preview page, where there is nothing to lose, all are open.
+const PEEK = !/workers\.dev$|^localhost$|^127\./.test(location.hostname) || /[?&]peek=1/.test(location.search);
+function opened(n) { if (n > +(store.get('gl_seas') || 1)) store.set('gl_seas', String(n)); }
+const seasOpen = () => { let n = clamp(+(store.get('gl_seas') || 1), 1, G.SEAS.length); while (n < G.SEAS.length && BESTS[n - 1].stage >= G.topOf(n - 1)) n++; return PEEK ? G.SEAS.length : n; };
+let SEAPICK = clamp(+(store.get('gl_sea') || 0), 0, G.SEAS.length - 1);
+const ABOUT = ['Ты малёк. Ешь тех, кто меньше, уходи от тех, кто больше — и вырасти до вершины пищевой цепочки.', 'Ты ихтиотитан — и здесь ты снова мелочь. Киты тут закуска, а охотятся те, о ком моряки рассказывали шёпотом. Дорасти до Ёрмунганда.'];
+function seaBar() { const el = $('seas'); if (!el) return; const open = seasOpen(); if (SEAPICK >= open) SEAPICK = 0; el.innerHTML = ''; el.classList.toggle('hide', G.SEAS.length < 2);
+  G.SEAS.forEach((S, i) => { const b = document.createElement('button'); b.className = (i === SEAPICK ? 'on' : '') + (i >= open ? ' lock' : ''); b.textContent = ['🌊', '🐉'][i] + ' ' + S.ru + (i >= open ? ' 🔒' : '');
+    b.onclick = () => { if (i >= open) { $('net').textContent = 'Дорасти в «' + G.SEAS[i - 1].ru + '» до последней ступени — ' + G.SPECIES[G.SP[G.SEAS[i - 1].ladder[G.topOf(i - 1)]]].ru + ' — и «' + S.ru + '» откроется'; return; } if (i === SEAPICK) return; SEAPICK = i; store.set('gl_sea', String(i)); $('net').textContent = ''; useSea(i); ladder(); }; el.appendChild(b); });
+  $('menuSub').textContent = ABOUT[SEAPICK] || ABOUT[0]; $('goFish').classList.toggle('hide', SEAPICK > 0); }
+function ladder() { const el = $('ladder'); el.innerHTML = ''; G.STAGES.forEach((sp, i) => { const cv = document.createElement('canvas'); cv.width = 124; cv.height = 62; if (i <= BESTS[SEAI].stage) cv.className = 'on'; thumb(cv, sp, false); cv.title = G.SPECIES[sp].ru; el.appendChild(cv); });
   const sv = saved(), local = !HERE; $('goPlay').textContent = local && sv ? 'Продолжить: ' + G.SPECIES[G.STAGES[sv.stage]].ru + ' (' + (sv.stage + 1) + '/' + G.STAGES.length + ')' : 'Нырнуть'; { const sf = savedF(); $('goFish').textContent = sf ? 'Рыбак: ' + G.GEAR.boat.names[clamp(sf.gear.boat | 0, 0, 4)] + ' · 🪙 ' + sf.coins : 'Быть рыбаком'; }
   $('goSolo').textContent = sv && !local ? 'Свой океан: ' + G.SPECIES[G.STAGES[sv.stage]].ru + ' (' + (sv.stage + 1) + '/' + G.STAGES.length + ')' : 'Свой океан (без сети)'; $('goNew').classList.toggle('hide', !sv);
-  $('rec').textContent = best.score ? 'Рекорд: ' + G.SPECIES[G.STAGES[best.stage]].ru + ' · ' + best.score + ' очков' : ''; }
-function start(kind, role) { ROLE = role ? 1 : 0; ME.F = null; audio(); if (LINK) LINK.close(); ENT.clear(); ROSTER.clear(); CLK = G.playClock(); ME.base = null; ME.tick = 0; ME.shown = false; ME.log.length = 0; ME.stage = -1; ME.zone = -1; ME.deadAt = 0; ME.ex = ME.ey = 0; lastScore = 0;
-  const go = () => { RUN = true; $('menu').classList.add('hide'); $('over').classList.add('hide'); $('hud').classList.remove('hide'); $('pad').classList.remove('hide'); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); meT = ROLE ? 0 : 6; if (ROLE) hint(matchMedia('(pointer: coarse)').matches ? 'Палец влево-вправо — лодка, вверх-вниз — крючок. Кнопка — подсечь, когда клюёт' : 'A/D — лодка, W/S — крючок выше/глубже, пробел — подсечь, когда клюёт, и тянуть. Чем глубже крючок, тем рыба реже и дороже', 10); else hint(matchMedia('(pointer: coarse)').matches ? 'Веди пальцем — куда плыть. Ешь тех, кто меньше тебя' : 'Стрелки или WASD — плыть, пробел — рывок. Ешь тех, кто меньше тебя', 7); };
+  const best = BESTS[SEAI]; $('rec').textContent = best.score ? 'Рекорд: ' + G.SPECIES[G.STAGES[clamp(best.stage, 0, G.STAGES.length - 1)]].ru + ' · ' + best.score + ' очков' : ''; seaBar(); }
+function start(kind, role) { ROLE = role ? 1 : 0; useSea(ROLE || SEAPICK >= seasOpen() ? 0 : SEAPICK); ME.F = null; audio(); if (LINK) LINK.close(); ENT.clear(); ROSTER.clear(); CLK = G.playClock(); ME.base = null; ME.tick = 0; ME.shown = false; ME.log.length = 0; ME.stage = -1; ME.zone = -1; ME.deadAt = 0; ME.ex = ME.ey = 0; lastScore = 0;
+  const go = () => { RUN = true; $('menu').classList.add('hide'); $('over').classList.add('hide'); $('hud').classList.remove('hide'); $('pad').classList.remove('hide'); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); meT = ROLE ? 0 : 6; if (ROLE) hint(matchMedia('(pointer: coarse)').matches ? 'Палец влево-вправо — лодка, вверх-вниз — крючок. Кнопка — подсечь, когда клюёт' : 'A/D — лодка, W/S — крючок выше/глубже, пробел — подсечь, когда клюёт, и тянуть. Чем глубже крючок, тем рыба реже и дороже', 10); else if (SEAI) hint('Здесь всё в шесть раз больше. Киты — еда, а от тех, кто светится в темноте, уходи', 8); else hint(matchMedia('(pointer: coarse)').matches ? 'Веди пальцем — куда плыть. Ешь тех, кто меньше тебя' : 'Стрелки или WASD — плыть, пробел — рывок. Ешь тех, кто меньше тебя', 7); };
   if (kind === 'local') { LINK = localLink(ROLE); go(); $('net').textContent = ''; }
   else { $('net').textContent = 'Соединяюсь…'; LINK = netLink((why) => { if (RUN && LINK && LINK.kind === 'net') { home(); $('net').textContent = 'Связь с океаном потеряна (' + why + ')'; } else { $('net').textContent = 'Общий океан недоступен (' + why + ') — ныряю в свой'; start('local', ROLE); } }, ROLE); LINK.onOpen = () => { $('net').textContent = ''; go(); }; } }
 function home() { RUN = false; fisherHud({ role: 0 }, 0); if (LINK) LINK.close(); LINK = null; ENT.clear(); ME.base = null; ME.shown = false; $('hud').classList.add('hide'); $('pad').classList.add('hide'); $('over').classList.add('hide'); $('menu').classList.remove('hide'); ladder(); }
 function over() { const b = ME.base; $('over').classList.remove('hide'); $('pad').classList.add('hide'); if (b.role) { const c = $('oPic').getContext('2d'); c.clearRect(0, 0, $('oPic').width, $('oPic').height); $('oTitle').textContent = 'Лодку потопили'; $('oSub').textContent = 'Это был(а) ' + killer + '. Крупная рыба грызёт борт — уводи лодку вовремя'; $('oRows').innerHTML = 'Снасти остались при тебе, но пропали наживка и треть монет<br>Монеты: <b>' + b.coins + '</b> · поймал: <b>' + b.eaten + '</b> · очки: <b>' + b.score + '</b>'; $('oAgain').textContent = 'Выйти в море снова'; return; } thumb($('oPic'), ME.killSp != null && AT[ME.killSp] ? ME.killSp : G.STAGES[b.stage], true); $('oTitle').textContent = ME.killSp === 252 ? 'Тебя поймали' : 'Тебя съели'; $('oSub').textContent = ME.killSp === 252 ? 'Рыбак вытащил тебя на крючке. Попался — плыви прочь от лодки и жми рывок' : 'Это был(а) ' + killer;
   $('oRows').innerHTML = 'Дорос до: <b>' + G.SPECIES[G.STAGES[b.best]].ru + '</b> (' + (b.best + 1) + ' из ' + G.STAGES.length + ')<br>Очки: <b>' + b.score + '</b> · съел: <b>' + b.eaten + '</b>'; $('oAgain').textContent = b.stage >= 1 ? 'Вернуться (на ступень ниже)' : 'Ещё раз';
-  if (b.best > best.stage) { best.stage = b.best; store.set('gl_stage', b.best); } if (b.score > best.score) { best.score = b.score; store.set('gl_score', b.score); } }
+  const best = BESTS[SEAI]; if (b.best > best.stage) { best.stage = b.best; store.set('gl_stage' + sfx(), b.best); } if (b.score > best.score) { best.score = b.score; store.set('gl_score' + sfx(), b.score); } }
 let ROLE = 0; $('goFish').onclick = () => start(HERE ? 'net' : 'local', 1);
 $('bShop').onclick = () => { const el = $('shop'); el.classList.toggle('hide'); shopKey = ''; $('bShop').blur(); }; $('shopX').onclick = () => $('shop').classList.add('hide');
 $('shopRows').addEventListener('click', (e) => { const k = e.target && e.target.dataset && e.target.dataset.k; if (k && LINK && LINK.buy) LINK.buy(k); if (e.target && e.target.blur) e.target.blur(); });
 $('baits').addEventListener('click', (e) => { const el = e.target.closest('button'); if (!el || !LINK || !LINK.bait) return; LINK.bait([...$('baits').children].indexOf(el)); el.blur(); });
 $('goPlay').onclick = () => start(HERE ? 'net' : 'local'); if (!HERE) $('goSolo').classList.add('hide');
-$('goNew').onclick = () => { store.set(SAVE, ''); start('local'); }; $('goSolo').onclick = () => start('local'); $('oMenu').onclick = home; $('quit').onclick = home;
+$('goNew').onclick = () => { store.set(saveKey(), ''); start('local'); }; $('goSolo').onclick = () => start('local'); $('oMenu').onclick = home; $('quit').onclick = home;
 $('oAgain').onclick = () => { if (!LINK) return; LINK.again(); $('over').classList.add('hide'); $('pad').classList.remove('hide'); ME.deadAt = 0; ME.shown = false; meT = ROLE ? 0 : 5; $('oAgain').blur(); };
 $('mute').onclick = () => { MUTE = !MUTE; store.set('gl_mute', MUTE ? '1' : '0'); $('mute').textContent = MUTE ? '🔇' : '🔊'; }; $('mute').textContent = MUTE ? '🔇' : '🔊';
 
 // the strip at the top: the whole ocean end to end, with me and the others on it
-const MH = 96, mapBg = document.createElement('canvas'); mapBg.width = 720; mapBg.height = MH; { const c = mapBg.getContext('2d'); for (let i = 0; i < 720; i++) { const x = i/720*G.WW, f = G.floorAt(x)/G.DEEP*MH, z = G.zoneOf(x), g = c.createLinearGradient(0, 0, 0, MH); g.addColorStop(0, ['#2aa8b8', '#1a6aa8', '#2a8a78', '#1a4a8a'][z]); g.addColorStop(1, '#061230'); c.fillStyle = g; c.fillRect(i, 0, 1, f); c.fillStyle = ['#d8c890', '#8a8474', '#5a5040', '#30303a'][z]; c.fillRect(i, f, 1, MH - f); } c.fillStyle = '#fff'; for (const B of G.BOATS) { const w = B.k === 'ship' ? 9 : 5; c.fillRect(B.x/G.WW*720 - w/2, 0, w, 5); } }
+const MH = 96, mapBg = document.createElement('canvas'); mapBg.width = 720; mapBg.height = MH; function paintMap() { const c = mapBg.getContext('2d'); c.clearRect(0, 0, 720, MH); for (let i = 0; i < 720; i++) { const x = i/720*G.WW, f = G.floorAt(x)/G.DEEP*MH, z = G.zoneOf(x), g = c.createLinearGradient(0, 0, 0, MH); g.addColorStop(0, (SEAI ? ['#8a3a78', '#a04468', '#7a3a8a', '#5a2a6a'] : ['#2aa8b8', '#1a6aa8', '#2a8a78', '#1a4a8a'])[z]); g.addColorStop(1, SEAI ? '#1a0618' : '#061230'); c.fillStyle = g; c.fillRect(i, 0, 1, f); c.fillStyle = (SEAI ? ['#4a3a44', '#6a5a5c', '#4a3a40', '#2a2028'] : ['#d8c890', '#8a8474', '#5a5040', '#30303a'])[z]; c.fillRect(i, f, 1, MH - f); } c.fillStyle = '#fff'; for (const B of G.BOATS) { const w = B.k === 'ship' ? 9 : 5; c.fillRect(B.x/G.WW*720 - w/2, 0, w, 5); } }
+paintMap();
 function drawMap() { const c = $('map').getContext('2d'); c.drawImage(mapBg, 0, 0); for (const [id, r] of ROSTER) { if (id === ME.id || !r.alive) continue; c.fillStyle = '#ffd24a'; if (r.role) { c.fillRect(r.x/G.WW*720 - 6, 0, 12, 7); continue; } c.beginPath(); c.arc(r.x/G.WW*720, r.y/G.DEEP*MH, 5, 0, TAU); c.fill(); } c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.lineWidth = 2; if (ME.base && ME.base.role) { const bx = ME.base.bx/G.WW*720; c.fillRect(bx - 7, 0, 14, 8); c.strokeRect(bx - 7, 0, 14, 8); c.beginPath(); c.moveTo(bx, 8); c.lineTo(ME.sx/G.WW*720, ME.sy/G.DEEP*MH); c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.stroke(); c.strokeStyle = '#000'; c.lineWidth = 2; } c.beginPath(); c.arc(ME.sx/G.WW*720, ME.sy/G.DEEP*MH, ME.base && ME.base.role ? 4 : 6, 0, TAU); c.fill(); c.stroke();
-  const dp = Math.round(ME.sy), fl = Math.max(0, Math.round(G.floorAt(clamp(ME.sx, 0, G.WW)) - ME.sy)), fb = ME.base && ME.base.role ? ME.base : null, key = dp + ' ' + fl + (fb ? ' ' + fb.bait + fb.fst : ''); if (key !== ME.dp) { ME.dp = key; $('depth').textContent = fb ? 'крючок на ' + dp + ' м · цена ×' + G.deepPay(dp).toFixed(1) + ' · до дна ' + fl + ' м · ' + G.BAITS[fb.bt].ru.toLowerCase() + ' ' + (fb.fst === 4 ? '— насаживаю…' : fb.bt === 3 ? '' : '●●●'.slice(0, fb.bait) + '○○○'.slice(0, G.BAITS[fb.bt].n - fb.bait)) : 'глубина ' + dp + ' м · до дна ' + fl + ' м'; } }
+  const dp = Math.round(ME.sy), fl = Math.max(0, Math.round(G.floorAt(clamp(ME.sx, 0, G.WW)) - ME.sy)), fb = ME.base && ME.base.role ? ME.base : null, size = fb ? 0 : Math.round(ME.p.len*G.UNIT*(ME.p.len*G.UNIT < 10 ? 10 : 1)), key = dp + ' ' + fl + ' ' + size + SEAI + (fb ? ' ' + fb.bait + fb.fst : ''); if (key !== ME.dp) { ME.dp = key; $('depth').textContent = fb ? 'крючок на ' + dp + ' м · цена ×' + G.deepPay(dp).toFixed(1) + ' · до дна ' + fl + ' м · ' + G.BAITS[fb.bt].ru.toLowerCase() + ' ' + (fb.fst === 4 ? '— насаживаю…' : fb.bt === 3 ? '' : '●●●'.slice(0, fb.bait) + '○○○'.slice(0, G.BAITS[fb.bt].n - fb.bait)) : 'глубина ' + mtr(dp) + ' · до дна ' + mtr(fl) + ' · ты ' + (ME.p.len*G.UNIT < 10 ? (ME.p.len*G.UNIT).toFixed(1) : Math.round(ME.p.len*G.UNIT)) + ' м'; } }
 
 // ---------- a frame
 let last = performance.now(), T = 0, mapT = 0, hudKey = '', warnEls = [], tagEls = [], meT = 0;
@@ -346,5 +368,6 @@ function quality(dt, ms, n) { qT += dt; if (qT < 0) return; QF.push(dt); qMs += 
   if (STATS) $('stats').textContent = 'v' + G.VERSION + ' · ' + Math.round(fps) + ' fps · late ' + Math.round(late*100) + '% · ' + DPR.toFixed(2) + 'x' + (CAP ? ' · 60' : '') + ' · кадр ' + (qMs/m).toFixed(1) + ' мс · существ ' + n + (ME.base ? ' · я ' + [ME.sx, ME.sy, ME.p.len, ME.sa, ME.phase, VIEW.x, VIEW.y, VIEW.hh].map((v) => (+v).toFixed(1)).join(' ') + (ME.base.alive ? '' : ' мёртв') + (ME.base.hid ? ' скрыт' : '') : '') + (LINK && LINK.kind === 'net' ? ' · пинг ' + Math.round(LINK.rtt) + ' · запас ' + Math.round(CLK.depth*G.TICK_MS) + ' мс' : LINK ? ' · свой океан' : '');
   window.__q = { fps, late, dpr: DPR, ms: qMs/m, n }; qT = 0; qMs = 0; QF.length = 0; }
 $('ver').textContent = 'v' + G.VERSION; { let taps = 0, tapT = 0; $('ver').addEventListener('pointerdown', () => { const t = performance.now(); taps = t - tapT < 600 ? taps + 1 : 1; tapT = t; if (taps >= 3) { taps = 0; STATS = !STATS; store.set('gl_stats', STATS ? '1' : ''); $('stats').textContent = STATS ? 'считаю…' : ''; } }); }
+if (SEAPICK && SEAPICK < seasOpen()) useSea(SEAPICK); else SEAPICK = 0;
 ladder(); requestAnimationFrame(frame);
-window.__gl = { SHEET, BITS, ROSTER, BST, G, VIEW, ME, ENT, CTL, start, cg, get LINK() { return LINK; }, R, DECOR_N };
+window.__gl = { get SHEET() { return SHEET; }, get SEAI() { return SEAI; }, useSea, seasOpen, BITS, ROSTER, BST, G, VIEW, ME, ENT, CTL, start, cg, get LINK() { return LINK; }, R, get DECOR_N() { return DECOR_N; } };

@@ -37,21 +37,24 @@ async function tg(env, method, body) { try { return await (await fetch('https://
 export class Sea {
   // It comes to life with the first fish in and falls asleep when the last one leaves. How far each player has grown is
   // written down, so a dropped connection or a restart of the server costs nothing: come back within a week and go on.
-  constructor(state, env) { this.state = state; this.env = env; this.socks = new Map(); this.O = null; this.timer = null; this.acc = 0; this.last = 0; }
+  constructor(state, env) { this.state = state; this.env = env; this.sea = 0; this.socks = new Map(); this.O = null; this.timer = null; this.acc = 0; this.last = 0; }
   send(ws, o) { try { ws.send(typeof o === 'string' || o instanceof ArrayBuffer ? o : JSON.stringify(o)); } catch (e) {} }
   async fetch(request) {
+    // the worker asks the first sea how far somebody has grown there, to know whether the next sea is open to them
+    if (new URL(request.url).pathname === '/best') { const u = await this.state.storage.get('u:' + request.headers.get('X-Uid')); return json({ ok: true, best: u ? u.best | 0 : 0 }); }
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('ws only', { status: 426 });
+    this.sea = request.headers.get('X-Sea') === '1' ? 1 : 0; const seas = +request.headers.get('X-Seas') || 1;
     const id = request.headers.get('X-Uid'); let name = 'Рыба'; try { name = decodeURIComponent(request.headers.get('X-Name') || 'Рыба'); } catch (e) {}
-    const role = request.headers.get('X-Role') === '1' ? 1 : 0, saved = await this.state.storage.get((role ? 'f:' : 'u:') + id);
+    const role = request.headers.get('X-Role') === '1' && !this.sea ? 1 : 0, saved = await this.state.storage.get((role ? 'f:' : 'u:') + id);
     const pair = new WebSocketPair(), [client, server] = Object.values(pair); server.accept();
     let old = null; for (const [ws, v] of this.socks) if (v.id === id) { old = v; this.send(ws, { t: 'no', why: 'ты зашёл с другого окна' }); try { ws.close(4000, 'again'); } catch (e) {} this.socks.delete(ws); }
     if (!old && this.socks.size >= G.MAXP) { this.send(server, { t: 'no', why: 'океан полон' }); try { server.close(4002, 'full'); } catch (e) {} return new Response(null, { status: 101, webSocket: client }); }
-    if (!this.O) { this.O = new G.Ocean(); this.acc = 0; this.last = Date.now(); this.timer = setInterval(() => this.tick(), TICK); }
+    G.use(this.sea); if (!this.O) { this.O = new G.Ocean(this.sea); this.acc = 0; this.last = Date.now(); this.timer = setInterval(() => this.tick(), TICK); }
     let p = old && old.p; if (p && (p.role || 0) !== role) { this.O.leave(p); p = null; }
     if (!p && role) { p = this.O.join(id, name, 1); if (saved && Date.now() - saved.at < KEEP && saved.gear) { for (const k of G.GEAR_KEYS) p.gear[k] = Math.min(Math.max(saved.gear[k] | 0, 0), G.GEAR[k].cost.length - 1); p.coins = Math.max(0, saved.coins | 0); p.live = Math.min(5, Math.max(0, saved.live | 0)); p.meat = Math.min(9, Math.max(0, saved.meat | 0)); p.score = saved.score || 0; p.caught = p.eaten = saved.caught || 0; this.O.sail(p); } }
-    if (!p) { p = this.O.join(id, name); if (saved && Date.now() - saved.at < KEEP && saved.stage > 0) { this.O.rise(p, Math.min(saved.stage, G.STAGES.length - 1)); p.mass = Math.max(p.mass, Math.min(saved.mass || 0, G.MAX_LEN**2)); p.len = Math.sqrt(p.mass); p.score = saved.score || 0; p.best = saved.best || p.stage; p.eaten = saved.eaten || 0; } }
+    if (!p) { p = this.O.join(id, name); if (saved && Date.now() - saved.at < KEEP && (saved.stage > 0 || saved.mass > p.mass)) { this.O.rise(p, Math.min(saved.stage, G.STAGES.length - 1)); p.mass = Math.max(p.mass, Math.min(saved.mass || 0, G.MAX_LEN**2)); p.len = Math.sqrt(p.mass); p.score = saved.score || 0; p.best = saved.best || p.stage; p.eaten = saved.eaten || 0; } }
     p.name = name; this.socks.set(server, { id, name, p, seen: Date.now() });
-    this.send(server, { t: 'hi', id: p.id, v: G.VERSION, tick: this.O.tick }); this.send(server, { t: 'r', p: this.O.roster() });
+    this.send(server, { t: 'hi', id: p.id, v: G.VERSION, tick: this.O.tick, sea: this.sea, seas: Math.max(seas, !this.sea && (p.best | 0) >= G.topOf(0) ? 2 : 1) }); this.send(server, { t: 'r', p: this.O.roster() });
     server.addEventListener('message', (e) => this.onMessage(server, e.data));
     const gone = () => this.leave(server); server.addEventListener('close', gone); server.addEventListener('error', gone);
     return new Response(null, { status: 101, webSocket: client });
@@ -111,8 +114,12 @@ export default {
     try {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
       if (path === '/ws') { const me = await whoIs(url.searchParams.get('init'), env); if (!me) return json({ ok: false, err: 'auth' }, 401);
-        const h = new Headers(request.headers); h.set('X-Uid', me.id); h.set('X-Name', encodeURIComponent(me.name)); h.set('X-Role', url.searchParams.get('role') === '1' ? '1' : '0');
-        return env.SEAS.get(env.SEAS.idFromName('sea1')).fetch(new Request(request.url, { headers: h })); }
+        // The second sea is open to whoever has stood on the last rung of the first. Anybody else who asks for it is let into
+        // the first instead, and told so.
+        const first = env.SEAS.get(env.SEAS.idFromName('sea1')); let sea = url.searchParams.get('sea') === '1' && url.searchParams.get('role') !== '1' ? 1 : 0, seas = 1;
+        if (sea) { let best = 0; try { best = (await (await first.fetch(new Request('https://sea/best', { headers: { 'X-Uid': me.id } }))).json()).best | 0; } catch (e) {} if (best >= G.topOf(0) || env.GUEST === '1') seas = 2; else sea = 0; }   // on the test copy, where guests are let in, every sea is open: there is nothing to lose there
+        const h = new Headers(request.headers); h.set('X-Uid', me.id); h.set('X-Name', encodeURIComponent(me.name)); h.set('X-Role', url.searchParams.get('role') === '1' ? '1' : '0'); h.set('X-Sea', String(sea)); h.set('X-Seas', String(seas));
+        return (sea ? env.SEAS.get(env.SEAS.idFromName('sea2')) : first).fetch(new Request(request.url, { headers: h })); }
       if (path === '/tg' && request.method === 'POST') return await telegram(env, request, url.origin);
       if (path === '/setup') { if (!env.HOOK_SECRET || url.searchParams.get('key') !== env.HOOK_SECRET) return json({ ok: false, err: 'key' }, 403); return json(Object.assign({ ok: true }, await setup(env, url.origin))); }
       if (path === '/health') return json({ ok: true, name: 'Games', glubina: G.VERSION, games: GAMES.map((g) => g.id), bot: await botName(env), seas: !!env.SEAS, token: !!env.BOT_TOKEN, key: !!env.HOOK_SECRET, guest: env.GUEST === '1', hook: await hookState(env, url.origin) });
