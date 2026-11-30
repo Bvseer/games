@@ -3,7 +3,7 @@
 //
 // Lengths are in metres, y is depth (0 = the surface, growing downwards), angles in radians (0 = to the right, +y = down).
 
-export const VERSION = '0.25';
+export const VERSION = '0.26';
 export const TICK = 1/20, TICK_MS = 50;
 export const WW = 2400, DEEP = 6144;         // the ocean: this long, and never deeper than this
 // East of the ocean lies the deep abyss, open to whoever has grown into the last creature of the ocean (the rung GATE).
@@ -514,7 +514,7 @@ export class Ocean {
     let o = HEAD;
     for (const n of out) { const fl = (n.open > 0 ? 1 : 0) | (n.puff > 0 && n.puff < 2.9 ? 2 : 0) | (n.isP ? 4 : 0) | (n.mode === 2 && n.tg === p ? 8 : 0) | (n.inv > 0 ? 16 : 0) | (n.mode === 1 || (n.mode === 5 && n.run) ? 32 : 0) | (n.isP && n.dashing ? 64 : 0) | (n.isP && n.hid ? 128 : 0);
       v.setUint16(o, n.id, true); v.setUint8(o + 2, n.sp); v.setUint8(o + 3, fl); v.setInt16(o + 4, clamp(Math.round((n.x - p.x)/qs), -32767, 32767), true); v.setInt16(o + 6, clamp(Math.round((n.y - p.y)/qs), -32767, 32767), true); v.setUint16(o + 8, Math.min(65535, Math.round(n.len*100)), true);
-      v.setUint8(o + 10, Math.round(((n.a % TAU) + TAU) % TAU/TAU*256) & 255); v.setUint8(o + 11, n.isP ? n.hp : Math.min(255, Math.round(n.v*8))); o += 12; }
+      v.setUint16(o + 10, Math.round(((n.a % TAU) + TAU) % TAU/TAU*65536) & 65535, true); o += 12; }
     for (const e of ev) { v.setUint8(o, e[0]); v.setUint8(o + 1, e[1]); v.setUint16(o + 2, e[2], true); v.setUint16(o + 4, e[3], true); o += 6; }
     for (const B of bs) { const f = B.role ? B : null, b = f || this.boats[B.i], st = f ? (f.alive ? f.st : 5) : b.st, blen = f ? GEAR.boat.len[f.gear.boat] : BOAT[B.k].len;
       v.setUint16(o, f ? 0x8000 | f.id : B.i, true); v.setUint8(o + 2, st | (b.bait << 3) | (Math.min(7, Math.max(0, b.hp)) << 5)); v.setUint8(o + 3, (f ? GEAR.boat.art[f.gear.boat] : B.k === 'ship' ? 1 : 0) | ((f ? f.side : B.side) < 0 ? 2 : 0) | (f ? 4 | (f.bt << 3) | (f.gear.line << 5) : 0)); v.setFloat32(o + 4, f ? f.bx : B.x, true); v.setFloat32(o + 8, f ? f.deep : B.deep, true);
@@ -533,14 +533,18 @@ const HEAD = 116;
 export function unpack(buf) { const v = new DataView(buf), fl = v.getUint8(1), f = (i) => v.getFloat32(8 + i*4, true);
   const me = { alive: !!(fl & 1), hid: !!(fl & 4), dashing: !!(fl & 8), open: !!(fl & 16), x: f(0), y: f(1), a: f(2), v: f(3), len: f(4), dash: f(5), prog: f(6), stun: f(7), inv: f(8), rest: f(9), kx: f(10), ky: f(11), hp: v.getUint8(56), stage: v.getUint8(57), combo: v.getUint16(58, true), score: v.getUint32(64, true), eaten: v.getUint16(68, true), best: v.getUint8(70), line: v.getFloat32(72, true), lx: v.getFloat32(76, true), ly: v.getFloat32(80, true), strain: v.getFloat32(84, true), land: v.getFloat32(88, true), role: v.getUint8(92), fst: v.getUint8(93), bait: v.getUint8(94), auto: v.getUint8(95) & 1, run: !!(v.getUint8(95) & 2), bx: v.getFloat32(96, true), coins: v.getUint32(104, true), gear: (() => { const q = v.getUint32(108, true); return { line: q & 15, reel: (q >> 4) & 15, boat: (q >> 8) & 15, rod: (q >> 12) & 15, sonar: (q >> 16) & 15, lure: (q >> 20) & 15 }; })(), bt: v.getUint8(112), live: v.getUint8(113), meat: v.getUint8(114) };
   const n = v.getUint16(60, true), ne = v.getUint16(62, true), nb = v.getUint8(71), ents = new Array(n), ev = [], boats = [], qs = v.getFloat32(100, true); let o = HEAD;
-  for (let i = 0; i < n; i++) { ents[i] = { id: v.getUint16(o, true), sp: v.getUint8(o + 2), fl: v.getUint8(o + 3), x: me.x + v.getInt16(o + 4, true)*qs, y: me.y + v.getInt16(o + 6, true)*qs, len: v.getUint16(o + 8, true)/100, a: v.getUint8(o + 10)/256*TAU, k: v.getUint8(o + 11) }; o += 12; }
+  for (let i = 0; i < n; i++) { ents[i] = { id: v.getUint16(o, true), sp: v.getUint8(o + 2), fl: v.getUint8(o + 3), x: me.x + v.getInt16(o + 4, true)*qs, y: me.y + v.getInt16(o + 6, true)*qs, len: v.getUint16(o + 8, true)/100, a: v.getUint16(o + 10, true)/65536*TAU, k: 0 }; o += 12; }
   for (let i = 0; i < ne; i++) { ev.push([v.getUint8(o), v.getUint8(o + 1), v.getUint16(o + 2, true), v.getUint16(o + 4, true)]); o += 6; }
   for (let i = 0; i < nb; i++) { const f = v.getUint8(o + 2), k = v.getUint8(o + 3); boats.push({ i: v.getUint16(o, true), st: f & 7, bait: (f >> 3) & 3, hp: f >> 5, art: k & 1, side: k & 2 ? -1 : 1, man: !!(k & 4), bt: (k >> 3) & 3, bsz: k & 4 ? baitSize((k >> 3) & 3, k >> 5) : 0, x: v.getFloat32(o + 4, true), deep: v.getFloat32(o + 8, true), up: v.getUint16(o + 12, true)/100, who: v.getUint16(o + 14, true), len: v.getFloat32(o + 16, true) }); o += 20; }
   return { tick: v.getUint32(4, true), seq: v.getUint16(2, true), me, ents, ev, boats }; }
 
 // ---------- the phone's clock for showing what the server sends: a little behind, evenly, however unevenly it arrives
-export function playClock() { return { off: null, a: 1e15, b: 1e15, turn: 0, jit: 0, depth: 2, last: 0 }; }
-export function clockHeard(C, tick, now) { const o = now - tick*TICK_MS; if (now - C.turn > 4000) { C.turn = now; C.b = C.a; C.a = 1e15; } if (o - Math.min(C.a, C.b) > 350) { C.a = C.b = o; C.jit = 0; }   // the stream stopped for a while (the phone slept, the page was hidden): this is a new beginning
-  if (o < C.a) C.a = o; const best = Math.min(C.a, C.b); C.off = best; const late = o - best; C.jit = Math.max(late, C.jit*0.985); C.depth = clamp(1.6 + C.jit/TICK_MS*1.1, 1.8, 7); C.last = now; }
+export function playClock() { return { off: null, a: 1e15, b: 1e15, turn: 0, jit: 0, depth: 2, last: 0, at: null, lag: 0 }; }
+export function clockHeard(C, tick, now) { const o = now - tick*TICK_MS; if (now - C.turn > 4000) { C.turn = now; C.b = C.a; C.a = 1e15; } if (o - Math.min(C.a, C.b) > 1200) { C.a = C.b = o; C.jit = 0; }   // the stream stopped for a while (the phone slept, the page was hidden): this is a new beginning
+  if (o < C.a) C.a = o; const best = Math.min(C.a, C.b); C.off = best; const late = o - best; C.jit = Math.max(late, C.jit*0.9925); C.depth = clamp(1.2 + C.jit/TICK_MS*1.1, 1.4, 7); C.last = now; }
 // which (fractional) tick to show now
-export function clockNow(C, now) { return C.off == null ? 0 : (now - C.off)/TICK_MS - C.depth; }
+// What is shown is the ocean of a moment ago: far enough back that the next message has nearly always arrived. How far back is
+// worked out above from how late messages come; here it is only ever changed gradually (time shown runs a little slower or a
+// little faster for a moment), because a jump in it is a jerk of everything on the screen at once.
+export function clockNow(C, now) { if (C.off == null) return 0; const want = C.off + C.depth*TICK_MS; if (C.at == null || Math.abs(want - C.lag) > 1500) { C.lag = want; C.at = now; }
+  const dt = Math.min(250, Math.max(0, now - C.at)); C.at = now; C.lag += clamp(want - C.lag, -0.04*dt, 0.3*dt); return (now - C.lag)/TICK_MS; }

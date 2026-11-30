@@ -78,7 +78,7 @@ export class Sea {
     if (!this.socks.size) { clearInterval(this.timer); this.timer = null; this.O = null; } }
   tick() { const O = this.O; if (!O) return; const t = Date.now(); this.acc += Math.min(400, t - this.last); this.last = t; let n = 0;
     while (this.acc >= TICK && n++ < 5) { this.acc -= TICK; O.step();
-      for (const [ws, v] of this.socks) if (O.tick % 2 === 0 || v.p.ev.length) this.send(ws, O.look(v.p));
+      for (const [ws, v] of this.socks) this.send(ws, O.look(v.p));   // every step: twenty times a second, so that what is drawn between two messages is a short straight line
       if (O.tick % 20 === 0) { const r = JSON.stringify({ t: 'r', p: O.roster() }); for (const ws of this.socks.keys()) this.send(ws, r); }
       if (O.tick % 400 === 0) for (const v of this.socks.values()) this.keep(v).catch(() => {}); }
     if (n >= 5) this.acc = 0;

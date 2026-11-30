@@ -109,6 +109,6 @@ for (const skill of [1, 0.55]) { G.seed(7); const O = new G.Ocean(), p = O.join(
   if (skill === 0.55) { ok(p.stage >= 7, 'the bold robot climbed at least seven rungs in half an hour: ' + p.stage); ok((first[4] || 1e9) > 25, 'not too fast: rung 4 at ' + first[4]); ok(maxN < 600, 'a lone player keeps the sea small: ' + maxN); } }
 // many players: the sea stays within bounds and a tick stays cheap
 { const O = new G.Ocean(), ps = []; for (let i = 0; i < 16; i++) { const p = O.join('p' + i, 'P' + i); p.asp = i % 2 ? 0.5 : 1.8; ps.push(p); } const t0 = Date.now(); let bytes = 0;
-  for (let t = 0; t < 20*90; t++) { for (const p of ps) { robot(O, p, 1); if (!p.alive && p.dead > 2) O.revive(p); } O.step(); if (t % 2 === 0) for (const p of ps) bytes += O.look(p).byteLength; }
+  for (let t = 0; t < 20*90; t++) { for (const p of ps) { robot(O, p, 1); if (!p.alive && p.dead > 2) O.revive(p); } O.step(); for (const p of ps) bytes += O.look(p).byteLength; }
   const ms = (Date.now() - t0)/O.tick; console.log('16 players: creatures', O.N.length, '· cpu', ms.toFixed(3), 'ms/tick ·', Math.round(bytes/16/90/1024*10)/10, 'kB/s each · stages', ps.map((p) => p.stage).join('')); ok(ms < 4, 'a tick is cheap'); ok(O.N.length <= G.MAXN, 'bounded'); }
 console.log(fails ? fails + ' FAILED' : 'all ok'); process.exit(fails ? 1 : 0);
