@@ -95,8 +95,15 @@ async function setup(env, origin) {
   const hook = await tg(env, 'setWebhook', { url: origin + '/tg', secret_token: env.HOOK_SECRET, allowed_updates: ['message'] });
   const cmds = await tg(env, 'setMyCommands', { commands: [{ command: 'games', description: 'Все игры' }, { command: 'dive', description: 'Глубина: позвать всех в океан' }, { command: 'help', description: 'Что здесь есть' }] });
   const menu = await tg(env, 'setChatMenuButton', { menu_button: { type: 'web_app', text: 'Игры', web_app: { url: origin + '/' } } });
-  return { bot: await botName(env), webhook: !!(hook && hook.ok), commands: !!(cmds && cmds.ok), button: !!(menu && menu.ok) };
+  const out = { bot: await botName(env), webhook: !!(hook && hook.ok), commands: !!(cmds && cmds.ok), button: !!(menu && menu.ok) };
+  // what Telegram said when it refused (never the token or the key)
+  const why = [hook, cmds, menu].filter((r) => !r || !r.ok).map((r) => r ? String(r.description || 'refused').slice(0, 160) : 'no answer from Telegram'); if (why.length) out.why = why;
+  if (!/^[A-Za-z0-9_-]{1,256}$/.test(env.HOOK_SECRET || '')) out.hint = 'HOOK_SECRET may hold only Latin letters, digits, _ and -';
+  return out;
 }
+// is Telegram really sending the bot's messages here? Only what is safe to show: no token, no key
+async function hookState(env, origin) { if (!env.BOT_TOKEN) return null; const r = await tg(env, 'getWebhookInfo', {}); if (!r || !r.ok) return { ok: false, why: r ? String(r.description || '').slice(0, 160) : 'no answer from Telegram' };
+  const i = r.result || {}; return { here: i.url === origin + '/tg', set: !!i.url, waiting: i.pending_update_count || 0, lastError: i.last_error_message ? String(i.last_error_message).slice(0, 160) : '', lastErrorAt: i.last_error_date || 0, keyFits: /^[A-Za-z0-9_-]{1,256}$/.test(env.HOOK_SECRET || '') }; }
 
 export default {
   async fetch(request, env) {
@@ -108,7 +115,7 @@ export default {
         return env.SEAS.get(env.SEAS.idFromName('sea1')).fetch(new Request(request.url, { headers: h })); }
       if (path === '/tg' && request.method === 'POST') return await telegram(env, request, url.origin);
       if (path === '/setup') { if (!env.HOOK_SECRET || url.searchParams.get('key') !== env.HOOK_SECRET) return json({ ok: false, err: 'key' }, 403); return json(Object.assign({ ok: true }, await setup(env, url.origin))); }
-      if (path === '/health') return json({ ok: true, name: 'Games', glubina: G.VERSION, games: GAMES.map((g) => g.id), bot: await botName(env), seas: !!env.SEAS, token: !!env.BOT_TOKEN, key: !!env.HOOK_SECRET, guest: env.GUEST === '1' });
+      if (path === '/health') return json({ ok: true, name: 'Games', glubina: G.VERSION, games: GAMES.map((g) => g.id), bot: await botName(env), seas: !!env.SEAS, token: !!env.BOT_TOKEN, key: !!env.HOOK_SECRET, guest: env.GUEST === '1', hook: await hookState(env, url.origin) });
       return json({ ok: false, err: 'path' }, 404);
     } catch (e) { return json({ ok: false, err: 'server', msg: String(e && e.message || e).slice(0, 200) }, 500); }
   },

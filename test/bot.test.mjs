@@ -2,7 +2,7 @@
 import worker from '../server/worker.js';
 import { GAMES, linkOf } from '../games.js';
 let fails = 0; const ok = (c, what) => { if (!c) { fails++; console.log('FAIL', what); } };
-const sent = []; globalThis.fetch = async (url, o) => { const method = String(url).split('/').pop(), body = JSON.parse(o.body); sent.push({ method, body }); return new Response(JSON.stringify(method === 'getMe' ? { ok: true, result: { username: 'HubTestBot' } } : { ok: true }), { headers: { 'Content-Type': 'application/json' } }); };
+const sent = []; globalThis.fetch = async (url, o) => { const method = String(url).split('/').pop(), body = JSON.parse(o.body); sent.push({ method, body }); return new Response(JSON.stringify(method === 'getMe' ? { ok: true, result: { username: 'HubTestBot' } } : method === 'getWebhookInfo' ? { ok: true, result: { url: 'https://games.example/tg', pending_update_count: 2, last_error_message: 'Wrong response from the webhook: 403 Forbidden' } } : { ok: true }), { headers: { 'Content-Type': 'application/json' } }); };
 const env = { BOT_TOKEN: 't', HOOK_SECRET: 's' }, say = async (text, type, secret = 's') => { sent.length = 0; const r = await worker.fetch(new Request('https://games.example/tg', { method: 'POST', headers: { 'X-Telegram-Bot-Api-Secret-Token': secret, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: { chat: { id: 5, type }, from: { first_name: 'Басир' }, text } }) }), env); return [r.status, sent.filter((s) => s.method === 'sendMessage')]; };
 const flat = (m) => m.body.reply_markup.inline_keyboard.flat();
 
@@ -16,6 +16,6 @@ ok(flat(m[0])[0].web_app && flat(m[0])[0].web_app.url === 'https://games.example
 [st, m] = await say('/start', 'private', 'wrong'); ok(st === 403 && !m.length, 'nobody but Telegram can speak for it');
 let r = await worker.fetch(new Request('https://games.example/setup?key=s'), env), j = await r.json(); ok(j.ok && j.bot === 'HubTestBot' && j.webhook && j.commands && j.button && sent.some((s) => s.method === 'setWebhook' && s.body.url === 'https://games.example/tg') && sent.some((s) => s.method === 'setChatMenuButton' && s.body.menu_button.web_app.url === 'https://games.example/'), 'setup points Telegram here and puts the menu button');
 r = await worker.fetch(new Request('https://games.example/setup?key=no'), env); ok(r.status === 403, 'setup needs the key');
-r = await worker.fetch(new Request('https://games.example/health'), env); j = await r.json(); ok(j.ok && j.bot === 'HubTestBot' && j.games.length === 6 && j.token && j.key, 'health');
+r = await worker.fetch(new Request('https://games.example/health'), env); j = await r.json(); ok(j.ok && j.bot === 'HubTestBot' && j.games.length === 6 && j.token && j.key && j.hook.here && j.hook.waiting === 2 && j.hook.lastError.includes('403') && !JSON.stringify(j).includes('"s"'), 'health says whether Telegram reaches the bot, and gives no secret away');
 r = await worker.fetch(new Request('https://games.example/ws?init=guest:abcd1234:X'), env); ok(r.status === 401, 'no guests on the real bot');
 console.log(fails ? fails + ' FAILED' : 'all ok'); process.exit(fails ? 1 : 0);
