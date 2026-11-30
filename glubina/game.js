@@ -1,8 +1,8 @@
 // The phone's side: draws the ocean, reads the fingers, and talks either to the shared ocean on the server
 // or to a private one that runs right here when there is no connection.
 import * as THREE from 'three';
-import * as G from './sim.js?v=0.24';
-import { paint, painter, paintDecor, HALF } from './art.js?v=0.24';
+import * as G from './sim.js?v=0.25';
+import { painter, paintDecor, HALF } from './art.js?v=0.25';
 
 const $ = (id) => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v, TAU = Math.PI*2, lerp = (a, b, t) => a + (b - a)*t;
 const wrapA = (a) => { a %= TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
@@ -29,10 +29,18 @@ const artOf = (S) => S.art || S.id;
 const LOWMEM = (navigator.deviceMemory || 4) <= 2 || R.capabilities.maxTextureSize < 4096 || /[?&]flat=1/.test(location.search), TALL = LOWMEM ? 2048 : 3072;
 // (On the screen a player is some 200 pixels long, and a creature r times its length is r times that. A hunter is never met more
 //  than 3.2 times the player's length, anything else never more than 7 times: what is beyond that is only ever another player.)
-const LADDERS = new Set(G.STAGES);
-const pxFor = (L) => { const want = {}; for (const S of G.SPECIES) { const r = S.len/L, k = artOf(S), met = r >= 0.05 && r <= (S.kind === 'pred' ? 3.3 : 7.3), w = met ? clamp(270*r, 120, 1400) : LADDERS.has(S.i) ? 200 : 110; if (!(want[k] > w)) want[k] = w; } return (k, px) => want[k] || px; };
-const sheetArgs = (L) => [4096, LOWMEM ? 1 : 1.2, TALL, null, LOWMEM ? null : pxFor(L)];
-let SHEETL = G.STAGE_LEN[0], SHEET = paint(...sheetArgs(SHEETL)), AT = G.SPECIES.map((S) => SHEET.at[artOf(S)]), GLOW = SHEET.at.glow, REPAINT = null;
+// Only those that can be met at this size are painted at all, with the few things every sheet needs; a creature that turns up
+// unexpected (another player, far bigger or smaller) is added when it is first seen. Nothing is painted in one go: a little each
+// frame, so neither the first page nor a growing fish ever waits for the brush.
+const COMMON = ['glow', 'bait', 'rod', 'skiff', 'ship', 'fisher', 'sardine'], EXTRA = new Set();
+const metAt = (S, L) => { const r = S.len/L; return r >= 0.05 && r <= (S.kind === 'pred' ? 3.3 : 7.3); };
+const keysFor = (L) => { if (LOWMEM) return null; const K = new Set(COMMON); for (const S of G.SPECIES) if (metAt(S, L)) K.add(artOf(S)); for (const k of EXTRA) K.add(k); return K; };
+const pxFor = (L) => { const want = {}; for (const S of G.SPECIES) { const k = artOf(S), w = metAt(S, L) ? clamp(270*S.len/L, 120, 1400) : 200; if (!(want[k] > w)) want[k] = w; } return (k, px) => want[k] || px; };
+const sheetArgs = (L) => [4096, LOWMEM ? 1 : 1.2, TALL, keysFor(L), LOWMEM ? null : pxFor(L)];
+const BLANK = document.createElement('canvas'); BLANK.width = BLANK.height = 4;
+let SHEETL = 0, SHEET = { canvas: BLANK, at: {}, scale: 1 }, AT = G.SPECIES.map(() => undefined), GLOW = null, REPAINT = null, DIRTY = false;
+// the ladder in the menu: every rung's picture, small, on a little sheet of its own
+let LAD = null, LADP = null, MENUL = G.STAGE_LEN[0];   // MENUL: the size to have pictures ready for while the menu is up
 const DSHEET = paintDecor(1024), TEX = mkTex(SHEET.canvas), DTEX = mkTex(DSHEET.canvas), ANGLER = G.SPECIES.findIndex((S) => S.id === 'angler'), FISHER = G.SP.fisher;
 const UPDOWN = new Set(['dolphin', 'orca', 'sperm', 'leviathan', 'basilo', 'blue', 'fisher', 'ketos', 'leviath']), JET = new Set(['squid', 'gsquid', 'csquid', 'kraken']), OARS = new Set(['turtle', 'krono', 'elasmo', 'hydra', 'tiamat', 'aspido']);
 // how fast the tail beats (radians a second): the bigger, the slower — a fry three times a second, a two-metre fish one and a half,
@@ -43,7 +51,8 @@ const beat = (len, v) => 13.8*Math.pow(Math.max(0.1, len), -0.45)*(0.35 + 0.65*M
 const WAY = G.SPECIES.map((S) => S.kind === 'drift' || S.kind === 'crab' || S.kind === 'jelly' ? 3 : JET.has(artOf(S)) ? 2 : OARS.has(artOf(S)) ? 4 : UPDOWN.has(artOf(S)) ? 0 : 1);
 const PRE = { side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation, transparent: true, depthTest: false, depthWrite: false };
 // uMood: the ocean is seen as it is; the abyss is washed with its own colour (rgb), the more (a) the farther east the eye is
-const U = { uT: { value: 0 }, uCam: { value: new THREE.Vector4() }, uMood: { value: new THREE.Vector4(1.3, 0.4, 0.74, 0) } };
+// uTop: nothing of the seabed (x) or of the far hills (y) is shallower than this anywhere on the screen, so above it the water is all there is to work out
+const U = { uT: { value: 0 }, uCam: { value: new THREE.Vector4() }, uMood: { value: new THREE.Vector4(1.3, 0.4, 0.74, 0) }, uTop: { value: new THREE.Vector2(0, 0) } };
 
 // the water itself, the sky over it, the far hills and the seabed: one picture drawn straight onto the screen
 const D = (m) => (m*G.DEEP/256).toFixed(1);   // the light was tuned when the ocean was 256 m deep: it reaches as far down as before, in shares of the depth
@@ -55,7 +64,7 @@ const SEA = `
     vec3 c = mix(top, top*0.42 + vec3(0.0, 0.02, 0.07), smoothstep(0.0, ${D(75)}, d)); return mix(c, vec3(0.012, 0.034, 0.095), smoothstep(${D(60)}, ${D(235)}, d)); }`;
 const bg = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: U, depthTest: false, depthWrite: false,
   vertexShader: `varying vec2 vP; void main(){ vP = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
-  fragmentShader: `precision highp float; uniform vec4 uCam; uniform vec4 uMood; uniform float uT; varying vec2 vP; ${SEA}
+  fragmentShader: `precision highp float; uniform vec4 uCam; uniform vec4 uMood; uniform vec2 uTop; uniform float uT; varying vec2 vP; ${SEA}
     void main(){ float x = uCam.x + vP.x*uCam.z, d = uCam.y - vP.y*uCam.w, px = uCam.w*0.003;
       float wave = sin(x*0.9 + uT*1.3)*0.1 + sin(x*0.37 - uT*0.8)*0.16 + sin(x*0.11 + uT*0.4)*0.25;
       vec3 c;
@@ -64,8 +73,8 @@ const bg = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMateria
         float ray = vn(vec2(x*0.05 + d*0.04 - uT*0.03, uT*0.06)); c += vec3(0.5, 0.78, 0.72)*pow(ray, 3.0)*exp(-d/${D(20)})*0.6;
         c += vec3(0.6, 0.85, 0.9)*exp(-(d - wave)/max(px*3.0, 0.05))*0.55 + vec3(0.25, 0.4, 0.4)*exp(-d/20.0)*0.4;
         // two rows of hills far away: they drift slower than the camera
-        for (int i = 0; i < 2; i++) { float k = i == 0 ? 0.45 : 0.72, xl = x - uCam.x*(1.0 - k), f = floorG(xl)*(0.9 + 0.04*float(i)) - 10.0 + 12.0*sin(xl*0.021*(1.0 + float(i)) + float(i)*2.0) + 4.0*sin(xl*0.07 + float(i)); if (d > f) c = mix(c, c*0.7 + vec3(0.0, 0.01, 0.02), (0.3 + 0.15*float(i))*smoothstep(0.0, 2.0 + uCam.w*0.08, d - f)); }
-        float f = floorG(x);
+        if (d > uTop.y) for (int i = 0; i < 2; i++) { float k = i == 0 ? 0.45 : 0.72, xl = x - uCam.x*(1.0 - k), f = floorG(xl)*(0.9 + 0.04*float(i)) - 10.0 + 12.0*sin(xl*0.021*(1.0 + float(i)) + float(i)*2.0) + 4.0*sin(xl*0.07 + float(i)); if (d > f) c = mix(c, c*0.7 + vec3(0.0, 0.01, 0.02), (0.3 + 0.15*float(i))*smoothstep(0.0, 2.0 + uCam.w*0.08, d - f)); }
+        float f = d > uTop.x ? floorG(x) : 1.0e9;
         if (d > f) { float sl = floorG(x + 0.5) - floorG(x - 0.5), t = (d - f)/sqrt(1.0 + sl*sl), z = x/${G.WW}.0; vec3 s = mix(vec3(0.86, 0.8, 0.62), vec3(0.6, 0.57, 0.5), smoothstep(0.18, 0.3, z)); s = mix(s, vec3(0.42, 0.38, 0.3), smoothstep(0.5, 0.6, z)); s = mix(s, vec3(0.22, 0.22, 0.26), smoothstep(0.76, 0.86, z));
           s *= 1.0 - 0.22*smoothstep(1.0, 3.0, abs(sl)); float n = vn(vec2(x, d)*1.7)*0.5 + vn(vec2(x, d)*6.0)*0.3 + vn(vec2(x*0.3, d*0.3))*0.4; s *= 0.78 + 0.3*n; s *= 1.0 - 0.55*smoothstep(0.0, 22.0, t); s += 0.1*exp(-t*2.5);
           float lit = 1.0 - 0.58*smoothstep(${D(25)}, ${D(215)}, d); c = mix(s*lit, waterAt(x, d), 0.22 + 0.25*smoothstep(${D(40)}, ${D(200)}, d)); } }
@@ -120,7 +129,7 @@ const BST = new Map(), BV = [], LMAX = 16, lP = new Float32Array(LMAX*6), lg = n
 const lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xe6eef2, transparent: true, opacity: 0.6, depthTest: false, depthWrite: false })); lines.frustumCulled = false; lines.renderOrder = 2; scene.add(lines);
 let baitHint = false;
 function boats(n, dt) { let li = 0; const still = 0, ROD = SHEET.at.rod;
-  for (const q of BST.values()) { const A = SHEET.at[q.art ? 'ship' : 'skiff'], bs = q.man ? q.bsz : G.baitOf(q.len), v = BV[q.i] || (BV[q.i] = { st: q.st, sunk: -99, x: q.x, d: q.deep, up: q.up, ss: q.side }), mineB = q.man && ME.base && ME.base.role && ME.F && q.i === (0x8000 | ME.id); if (!A || n >= MAXD - 5) continue;
+  for (const q of BST.values()) { const A = SHEET.at[q.art ? 'ship' : 'skiff'], bs = q.man ? q.bsz : G.baitOf(q.len), v = BV[q.i] || (BV[q.i] = { st: q.st, sunk: -99, x: q.x, d: q.deep, up: q.up, ss: q.side }), mineB = q.man && ME.base && ME.base.role && ME.F && q.i === (0x8000 | ME.id); if (!A || !SHEET.at.bait || n >= MAXD - 5) continue;
     if (mineB) { v.x = ME.F.x; v.d = ME.F.d; v.up = ME.F.up; } else { const k = Math.min(1, dt*10); if (Math.abs(q.x - v.x) > 60 || Math.abs(q.deep - v.d) > 120) { v.x = q.x; v.d = q.deep; } v.x += (q.x - v.x)*k; v.d += (q.deep - v.d)*k; v.up += (q.up - v.up)*Math.min(1, dt*18); } if (mineB) v.ss = ME.F.ss; else v.ss += clamp(q.side - v.ss, -G.SWING*dt, G.SWING*dt); const qx = v.x, qd = v.d, qs = q.man ? 1 : v.ss >= 0 ? 1 : -1;
     if (q.st === 5 && v.st !== 5) v.sunk = T; if (q.st === 1 && v.st !== 1) tone(1500, 1900, 0.07, 0.12, 'square'); v.st = q.st;
     const bob = Math.sin(T*1.3 + q.i)*0.05, tilt = Math.sin(T*0.9 + q.i*2)*0.025, down = q.st === 5 ? (T - v.sunk)/4.5 : 0;
@@ -185,7 +194,7 @@ function netLink(onFail, role) { const proto = location.protocol === 'https:' ? 
 function onRoster(list) { ROSTER.clear(); for (const r of list) ROSTER.set(r[0], { name: r[1], stage: r[2], score: r[3], x: r[4], y: r[5], alive: r[6], role: r[7] || 0 }); }
 function onLook(buf, now) { const s = G.unpack(buf); if (CLK.off == null || s.tick < ME.tick - 40) { CLK = G.playClock(); ENT.clear(); } G.clockHeard(CLK, s.tick, now); if (s.tick < ME.tick) return;
   happen(s); ME.base = s.me; ME.tick = s.tick; ME.fresh = true; BST.clear(); for (const q of s.boats) BST.set(q.i, q);
-  for (const e of s.ents) { let r = ENT.get(e.id); if (!r) { r = { id: e.id, h: [], phase: Math.random()*6, born: now, sp: e.sp, fl: e.fl, x: e.x, y: e.y, a: e.a, len: e.len, open: 0 }; ENT.set(e.id, r); } r.sp = e.sp; r.fl = e.fl; r.k = e.k; r.seen = s.tick; r.h.push({ t: s.tick, x: e.x, y: e.y, a: e.a, len: e.len }); if (r.h.length > 6) r.h.shift(); }
+  for (const e of s.ents) { let r = ENT.get(e.id); if (!r) { r = { id: e.id, h: [], phase: Math.random()*6, born: now, sp: e.sp, fl: e.fl, x: e.x, y: e.y, a: e.a, len: e.len, open: 0 }; ENT.set(e.id, r); if (!AT[e.sp] && SHEETL) { const k = artOf(G.SPECIES[e.sp]); if (!EXTRA.has(k)) { EXTRA.add(k); DIRTY = true; } } } r.sp = e.sp; r.fl = e.fl; r.k = e.k; r.seen = s.tick; r.h.push({ t: s.tick, x: e.x, y: e.y, a: e.a, len: e.len }); if (r.h.length > 6) r.h.shift(); }
   for (const [id, r] of ENT) if (r.seen !== s.tick) { ENT.delete(id); if (now - r.born < 400 || Math.abs(r.x - VIEW.x) > VIEW.hw*1.1 || Math.abs(r.y - VIEW.y) > VIEW.hh*1.1) continue; let by = null, bd = 1e9; for (const e of ENT.values()) { if (e.seen !== s.tick || !(e.fl & 1) || e.len*G.EAT < r.len) continue; const d = Math.hypot(e.x + Math.cos(e.a)*e.len*0.4 - r.x, e.y + Math.sin(e.a)*e.len*0.4 - r.y); if (d < e.len*0.6 + r.len*0.4 && d < bd) { bd = d; by = e; } } if (by) swallow(r, by); } }
 
 // ---------- what has just happened to me
@@ -201,7 +210,7 @@ function bits(n, dt, mine) { for (let i = BITS.length - 1; i >= 0; i--) { const 
 // the lump: it starts behind the head and runs towards the belly, swelling and settling
 function lump(o, dt, n) { if (o.gulpT > 0) { o.gulpT -= dt; const k = 1 - Math.max(0, o.gulpT)/GULP; cE[n*2] = 0.3 - 0.4*k; cE[n*2 + 1] = (o.gulpS || 0.15)*Math.sin(Math.PI*Math.min(1, k)); } else { cE[n*2] = 0; cE[n*2 + 1] = 0; } }
 let RUN = false, shake = 0, toastT = 0, hintT = 0, comboT = 0, best = { stage: +(store.get('gl_stage') || 0), score: +(store.get('gl_score') || 0) }, lastScore = 0, killer = '';
-function thumb(cv, sp, open) { const c = cv.getContext('2d'), a = AT[sp]; c.clearRect(0, 0, cv.width, cv.height); if (!a) return; const W = SHEET.canvas.width, H = SHEET.canvas.height, sw = a.w*W, sh = a.h*H, k = Math.min(cv.width/sw, cv.height/sh); c.drawImage(SHEET.canvas, (open ? a.u2 : a.u)*W, (open ? a.v2 : a.v)*H, sw, sh, (cv.width - sw*k)/2, (cv.height - sh*k)/2, sw*k, sh*k); }
+function thumb(cv, sp, open) { const c = cv.getContext('2d'); let a = AT[sp], S = SHEET; if (LAD && (!a || cv.width <= 130)) { const q = LAD.at[artOf(G.SPECIES[sp])]; if (q) { a = q; S = LAD; } } c.clearRect(0, 0, cv.width, cv.height); if (!a) return; const W = S.canvas.width, H = S.canvas.height, sw = a.w*W, sh = a.h*H, k = Math.min(cv.width/sw, cv.height/sh); c.drawImage(S.canvas, (open ? a.u2 : a.u)*W, (open ? a.v2 : a.v)*H, sw, sh, (cv.width - sw*k)/2, (cv.height - sh*k)/2, sw*k, sh*k); }
 function toast(html, t = 2.4) { const el = $('toast'); el.innerHTML = html; el.classList.add('on'); toastT = t; return el; }
 function hint(text, t = 5) { const el = $('hint'); el.textContent = text; el.classList.add('on'); hintT = t; }
 function pop(x, y, text, col) { const el = document.createElement('div'); el.className = 'pop'; el.textContent = text; if (col) el.style.color = col; const sx = ((x - VIEW.x)/VIEW.hw*0.5 + 0.5)*innerWidth, sy = ((y - VIEW.y)/VIEW.hh*0.5 + 0.5)*innerHeight; el.style.left = sx + 'px'; el.style.top = sy + 'px'; $('tags').appendChild(el); requestAnimationFrame(() => { el.style.transform = 'translate(-50%, -260%)'; el.style.opacity = '0'; }); setTimeout(() => el.remove(), 750); }
@@ -289,14 +298,15 @@ if (HERE && $('toHub')) $('toHub').classList.remove('hide');   // on the bot's o
 const SWING = { drift: 0, jelly: 0, crab: 0.01, turtle: 0.015, giant: 0.022 };
 const mtr = (m) => m >= 10000 ? (m/1000).toFixed(1) + ' км' : Math.round(m) + ' м';
 // put a freshly painted sheet in the place of the old one
-function wear(sheet, L) { const old = SHEET.canvas; SHEET = sheet; SHEETL = L; TEX.image = sheet.canvas; TEX.needsUpdate = true; AT = G.SPECIES.map((S) => SHEET.at[artOf(S)]); GLOW = SHEET.at.glow; if (old !== sheet.canvas) old.width = old.height = 0; ME.stage = -1; }
-// Is the sheet still right for a player of length L? If it is far off (the game has just begun with a grown fish), paint a new one
-// at once; if the player has merely outgrown it, paint one over the coming frames and swap it in when it is ready.
-function repaint(L, now) { if (LOWMEM || !(L > 0)) return;
-  if (!REPAINT && (L > SHEETL*1.4 || L < SHEETL/1.6)) { if (now) { wear(paint(...sheetArgs(L)), L); return; } REPAINT = painter(...sheetArgs(L)); REPAINT.L = L; }
-  if (REPAINT && REPAINT.step(4)) { wear(REPAINT.sheet, REPAINT.L); REPAINT = null; } }
+function wear(sheet, L) { const old = SHEET.canvas; SHEET = sheet; SHEETL = L; TEX.dispose(); TEX.image = sheet.canvas; TEX.needsUpdate = true; AT = G.SPECIES.map((S) => SHEET.at[artOf(S)]); GLOW = SHEET.at.glow; if (old !== sheet.canvas && old !== BLANK) old.width = old.height = 0; ME.stage = -1; hudKey = ''; }
+// Keep the sheet right for a player of length L, painting for at most `ms` of each frame. A new one is begun when the player has
+// outgrown the old (or fallen far below it), or when somebody has turned up whose picture is not on it.
+function repaint(L, ms) { if (!(L > 0)) return; if (REPAINT && (L > REPAINT.L*1.5 || L < REPAINT.L/1.7)) REPAINT = null;
+  if (!REPAINT && (!SHEETL || DIRTY || (!LOWMEM && (L > SHEETL*1.4 || L < SHEETL/1.6)))) { DIRTY = false; REPAINT = painter(...sheetArgs(L)); REPAINT.L = L; }
+  if (REPAINT) { if (REPAINT.step(ms)) { wear(REPAINT.sheet, REPAINT.L); REPAINT = null; } return; }
+  if (!LAD) { if (!LADP) LADP = painter(2048, 1, 1024, new Set(G.STAGES.map((i) => artOf(G.SPECIES[i]))), () => 150); if (LADP.step(ms)) { LAD = LADP.sheet; LADP = null; if (!RUN) ladder(); } } }
 function ladder() { const el = $('ladder'); el.innerHTML = ''; G.STAGES.forEach((sp, i) => { const cv = document.createElement('canvas'); cv.width = 124; cv.height = 62; if (i <= best.stage) cv.className = 'on'; thumb(cv, sp, false); cv.title = G.SPECIES[sp].ru; el.appendChild(cv); });
-  const sv = saved(), local = !HERE; $('goPlay').textContent = local && sv ? 'Продолжить: ' + G.SPECIES[G.STAGES[sv.stage]].ru + ' (' + (sv.stage + 1) + '/' + G.STAGES.length + ')' : 'Нырнуть'; { const sf = savedF(); $('goFish').textContent = sf ? 'Рыбак: ' + G.GEAR.boat.names[clamp(sf.gear.boat | 0, 0, 4)] + ' · 🪙 ' + sf.coins : 'Быть рыбаком'; }
+  const sv = saved(), local = !HERE; MENUL = sv ? Math.max(G.STAGE_LEN[sv.stage], Math.sqrt(+sv.mass || 0)) : G.STAGE_LEN[0]; $('goPlay').textContent = local && sv ? 'Продолжить: ' + G.SPECIES[G.STAGES[sv.stage]].ru + ' (' + (sv.stage + 1) + '/' + G.STAGES.length + ')' : 'Нырнуть'; { const sf = savedF(); $('goFish').textContent = sf ? 'Рыбак: ' + G.GEAR.boat.names[clamp(sf.gear.boat | 0, 0, 4)] + ' · 🪙 ' + sf.coins : 'Быть рыбаком'; }
   $('goSolo').textContent = sv && !local ? 'Свой океан: ' + G.SPECIES[G.STAGES[sv.stage]].ru + ' (' + (sv.stage + 1) + '/' + G.STAGES.length + ')' : 'Свой океан (без сети)'; $('goNew').classList.toggle('hide', !sv);
   $('rec').textContent = best.score ? 'Рекорд: ' + G.SPECIES[G.STAGES[clamp(best.stage, 0, G.STAGES.length - 1)]].ru + ' · ' + best.score + ' очков' : ''; }
 function start(kind, role) { ROLE = role ? 1 : 0; ME.sheetOk = false; ME.F = null; audio(); if (LINK) LINK.close(); ENT.clear(); ROSTER.clear(); CLK = G.playClock(); ME.base = null; ME.tick = 0; ME.shown = false; ME.log.length = 0; ME.stage = -1; ME.zone = -1; ME.deadAt = 0; ME.ex = ME.ey = 0; lastScore = 0;
@@ -342,7 +352,7 @@ function drawMap() { gates(performance.now()); const c = $('map').getContext('2d
 let last = performance.now(), T = 0, mapT = 0, hudKey = '', palEls = [], warnEls = [], tagEls = [], meT = 0;
 const order = [];
 function frame(now) { requestAnimationFrame(frame); if (document.hidden) { last = now; return; } if (CAP && now - last < CAP) return; const dt = Math.min(0.1, (now - last)/1000), t0 = performance.now(); last = now; T += dt; U.uT.value = T;
-  if (RUN && ME.base) { repaint(ME.base.len, !ME.sheetOk); ME.sheetOk = true; }
+  repaint(RUN && ME.base ? ME.base.len : MENUL, RUN ? (ME.sheetOk ? 4 : 16) : 8); if (RUN && ME.base && !REPAINT) ME.sheetOk = true;
   { const m = clamp((VIEW.x - G.WW + VIEW.hw)/600, 0, 1); U.uMood.value.w = RUN ? m*m*(3 - 2*m)*0.74 : 0; }
   let n = 0;
   if (RUN && LINK) { LINK.step(dt, now); orders(now); predict(now, dt); const b = ME.base;
@@ -366,7 +376,7 @@ function frame(now) { requestAnimationFrame(frame); if (document.hidden) { last 
         for (let i = pals; i < palEls.length; i++) palEls[i].style.display = 'none'; }
       // me, on top of everyone
       if (b.alive && !b.role) { const sp = G.STAGES[b.stage], a = AT[sp]; const mw = spin(ME, ME.sa, dt); ME.phase += dt*beat(p.len, p.v + Math.abs(mw)*p.len*0.35); if (!(ME.phase < 6283)) ME.phase = ME.phase > 0 ? ME.phase - 6283.185 : 0; if (ME.open > 0) ME.open -= dt; if (ME.flash > 0) ME.flash -= dt; n = bits(n, dt, true); const open = ME.open > 0 || near, inv = b.inv > 0.05;
-        cA.set([ME.sx, ME.sy, p.len, ME.sa], n*4); cB.set([open ? a.u2 : a.u, open ? a.v2 : a.v, a.w, a.h], n*4); cC.set([ME.phase, WAY[sp] + 0.022 + Math.min(0.05, p.v/(G.cruise(p.len)*14)), a.box, (inv ? 0.75 + 0.25*Math.sin(T*16) : 1)*(b.hid ? 0.6 : 1)], n*4); cD.set([1, 0.15, 0.1, clamp(ME.flash*1.6, 0, 0.7)], n*4); lump(ME, dt, n); cF[n] = WAY[sp] < 2 ? curl(mw, p.len, p.v)*0.8 : 0; n++;
+        if (a) { cA.set([ME.sx, ME.sy, p.len, ME.sa], n*4); cB.set([open ? a.u2 : a.u, open ? a.v2 : a.v, a.w, a.h], n*4); cC.set([ME.phase, WAY[sp] + 0.022 + Math.min(0.05, p.v/(G.cruise(p.len)*14)), a.box, (inv ? 0.75 + 0.25*Math.sin(T*16) : 1)*(b.hid ? 0.6 : 1)], n*4); cD.set([1, 0.15, 0.1, clamp(ME.flash*1.6, 0, 0.7)], n*4); lump(ME, dt, n); cF[n] = WAY[sp] < 2 ? curl(mw, p.len, p.v)*0.8 : 0; n++; }
         { const el = $('me'); if (meT > 0) { meT -= dt; el.style.display = ''; el.style.left = ((ME.sx - VIEW.x)/VIEW.hw*0.5 + 0.5)*innerWidth + 'px'; el.style.top = ((ME.sy - p.len*0.45 - VIEW.y)/VIEW.hh*0.5 + 0.5)*innerHeight + 'px'; el.style.opacity = Math.min(1, meT); } else el.style.display = 'none'; }
         if (p.dashing && Math.random() < dt*40) puff(ME.sx - Math.cos(ME.sa)*p.len*0.45, ME.sy - Math.sin(ME.sa)*p.len*0.45, 1, p.len*0.35); }
       // the panel
@@ -386,6 +396,7 @@ function frame(now) { requestAnimationFrame(frame); if (document.hidden) { last 
   let shx = 0, shy = 0; if (shake > 0) { shake = Math.max(0, shake - dt*2.2); shx = (Math.random() - 0.5)*shake*VIEW.hh*0.06; shy = (Math.random() - 0.5)*shake*VIEW.hh*0.06; }
   cg.instanceCount = n; aA.needsUpdate = aB.needsUpdate = aC.needsUpdate = aD.needsUpdate = aE.needsUpdate = aF.needsUpdate = true; dotsStep(dt);
   cam.left = VIEW.x + shx - VIEW.hw; cam.right = VIEW.x + shx + VIEW.hw; cam.top = -(VIEW.y + shy) + VIEW.hh; cam.bottom = -(VIEW.y + shy) - VIEW.hh; cam.updateProjectionMatrix(); U.uCam.value.set(VIEW.x + shx, VIEW.y + shy, VIEW.hw, VIEW.hh);
+  { const cx = VIEW.x + shx, w = VIEW.hw*1.06, step = w/32, steep = step*20; let own = 1e9, far = 1e9; for (let i = -32; i <= 32; i++) { own = Math.min(own, G.floorAt(cx + i*step)); far = Math.min(far, G.floorAt(cx*0.45 + i*step), G.floorAt(cx*0.72 + i*step)); } U.uTop.value.set(own - steep - 12, far*0.9 - steep - 40); }   // the seabed is nowhere steeper than forty in one (the test checks it), so between two soundings it cannot be shallower than this
   R.render(scene, cam); quality(dt, performance.now() - t0, n); }
 
 // Too slow for this phone? First an even 60 on a fast screen, then fewer pixels. Only ever downwards.

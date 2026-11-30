@@ -3,7 +3,7 @@
 //
 // Lengths are in metres, y is depth (0 = the surface, growing downwards), angles in radians (0 = to the right, +y = down).
 
-export const VERSION = '0.24';
+export const VERSION = '0.25';
 export const TICK = 1/20, TICK_MS = 50;
 export const WW = 2400, DEEP = 6144;         // the ocean: this long, and never deeper than this
 // East of the ocean lies the deep abyss, open to whoever has grown into the last creature of the ocean (the rung GATE).
@@ -256,12 +256,12 @@ const CELL = 24, GW = Math.ceil(FAR/CELL), GH = Math.ceil(DEEPEST/CELL);
 // Where a player may swim: east of the ocean only from the rung GATE on, and back west only while it still fits there.
 export const BACK = 60;
 export const reach = (p) => { p.hi = p.stage >= GATE ? FAR : WW; p.lo = p.len > BACK && p.x > WW ? WW : 0; };
-let rnd = Math.random; const rr = (a, b) => a + rnd()*(b - a);
+let rnd = Math.random; const rr = (a, b) => a + rnd()*(b - a), NOBODY = [];
 // for the tests: the same sea every time
 export function seed(n) { let a = n >>> 0; rnd = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0)/4294967296; }; }
 
 export class Ocean {
-  constructor() { this.tick = 0; this.P = []; this.N = []; this.nextId = 1; this.grid = Array.from({ length: GW*GH }, () => []); this.used = []; this.F = []; this.A = []; this.boats = BOATS.map((B) => ({ hp: BOAT[B.k].hp, bait: 3, st: 0, t: 0, who: null, up: 0, biteT: 0 })); this.stamp = 0; this.wormT = {}; }
+  constructor() { this.tick = 0; this.P = []; this.N = []; this.nextId = 1; this.grid = new Array(GW*GH); this.used = []; this.F = []; this.A = []; this.boats = BOATS.map((B) => ({ hp: BOAT[B.k].hp, bait: 3, st: 0, t: 0, who: null, up: 0, biteT: 0 })); this.stamp = 0; this.wormT = {}; }
   id() { let i = this.nextId; this.nextId = i >= 65000 ? 1 : i + 1; return i; }
 
   // ----- players
@@ -411,10 +411,10 @@ export class Ocean {
       if (p.hp < 3) { p.heal += dt; if (p.heal > 12) { p.heal = 0; p.hp++; } } this.cover(p); }
     // who is near whom: a grid of cells
     for (const g of this.used) g.length = 0; this.used.length = 0;   // only the cells that held somebody: the deep sea has thousands of them
-    for (const n of N) { const g = grid[clamp(Math.floor(n.x/CELL), 0, GW - 1) + clamp(Math.floor(n.y/CELL), 0, GH - 1)*GW]; if (!g.length) this.used.push(g); g.push(n); }
+    for (const n of N) { const gi = clamp(Math.floor(n.x/CELL), 0, GW - 1) + clamp(Math.floor(n.y/CELL), 0, GH - 1)*GW, g = grid[gi] || (grid[gi] = []); if (!g.length) this.used.push(g); g.push(n); }   // a cell is made when somebody first swims into it: most of the world never sees anybody
     for (const p of A) { p.near.length = 0; const R = viewH(p.len)*1.25, Rx = R*clamp(p.asp || 0.5, 0.4, 2.4), x0 = clamp(Math.floor((p.x - Rx)/CELL), 0, GW - 1), x1 = clamp(Math.floor((p.x + Rx)/CELL), 0, GW - 1), y0 = clamp(Math.floor((p.y - R)/CELL), 0, GH - 1), y1 = clamp(Math.floor((p.y + R)/CELL), 0, GH - 1);
       if ((x1 - x0 + 1)*(y1 - y0 + 1) > N.length*3 + 60) { for (const n of N) if (Math.abs(n.x - p.x) <= Rx + CELL && Math.abs(n.y - p.y) <= R + CELL) p.near.push(n); }   // a giant sees thousands of cells, nearly all empty: quicker to ask every creature
-      else for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) for (const n of grid[gx + gy*GW]) p.near.push(n); }
+      else for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) { const g = grid[gx + gy*GW]; if (g) for (const n of g) p.near.push(n); } }
     // creatures think (a sixth of them each tick) and swim
     const ph = this.tick % 6;
     for (let i = N.length - 1; i >= 0; i--) { const n = N[i], S = SPECIES[n.sp]; if (n.gone) { N[i] = N[N.length - 1]; N.pop(); continue; }
@@ -450,7 +450,7 @@ export class Ocean {
     else if (K === 'crab') { n.mode = danger && dd < 4 + danger.len ? 1 : 0; n.tg = danger; }
     else if (prey && pd < eyes*(S.id === 'eel' ? 0.45 : prey.stage < 4 ? 0.4 : prey.stage < 12 ? 0.6 : prey.east ? 1.1 : 0.85) && n.tired <= 0 && n.mode !== 2) { n.mode = 2; n.tg = prey; n.tm = prey.east ? 3.4 : 2.6; }   // in the abyss they see farther and chase longer
     else if (K === 'pred' && n.mode === 0 && n.tired <= 0 && rnd() < 0.2) {   // nothing of the players' around: snap at a smaller neighbour, so the sea looks alive
-      const g = this.grid[clamp(Math.floor(n.x/CELL), 0, GW - 1) + clamp(Math.floor(n.y/CELL), 0, GH - 1)*GW]; for (let k = 0; k < 4 && g.length; k++) { const o = g[Math.floor(rnd()*g.length)]; if (o !== n && !o.gone && o.mode !== 5 && o.len <= n.len*0.6 && o.len >= n.len*0.12 && SPECIES[o.sp].kind !== 'jelly' && Math.hypot(o.x - n.x, o.y - n.y) < eyes) { n.mode = 3; n.tg = o; n.tm = 2.5; break; } } }
+      const g = this.grid[clamp(Math.floor(n.x/CELL), 0, GW - 1) + clamp(Math.floor(n.y/CELL), 0, GH - 1)*GW] || NOBODY; for (let k = 0; k < 4 && g.length; k++) { const o = g[Math.floor(rnd()*g.length)]; if (o !== n && !o.gone && o.mode !== 5 && o.len <= n.len*0.6 && o.len >= n.len*0.12 && SPECIES[o.sp].kind !== 'jelly' && Math.hypot(o.x - n.x, o.y - n.y) < eyes) { n.mode = 3; n.tg = o; n.tm = 2.5; break; } } }
     if (n.tired > 0 && K !== 'puffer') n.tired -= TICK*6;
     if ((n.mode === 1 || n.mode === 2 || n.mode === 3 || n.mode === 4) && ((n.tm -= TICK*6) <= 0 || !n.tg || n.tg.gone || n.tg.alive === false)) { if (n.mode === 2) n.tired = 5; if (n.mode === 3) n.tired = 1.5; n.mode = 0; n.tg = null; }
     if (n.mode === 2 && n.tg && (n.tg.inv > 0 || n.tg.hid || n.len*EAT < n.tg.len)) { n.mode = 0; n.tired = n.tg.hid ? 3.5 : 1.5; n.tg = null; }   // lost it: the prey is in a thicket

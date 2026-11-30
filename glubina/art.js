@@ -60,14 +60,16 @@ function fish(c, P, open) {
     else if (pat.kind === 'lines') { c.strokeStyle = pat.col; c.lineWidth = pat.w || 0.008; for (let i = 0; i < pat.n; i++) { const y = H*0.75 - i*(pat.gap || 0.03); c.beginPath(); for (let k = 0; k <= 20; k++) { const x = tx + (0.36 - tx)*k/20, yy = y*Math.sin(Math.PI*(0.12 + 0.76*k/20))**0.5 + Math.sin(x*40 + i)*(pat.wob || 0); k ? c.lineTo(x, yy) : c.moveTo(x, yy); } c.stroke(); } }
     if (pat.extra) pat.extra(c, top, bot); }
   const bony = P.rays !== 0, sq = P.scales ?? (bony && pk < 0.28 ? Math.max(0.012, Math.min(0.024, (H + B)*0.075)) : 0);
-  if (sq) { c.lineWidth = 0.002; for (let x = tx; x < 0.3; x += sq) for (let y = -B, k = 0; y < H; y += sq*0.62, k++) { const cx = x + (k % 2)*sq*0.5; c.strokeStyle = 'rgba(0,0,0,' + (P.scaleA ?? (P.scales ? 0.1 : 0.075)) + ')'; c.beginPath(); c.arc(cx, y, sq*0.52, -0.9, 0.9); c.stroke(); c.strokeStyle = 'rgba(255,255,255,0.07)'; c.beginPath(); c.arc(cx - sq*0.12, y, sq*0.52, -0.6, 0.6); c.stroke(); } }
+  // (scales and grain are stamped on from a small tile, in the sheet's own pixels: one stroke of the brush each, not thousands)
+  const m = c.getTransform(), px = Math.hypot(m.a, m.b), dev = (x0, x1, y0, y1) => { const ax = m.a*x0 + m.e, bx = m.a*x1 + m.e, ay = m.d*y0 + m.f, by = m.d*y1 + m.f; return [Math.min(ax, bx) - 1, Math.min(ay, by) - 1, Math.abs(bx - ax) + 2, Math.abs(by - ay) + 2]; }, fine = px > 150;
+  if (sq && sq*px >= 4) { c.save(); c.beginPath(); c.rect(tx, -B - 0.02, 0.3 - tx, H + B + 0.04); c.clip(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = scaleTile(c, Math.round(sq*px), P.scaleA ?? (P.scales ? 0.1 : 0.075)); c.fillRect(...dev(tx, 0.3, -B, H)); c.restore(); }
   // ---- skin: what makes it a body and not a flat shape
   { let q = 7; for (const ch of String(C.side) + Math.round(H*1000)) q = (q*31 + ch.charCodeAt(0)) % 2147483647; const rnd = () => (q = (q*16807) % 2147483647)/2147483647;
     // fine grain on a bony fish, soft dapples on the smooth skin of a shark or a whale
-    if (bony) for (let i = 0; i < 320; i++) { const x = tx + rnd()*(0.5 - tx), y = -B + rnd()*(H + B); c.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.07)'; c.fillRect(x, y, 0.004 + rnd()*0.005, 0.003 + rnd()*0.003); }
-    else for (let i = 0; i < 54; i++) { const x = tx + rnd()*(0.5 - tx), y = -B + rnd()*(H + B), r = 0.012 + rnd()*0.03, g = c.createRadialGradient(x, y, 0, x, y, r), d = rnd() < 0.55; g.addColorStop(0, d ? 'rgba(0,0,0,0.075)' : 'rgba(255,255,255,0.06)'); g.addColorStop(1, d ? 'rgba(0,0,0,0)' : 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(x - r, y - r, r*2, r*2); }
+    if (bony) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = grain(c); c.fillRect(...dev(tx, 0.5, -B, H)); c.restore(); }
+    else if (fine) for (let i = 0; i < 40; i++) { const x = tx + rnd()*(0.5 - tx), y = -B + rnd()*(H + B), r = 0.012 + rnd()*0.03, g = c.createRadialGradient(x, y, 0, x, y, r), d = rnd() < 0.55; g.addColorStop(0, d ? 'rgba(0,0,0,0.075)' : 'rgba(255,255,255,0.06)'); g.addColorStop(1, d ? 'rgba(0,0,0,0)' : 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(x - r, y - r, r*2, r*2); }
     // light through the waves, rippling over the back
-    c.strokeStyle = 'rgba(255,255,255,0.06)'; c.lineCap = 'round'; for (let i = 0; i < 7; i++) { const x0 = tx + 0.06 + rnd()*(0.34 - tx), w = 0.06 + rnd()*0.1, y = H*(0.22 + rnd()*0.62); c.lineWidth = 0.007 + rnd()*0.009; c.beginPath(); c.moveTo(x0, y); c.bezierCurveTo(x0 + w*0.3, y + 0.02, x0 + w*0.6, y - 0.02, x0 + w, y + 0.006); c.stroke(); }
+    c.strokeStyle = 'rgba(255,255,255,0.06)'; c.lineCap = 'round'; if (fine) for (let i = 0; i < 7; i++) { const x0 = tx + 0.06 + rnd()*(0.34 - tx), w = 0.06 + rnd()*0.1, y = H*(0.22 + rnd()*0.62); c.lineWidth = 0.007 + rnd()*0.009; c.beginPath(); c.moveTo(x0, y); c.bezierCurveTo(x0 + w*0.3, y + 0.02, x0 + w*0.6, y - 0.02, x0 + w, y + 0.006); c.stroke(); }
     // the edge turns away from the eye: darker all round
     const k = Math.max(0.25, Math.min(1.3, (H + B)/0.3)); c.strokeStyle = 'rgba(0,8,26,0.08)'; c.lineJoin = 'round'; for (const w of [0.075, 0.048, 0.024]) { c.lineWidth = w*k; body(); c.stroke(); } }
   if (P.lateral !== 0) { c.strokeStyle = 'rgba(0,0,0,0.16)'; c.lineWidth = 0.003; c.beginPath(); c.moveTo(tx + 0.02, 0.004); c.quadraticCurveTo(0.05, H*0.24, 0.26, H*0.2); c.stroke(); }
@@ -412,6 +414,11 @@ export const ART = {
 };
 // pictures that are light or glass, not skin: no grain on them
 const PLAIN = new Set(['glow', 'bait', 'rod', 'plankton', 'egg', 'jelly', 'medusa']);
+// one tile of scales, w pixels across: two rows of them, each overlapping the next
+const TILES = new Map();
+function scaleTile(c, w, a) { const key = w + ':' + a; let cv = TILES.get(key); if (!cv) { cv = document.createElement('canvas'); const h = Math.max(4, Math.round(w*1.24)); cv.width = w; cv.height = h; const x = cv.getContext('2d'); x.lineWidth = Math.max(0.7, w*0.11);
+    for (let iy = -1; iy <= 2; iy++) for (let ix = -1; ix <= 1; ix++) { const cx = ix*w + (iy & 1 ? w/2 : 0), cy = iy*h/2 + h/4; x.strokeStyle = 'rgba(0,0,0,' + a + ')'; x.beginPath(); x.arc(cx, cy, w*0.52, -0.9, 0.9); x.stroke(); x.strokeStyle = 'rgba(255,255,255,0.07)'; x.beginPath(); x.arc(cx - w*0.12, cy, w*0.52, -0.6, 0.6); x.stroke(); } TILES.set(key, cv); }
+  return c.createPattern(cv, 'repeat'); }
 let GRAIN = null;
 function grain(c) { if (!GRAIN) { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d'), d = x.createImageData(128, 128); let q = 12345; for (let i = 0; i < 128*128; i++) { q = (q*16807) % 2147483647; const v = q/2147483647, w = v < 0.5 ? 0 : 255; d.data[i*4] = d.data[i*4 + 1] = d.data[i*4 + 2] = w; d.data[i*4 + 3] = Math.round(Math.abs(v - 0.5)*2*26); } x.putImageData(d, 0, 0); GRAIN = cv; } return c.createPattern(GRAIN, 'repeat'); }
 export const HALF = 0.56;   // every picture is this many body lengths to each side of the middle
@@ -432,7 +439,7 @@ function drawCell(c, q, size, tall, at) { const a = ART[q.k], x = q.x, y = q.y;
 export function paint(size = 4096, scale = 1, tall = 2048, keys = null, pxOf = null) { const P = painter(size, scale, tall, keys, pxOf); while (!P.step(1e9)) {} return P.sheet; }
 // The same, a little at a time: step(ms) draws for about that long and says whether the sheet is finished. So a new sheet can
 // be made while the game goes on, without a frame being lost.
-export function painter(size = 4096, scale = 1, tall = 2048, keys = null, pxOf = null) { const [cells, k] = fit(size, scale, tall, keys, pxOf), cv = document.createElement('canvas'); cv.width = size; cv.height = tall; const c = cv.getContext('2d'), at = {}; let i = 0;
+export function painter(size = 4096, scale = 1, tall = 2048, keys = null, pxOf = null) { const [cells, k] = fit(size, scale, tall, keys, pxOf), cv = document.createElement('canvas'); let low = 0; for (const q of cells) low = Math.max(low, q.y + q.h); tall = Math.min(tall, Math.max(64, Math.ceil((low + 2)/64)*64)); cv.width = size; cv.height = tall; const c = cv.getContext('2d'), at = {}; let i = 0;   // the sheet is no taller than what is on it
   const P = { sheet: { canvas: cv, at, scale: k }, done: false, step(ms) { const t0 = performance.now(); while (i < cells.length) { drawCell(c, cells[i++], size, tall, at); if (performance.now() - t0 >= ms) break; } P.done = i >= cells.length; return P.done; } }; return P; }
 
 // ---------- what grows and lies on the seabed. Each is drawn standing on y = 0, x from -0.5 to 0.5, and `tall` high.
