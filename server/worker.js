@@ -92,7 +92,7 @@ async function telegram(env, request, origin) {
   return new Response('ok');
 }
 async function setup(env, origin) {
-  const hook = await tg(env, 'setWebhook', { url: origin + '/tg', secret_token: env.HOOK_SECRET, allowed_updates: ['message'] });
+  const hook = await tg(env, 'setWebhook', { url: origin + '/tg', secret_token: env.HOOK_SECRET, allowed_updates: ['message'], drop_pending_updates: true });
   const cmds = await tg(env, 'setMyCommands', { commands: [{ command: 'games', description: 'Все игры' }, { command: 'dive', description: 'Глубина: позвать всех в океан' }, { command: 'help', description: 'Что здесь есть' }] });
   const menu = await tg(env, 'setChatMenuButton', { menu_button: { type: 'web_app', text: 'Игры', web_app: { url: origin + '/' } } });
   const out = { bot: await botName(env), webhook: !!(hook && hook.ok), commands: !!(cmds && cmds.ok), button: !!(menu && menu.ok) };
