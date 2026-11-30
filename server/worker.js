@@ -42,6 +42,11 @@ export class Sea {
   async fetch(request) {
     // the worker asks the first sea how far somebody has grown there, to know whether the next sea is open to them
     if (new URL(request.url).pathname === '/best') { const u = await this.state.storage.get('u:' + request.headers.get('X-Uid')); return json({ ok: true, best: u ? u.best | 0 : 0 }); }
+    // The owner's gift (the bot's /titan command, which asks for the key): put somebody on a rung of the first sea's ladder,
+    // at once if they are in the water right now.
+    if (new URL(request.url).pathname === '/grant') { const id = request.headers.get('X-Uid'), old = (await this.state.storage.get('u:' + id)) || {}; G.use(0); const st = Math.min(Math.max(+request.headers.get('X-Stage') | 0, 0), G.topOf(0)), len = G.STAGE_LEN[st];
+      await this.state.storage.put('u:' + id, { at: Date.now(), stage: st, mass: len*len, score: old.score || 0, best: Math.max(old.best | 0, st), eaten: old.eaten || 0 });
+      for (const v of this.socks.values()) if (v.id === id && this.O && !this.sea && !v.p.role) { this.O.rise(v.p, st); v.p.best = Math.max(v.p.best | 0, st); } return json({ ok: true, stage: st, name: G.SPECIES[G.SEAS[0].stages[st]].ru }); }
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('ws only', { status: 426 });
     this.sea = request.headers.get('X-Sea') === '1' ? 1 : 0; const seas = +request.headers.get('X-Seas') || 1;
     const id = request.headers.get('X-Uid'); let name = 'Рыба'; try { name = decodeURIComponent(request.headers.get('X-Name') || 'Рыба'); } catch (e) {}
@@ -89,6 +94,12 @@ async function telegram(env, request, origin) {
   const btn = (g) => solo && g.path ? { text: g.emoji + ' ' + g.name, web_app: { url: origin + g.path } } : { text: g.emoji + ' ' + g.name, url: linkOf(g, hub) };
   const rows = []; GAMES.forEach((g, i) => { if (i % 2) rows[rows.length - 1].push(btn(g)); else rows.push([btn(g)]); });
   const sea = GAMES.find((g) => g.id === 'glubina');
+  // /titan KEY [rung]: for whoever holds the key (the owner), in a private chat only. The message with the key is deleted.
+  if (cmd === '/titan') { if (!solo || !m.from) return new Response('ok'); const part = m.text.trim().split(/\s+/), key = part[1] || '';
+    if (!key || !same(key, env.HOOK_SECRET)) { await tg(env, 'sendMessage', { chat_id: m.chat.id, text: 'Нужен ключ: /titan КЛЮЧ' }); return new Response('ok'); }
+    let r = null; try { r = await (await env.SEAS.get(env.SEAS.idFromName('sea1')).fetch(new Request('https://sea/grant', { headers: { 'X-Uid': String(m.from.id), 'X-Stage': String(part[2] ? (parseInt(part[2], 10) || 1) - 1 : G.topOf(0)) } }))).json(); } catch (e) {}
+    await tg(env, 'deleteMessage', { chat_id: m.chat.id, message_id: m.message_id });
+    await tg(env, 'sendMessage', { chat_id: m.chat.id, text: r && r.ok ? 'Готово: в «Глубине» ты теперь — ' + r.name + (r.stage >= G.topOf(0) ? '. «Море чудовищ» открыто: нырни один раз в океан, и оно появится в меню.' : '.') + '\nСообщение с ключом я удалил.' : 'Не получилось — попробуй ещё раз.', reply_markup: { inline_keyboard: [[btn(sea)]] } }); return new Response('ok'); }
   if (cmd === '/dive') await tg(env, 'sendMessage', { chat_id: m.chat.id, text: '🦈 ' + who + ' зовёт в океан! Все ныряют в одно море: начинаешь мальком, ешь тех, кто меньше, и растёшь — или садишься в лодку и ловишь остальных.', reply_markup: { inline_keyboard: [[btn(sea)]] } });
   else if (cmd === '/games' || cmd === '/game' || cmd === '/play' || (cmd === '/start' && !solo)) await tg(env, 'sendMessage', { chat_id: m.chat.id, text: (solo ? 'Во что играем?' : '🎮 ' + who + ' зовёт играть! Выбирайте игру:'), reply_markup: { inline_keyboard: rows } });
   else if (cmd === '/start' || cmd === '/help') await tg(env, 'sendMessage', { chat_id: m.chat.id, text: 'Здесь все игры сразу — выбирай любую.\n\nС друзьями: добавь меня в группу и напиши /games. Сразу в океан — /dive.', reply_markup: { inline_keyboard: rows } });
