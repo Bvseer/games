@@ -4,6 +4,7 @@
 //          has one). Once a game learns to let the common bot's players in, it gets `url` here instead and `bot` goes away.
 export const GAMES = [
   { id: 'glubina', name: 'Глубина', emoji: '🦈', hue: 196, about: 'Общий океан: расти до гиганта или лови игроков с лодки', path: '/glubina/' },
+  { id: 'mahach', name: 'Махач', emoji: '🥊', hue: 4, about: 'Файтинг один на один: бей, блокируй, добивай', path: '/mahach/' },
   { id: 'perdezh', name: 'Пердёж-балдёж', emoji: '💨', hue: 96, about: 'Сплав по реке на одном плоту', bot: 'PerdezhBaldezhBot' },
   { id: 'snakes', name: 'Неон Змейки', emoji: '🐍', hue: 300, about: 'Арена светящихся змей', bot: 'NeonSnakesGameBot' },
   { id: 'drift', name: 'Turbo Drift', emoji: '🏎️', hue: 18, about: 'Гонки с дрифтом и комнаты с друзьями', bot: 'TurboDriftBot', app: 'play' },

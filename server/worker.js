@@ -2,6 +2,7 @@
 // and runs the shared ocean of «Глубина»: a Durable Object that steps sim.js twenty times a second and tells every phone
 // what is in its sight.
 import * as G from '../glubina/sim.js';
+import * as F from '../mahach/sim.js';
 import { GAMES, linkOf } from '../games.js';
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' };
@@ -86,6 +87,61 @@ export class Sea {
     if (O.tick % 40 === 0) for (const [ws, v] of this.socks) if (t - v.seen > 20000) this.leave(ws); }
 }
 
+// ---- «Махач»: one room, two fighters -------------------------------------------
+// A room is a Durable Object named after its code. Two seats; whoever comes first sits down, picks a fighter and says
+// "ready". The fight is stepped here thirty times a second with what each of the two holds down; both are told the
+// whole state every other tick (it is tiny) and draw the moments in between, and a little ahead, themselves.
+// The object named "lobby" is not a room: it only pairs up people looking for a stranger to fight.
+const rid = () => { const a = new Uint8Array(6); crypto.getRandomValues(a); return Array.from(a, (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join(''); };
+export class Duel {
+  constructor(state, env) { this.state = state; this.env = env; this.seats = [null, null]; this.S = null; this.timer = null; this.wait = null; this.rest = 0; }
+  send(ws, o) { try { ws.send(typeof o === 'string' ? o : JSON.stringify(o)); } catch (e) {} }
+  async fetch(request) {
+    const url = new URL(request.url), id = request.headers.get('X-Uid');
+    if (url.pathname === '/q') { const now = Date.now(), mine = url.searchParams.get('room') || ''; let w = this.wait; if (w && now - w.at > 9000) w = this.wait = null;
+      // someone is waiting: go to them. Nobody: wait in a room of your own (and keep saying so, or the place is lost).
+      if (w && w.uid !== id) { this.wait = null; return json({ ok: true, room: w.room }); }
+      this.wait = { room: w ? w.room : /^[a-z0-9]{4,12}$/.test(mine) ? mine : 'q' + rid(), uid: id, at: now }; return json({ ok: true, room: this.wait.room, waiting: true }); }
+    let name = 'Боец'; try { name = decodeURIComponent(request.headers.get('X-Name') || name); } catch (e) {}
+    const pair = new WebSocketPair(), [client, server] = Object.values(pair); server.accept();
+    let n = this.seats.findIndex((v) => v && v.id === id);
+    if (n >= 0) { const old = this.seats[n].ws; if (old) { this.send(old, { t: 'no', why: 'ты зашёл с другого окна' }); try { old.close(4000, 'again'); } catch (e) {} } }
+    else { n = this.seats.findIndex((v) => !v); if (n < 0) { this.send(server, { t: 'no', why: 'в этой комнате уже двое' }); try { server.close(4002, 'full'); } catch (e) {} return new Response(null, { status: 101, webSocket: client }); }
+      this.seats[n] = { id, name, c: n, ready: false, ws: null, q: [], k: 0, off: 0 }; }
+    const v = this.seats[n]; v.ws = server; v.name = name; v.off = 0; v.seen = Date.now();
+    server.addEventListener('message', (e) => this.onMessage(v, server, e.data));
+    const gone = () => this.leave(v, server); server.addEventListener('close', gone); server.addEventListener('error', gone);
+    this.tell(); if (this.S) this.send(server, { t: 's', s: F.pack(this.S), k: [this.seats[0] ? this.seats[0].k : 0, this.seats[1] ? this.seats[1].k : 0] });
+    return new Response(null, { status: 101, webSocket: client });
+  }
+  // who sits where and what the room is doing: told to both whenever it changes
+  tell() { const pl = this.seats.map((v) => v ? { name: v.name, c: v.c, ready: v.ready, on: !!v.ws } : null); this.seats.forEach((v, n) => { if (v && v.ws) this.send(v.ws, { t: 'room', seat: n, st: this.S ? 'fight' : 'lobby', pl, v: F.VERSION }); }); }
+  onMessage(v, ws, data) { if (v.ws !== ws || typeof data !== 'string' || data.length > 200) return; let m; try { m = JSON.parse(data); } catch (e) { return; } v.seen = Date.now();
+    if (m.t === 'in') { if (this.S && v.q.length < 60) v.q.push([m.n | 0, m.k & 255]); }
+    else if (m.t === 'p') this.send(ws, { t: 'q', c: m.c });
+    else if (m.t === 'pick' && !this.S) { v.c = Math.max(0, Math.min(F.CHARS.length - 1, m.c | 0)); v.ready = false; this.tell(); }
+    else if (m.t === 'ready' && !this.S) { v.ready = !!m.v; if (this.seats[0] && this.seats[1] && this.seats[0].ready && this.seats[1].ready && this.seats[0].ws && this.seats[1].ws) this.begin(); else this.tell(); }
+    else if (m.t === 'bye') this.leave(v, ws, true); }
+  begin() { this.S = F.newFight(this.seats[0].c, this.seats[1].c); for (const v of this.seats) { v.q = []; v.k = 0; v.ready = false; } this.acc = 0; this.last = Date.now(); this.rest = 0; if (!this.timer) this.timer = setInterval(() => this.tick(), 16); this.tell(); }
+  end() { clearInterval(this.timer); this.timer = null; this.S = null; for (let n = 0; n < 2; n++) if (this.seats[n] && !this.seats[n].ws) this.seats[n] = null; this.tell(); }
+  leave(v, ws, forGood) { if (v.ws !== ws) return; v.ws = null; v.off = Date.now(); v.k = 0; v.q = []; try { ws.close(); } catch (e) {}
+    // out of a fight: the seat is kept for a few seconds in case the phone only blinked; out of the lobby: the seat is free at once
+    if (!this.S || forGood) { const n = this.seats.indexOf(v); if (n >= 0 && !this.S) this.seats[n] = null; else if (forGood) v.off = 1; }
+    if (!this.seats.some((s) => s && s.ws)) { clearInterval(this.timer); this.timer = null; this.S = null; this.seats = [null, null]; return; }
+    this.tell(); }
+  tick() { const S = this.S; if (!S) return; const t = Date.now(); this.acc += Math.min(300, t - this.last); this.last = t; let n = 0;
+    while (this.acc >= F.TICK_MS && n++ < 4) { this.acc -= F.TICK_MS;
+      // what each holds for this tick: their messages in order, one change a tick at most, so a quick tap that arrived late in one bundle is not lost
+      for (const v of this.seats) { if (!v) continue; const q = v.q; while (q.length && q[0][0] <= S.tick + 1) { const k = q.shift()[1]; if (k !== v.k) { v.k = k; break; } } if (!v.ws) v.k = 0; }
+      F.step(S, this.seats[0] ? this.seats[0].k : 0, this.seats[1] ? this.seats[1].k : 0);
+      // one who has been gone ten seconds has given the fight away
+      if (S.ph !== F.PH_END) for (let i = 0; i < 2; i++) { const v = this.seats[i]; if (!v || (!v.ws && t - v.off > 10000)) { S.ph = F.PH_END; S.won = 1 - i; } }
+      if (S.tick % 2 === 0 || S.ph === F.PH_END) { const msg = JSON.stringify({ t: 's', s: F.pack(S), k: [this.seats[0] ? this.seats[0].k : 0, this.seats[1] ? this.seats[1].k : 0] }); for (const v of this.seats) if (v && v.ws) this.send(v.ws, msg); }
+      if (S.ph === F.PH_END && ++this.rest > 100) { this.end(); return; } }
+    if (n >= 4) this.acc = 0;
+    if (S.tick % 60 === 0) for (const v of this.seats) if (v && v.ws && t - v.seen > 20000) this.leave(v, v.ws); }
+}
+
 // ---- the bot ----------------------------------------------------------------
 // In a private chat a button opens the page itself. In a group Telegram allows only links, so every game there is a link
 // to the bot's Mini App with the game's name in it: the menu page reads the name and goes straight to the game.
@@ -96,7 +152,7 @@ async function telegram(env, request, origin) {
   const cmd = m.text.trim().split(/[\s@]/)[0].toLowerCase(), who = m.from ? cleanName(m.from) : '', solo = m.chat.type === 'private', hub = await botName(env);
   const btn = (g) => solo && g.path ? { text: g.emoji + ' ' + g.name, web_app: { url: origin + g.path } } : { text: g.emoji + ' ' + g.name, url: linkOf(g, hub) };
   const rows = []; GAMES.forEach((g, i) => { if (i % 2) rows[rows.length - 1].push(btn(g)); else rows.push([btn(g)]); });
-  const sea = GAMES.find((g) => g.id === 'glubina');
+  const sea = GAMES.find((g) => g.id === 'glubina'), ring = GAMES.find((g) => g.id === 'mahach');
   // /titan KEY [rung]: for whoever holds the key (the owner), in a private chat only. The message with the key is deleted.
   // Rungs are counted from 1: 25 is the titan, the last creature of the ocean; 26 and up are in the abyss east of it.
   if (cmd === '/titan') { if (!solo || !m.from) return new Response('ok'); const part = m.text.trim().split(/\s+/), key = part[1] || '';
@@ -106,13 +162,15 @@ async function telegram(env, request, origin) {
     await tg(env, 'deleteMessage', { chat_id: m.chat.id, message_id: m.message_id });
     await tg(env, 'sendMessage', { chat_id: m.chat.id, text: r && r.ok ? 'Готово: в «Глубине» ты теперь — ' + r.name + (r.stage > G.GATE ? ', в Глубокой бездне.' : r.stage === G.GATE ? '. Путь на восток, в Глубокую бездну, открыт: плыви вправо до конца океана.' : '.') + '\nСообщение с ключом я удалил.' : 'Не получилось — попробуй ещё раз.', reply_markup: { inline_keyboard: [[btn(sea)]] } }); return new Response('ok'); }
   if (cmd === '/dive') await tg(env, 'sendMessage', { chat_id: m.chat.id, text: '🦈 ' + who + ' зовёт в океан! Все ныряют в одно море: начинаешь мальком, ешь тех, кто меньше, и растёшь — или садишься в лодку и ловишь остальных.', reply_markup: { inline_keyboard: [[btn(sea)]] } });
+  // /fight: a room of its own for this call — the first two to tap the button fight each other
+  else if (cmd === '/fight' && ring) await tg(env, 'sendMessage', { chat_id: m.chat.id, text: '🥊 ' + who + ' зовёт на махач! Кто первый нажмёт — тот и дерётся.', reply_markup: { inline_keyboard: [[{ text: '🥊 Принять вызов', url: linkOf(ring, hub, rid()) }]] } });
   else if (cmd === '/games' || cmd === '/game' || cmd === '/play' || (cmd === '/start' && !solo)) await tg(env, 'sendMessage', { chat_id: m.chat.id, text: (solo ? 'Во что играем?' : '🎮 ' + who + ' зовёт играть! Выбирайте игру:'), reply_markup: { inline_keyboard: rows } });
-  else if (cmd === '/start' || cmd === '/help') await tg(env, 'sendMessage', { chat_id: m.chat.id, text: 'Здесь все игры сразу — выбирай любую.\n\nС друзьями: добавь меня в группу и напиши /games. Сразу в океан — /dive.', reply_markup: { inline_keyboard: rows } });
+  else if (cmd === '/start' || cmd === '/help') await tg(env, 'sendMessage', { chat_id: m.chat.id, text: 'Здесь все игры сразу — выбирай любую.\n\nС друзьями: добавь меня в группу и напиши /games. Сразу в океан — /dive, подраться один на один — /fight.', reply_markup: { inline_keyboard: rows } });
   return new Response('ok');
 }
 async function setup(env, origin) {
   const hook = await tg(env, 'setWebhook', { url: origin + '/tg', secret_token: env.HOOK_SECRET, allowed_updates: ['message'], drop_pending_updates: true });
-  const cmds = await tg(env, 'setMyCommands', { commands: [{ command: 'games', description: 'Все игры' }, { command: 'dive', description: 'Глубина: позвать всех в океан' }, { command: 'help', description: 'Что здесь есть' }] });
+  const cmds = await tg(env, 'setMyCommands', { commands: [{ command: 'games', description: 'Все игры' }, { command: 'dive', description: 'Глубина: позвать всех в океан' }, { command: 'fight', description: 'Махач: вызвать на бой' }, { command: 'help', description: 'Что здесь есть' }] });
   const menu = await tg(env, 'setChatMenuButton', { menu_button: { type: 'web_app', text: 'Игры', web_app: { url: origin + '/' } } });
   const out = { bot: await botName(env), webhook: !!(hook && hook.ok), commands: !!(cmds && cmds.ok), button: !!(menu && menu.ok) };
   // what Telegram said when it refused (never the token or the key)
@@ -132,9 +190,14 @@ export default {
       if (path === '/ws') { const me = await whoIs(url.searchParams.get('init'), env); if (!me) return json({ ok: false, err: 'auth' }, 401);
         const h = new Headers(request.headers); h.set('X-Uid', me.id); h.set('X-Name', encodeURIComponent(me.name)); h.set('X-Role', url.searchParams.get('role') === '1' ? '1' : '0');
         return env.SEAS.get(env.SEAS.idFromName('sea1')).fetch(new Request(request.url, { headers: h })); }
+      if (path === '/fws' || path === '/fq') { const room = url.searchParams.get('room') || '', me = await whoIs(url.searchParams.get('init'), env); if (!me) return json({ ok: false, err: 'auth' }, 401);
+        if (path === '/fws' && !/^[a-z0-9]{4,12}$/.test(room)) return json({ ok: false, err: 'room' }, 400);
+        const h = new Headers(request.headers); h.set('X-Uid', me.id); h.set('X-Name', encodeURIComponent(me.name));
+        if (path === '/fq') return env.DUELS.get(env.DUELS.idFromName('lobby')).fetch(new Request('https://duel/q?room=' + encodeURIComponent(room), { headers: h }));
+        return env.DUELS.get(env.DUELS.idFromName('r:' + room)).fetch(new Request(request.url, { headers: h })); }
       if (path === '/tg' && request.method === 'POST') return await telegram(env, request, url.origin);
       if (path === '/setup') { if (!env.HOOK_SECRET || url.searchParams.get('key') !== env.HOOK_SECRET) return json({ ok: false, err: 'key' }, 403); return json(Object.assign({ ok: true }, await setup(env, url.origin))); }
-      if (path === '/health') return json({ ok: true, name: 'Games', glubina: G.VERSION, games: GAMES.map((g) => g.id), bot: await botName(env), seas: !!env.SEAS, token: !!env.BOT_TOKEN, key: !!env.HOOK_SECRET, guest: env.GUEST === '1', hook: await hookState(env, url.origin) });
+      if (path === '/health') return json({ ok: true, name: 'Games', glubina: G.VERSION, mahach: F.VERSION, games: GAMES.map((g) => g.id), bot: await botName(env), seas: !!env.SEAS, token: !!env.BOT_TOKEN, key: !!env.HOOK_SECRET, guest: env.GUEST === '1', hook: await hookState(env, url.origin) });
       return json({ ok: false, err: 'path' }, 404);
     } catch (e) { return json({ ok: false, err: 'server', msg: String(e && e.message || e).slice(0, 200) }, 500); }
   },

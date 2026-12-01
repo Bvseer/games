@@ -1,0 +1,46 @@
+// «Махач»: the rules of the fight, what goes over the wire, and how bots fare against each other
+import * as F from '../mahach/sim.js';
+let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.log('FAIL', m); } };
+// a fight already under way (past the "round one" pause), fighters standing d apart
+const ring = (c0, c1, d) => { const S = F.newFight(c0 | 0, c1 | 0); while (S.ph === F.PH_INTRO) F.step(S, 0, 0); S.f[0].x = -(d || 1.1)/2; S.f[1].x = (d || 1.1)/2; return S; };
+const run = (S, n, k0, k1) => { const ev = []; for (let i = 0; i < n; i++) { F.step(S, typeof k0 === 'function' ? k0(i) : (i ? k0 & ~(F.P | F.K | F.X) : k0), typeof k1 === 'function' ? k1(i) : k1 | 0); for (const e of S.ev) ev.push(e); } return ev; };
+const tap = (k) => (i) => i === 0 ? k : 0, hold = (k) => () => k;
+
+// a jab lands, hurts, stuns; a crouching one lets it pass overhead; a blocking one takes a scratch
+{ let S = ring(1, 2); const hp = S.f[1].hp; let ev = run(S, 8, tap(F.P), 0); ok(S.f[1].hp < hp && S.f[1].st === F.HIT && ev.some((e) => e[0] === 1), 'a jab lands: ' + (hp - S.f[1].hp));
+  S = ring(1, 2); run(S, 8, tap(F.P), hold(F.D)); ok(S.f[1].hp === F.CHARS[2].hp, 'and passes over a crouching one');
+  S = ring(1, 2); ev = run(S, 8, tap(F.K), hold(F.B)); ok(S.f[1].hp === F.CHARS[2].hp - 2 && S.f[1].st === F.BLK && ev.some((e) => e[0] === 2), 'a kick is blocked for a scratch: ' + S.f[1].hp); }
+// low blows go under a standing guard, blows from above over a crouching one
+{ let S = ring(1, 2, 1.3); run(S, 12, (i) => i === 0 ? F.D | F.K : F.D, hold(F.B)); ok(S.f[1].st === F.FALL || S.f[1].st === F.LIE, 'a sweep takes down a standing guard');
+  S = ring(1, 2, 1.3); run(S, 12, (i) => i === 0 ? F.D | F.K : F.D, hold(F.B | F.D)); ok(S.f[1].st === F.BLK || S.f[1].hp === F.CHARS[2].hp - 2, 'and is blocked crouching');
+  S = ring(1, 2, 2.4); let got = false; for (let i = 0; i < 40 && !got; i++) { const f = S.f[0]; F.step(S, i < 2 ? F.U | F.R : f.st === F.JUMP && f.vy < 0 ? F.K : 0, F.D | F.B); got = S.ev.some((e) => e[0] === 1 || e[0] === 3); } ok(got, 'a kick from the air beats a crouching guard');
+  S = ring(1, 2, 2.4); got = false; for (let i = 0; i < 40; i++) { const f = S.f[0]; F.step(S, i < 2 ? F.U | F.R : f.st === F.JUMP && f.vy < 0 ? F.K : 0, F.B); got = got || S.ev.some((e) => e[0] === 2); } ok(got, 'and is blocked standing'); }
+// an uppercut launches; a throw takes a blocker; a chain of three
+{ let S = ring(0, 1); run(S, 9, (i) => i === 0 ? F.D | F.P : F.D, 0); ok(S.f[1].st === F.FALL && S.f[1].vy > 0, 'an uppercut launches');
+  S = ring(0, 1, 0.9); run(S, 8, (i) => i === 0 ? F.R | F.P : 0, hold(F.B)); ok(S.f[1].st === F.FALL, 'a throw takes one who blocks');
+  S = ring(1, 0, 1.0); const hp = S.f[1].hp; let combo = 0; for (let i = 0; i < 40; i++) { F.step(S, i % 4 === 0 ? (i < 16 ? F.P : F.K) : 0, 0); for (const e of S.ev) if (e[0] === 1 || e[0] === 3) combo = Math.max(combo, e[4]); } ok(combo >= 3, 'jab, jab, kick chain into a combo of ' + combo + ' for ' + (hp - S.f[1].hp)); }
+// specials: the wave must be jumped or blocked low, the fireball ducked, the snowball freezes, the blink lands behind
+{ let S = ring(0, 1, 5); run(S, 40, tap(F.X), 0); ok(S.f[1].hp < F.CHARS[1].hp, 'the wave hits one who stands'); ok(S.f[0].cd > 0, 'and the special rests');
+  S = ring(0, 1, 5); run(S, 40, tap(F.X), hold(F.B)); ok(S.f[1].hp < F.CHARS[1].hp - 2, 'a standing guard does not stop the wave');
+  S = ring(0, 1, 5); run(S, 40, tap(F.X), hold(F.B | F.D)); ok(S.f[1].hp >= F.CHARS[1].hp - 2, 'a crouching guard does');
+  S = ring(1, 0, 5); run(S, 40, tap(F.X), hold(F.D)); ok(S.f[1].hp === F.CHARS[0].hp, 'the fireball flies over a crouching one');
+  S = ring(1, 0, 5); run(S, 40, tap(F.X), 0); ok(S.f[1].hp < F.CHARS[0].hp, 'and burns one who stands');
+  S = ring(2, 0, 4); let ice = false; for (let i = 0; i < 40; i++) { F.step(S, i === 0 ? F.X : 0, F.L); ice = ice || S.f[1].st === F.ICE; } ok(ice, 'the snowball freezes'); const x = S.f[1].x; run(S, 5, 0, hold(F.L)); ok(S.f[1].st !== F.ICE || S.f[1].x === x, 'frozen, they cannot move');
+  S = ring(3, 0, 4); run(S, 9, tap(F.X), 0); ok(S.f[0].x > S.f[1].x && S.f[0].f === -1, 'the blink lands behind the other, facing them'); }
+// a round, a match, the finishing blow
+{ const S = ring(1, 2); S.f[1].hp = 3; let ev = run(S, 10, tap(F.K), 0); ok(S.ph === F.PH_KO && ev.some((e) => e[0] === 9 && e[3] === 0), 'a round ends when one is out'); run(S, 200, 0, 0); ok(S.round === 2 && S.f[0].wins === 1 && S.f[1].hp === F.CHARS[2].hp && S.ph !== F.PH_END, 'the next round starts fresh, the win is counted');
+  while (S.ph === F.PH_INTRO) F.step(S, 0, 0); S.f[0].x = -0.55; S.f[1].x = 0.55; S.f[1].hp = 3; ev = run(S, 10, tap(F.K), 0); ok(S.ph === F.PH_FINISH && ev.some((e) => e[0] === 11), 'the deciding round stops for the finishing blow');
+  let dizzy = false; for (let i = 0; i < 70; i++) { F.step(S, 0, F.P | F.R); dizzy = dizzy || S.f[1].st === F.DIZZY; } ok(dizzy && S.ph === F.PH_FINISH, 'the loser sways and cannot act');
+  S.f[0].x = S.f[1].x - 1.1; ev = run(S, 10, tap(F.K), 0); ok(ev.some((e) => e[0] === 8) && S.f[1].gone === 1, 'and is finished off'); run(S, 120, 0, 0); ok(S.ph === F.PH_END && S.won === 0 && S.f[0].wins === 2, 'the match is won'); const t = S.tick; F.step(S, F.P, F.P); ok(S.tick === t + 1 && S.ph === F.PH_END, 'nothing happens after the end'); }
+{ const S = ring(1, 2, 4); S.time = 3; S.f[0].hp = 50; run(S, 5, 0, 0); ok(S.ph === F.PH_KO && S.last === 1, 'when time runs out, the one with more health left takes the round'); }
+// the wire: a fight packed and unpacked goes on exactly as the original
+{ const A = F.newFight(0, 3), ma = F.botMind(4, 7), mb = F.botMind(4, 9); let same = true, bytes = 0, n = 0;
+  for (let i = 0; i < 3000 && A.ph !== F.PH_END; i++) { const k0 = F.bot(A, 0, ma), k1 = F.bot(A, 1, mb); const B = F.clone(A); F.step(A, k0, k1); F.step(B, k0, k1); const ja = JSON.stringify(F.pack(A)); if (ja !== JSON.stringify(F.pack(B))) same = false; bytes += ja.length; n++; }
+  ok(same, 'a copy sent over the wire steps exactly like the original'); console.log('a packed fight is', Math.round(bytes/n), 'bytes on average'); ok(bytes/n < 400, 'and small'); }
+// bots: every fight ends, nobody is helpless, a sharper bot beats a duller one
+{ let done = 0, ticks = 0, strong = 0, fights = 0; const wins = [0, 0, 0, 0], t0 = performance.now();
+  for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) for (let g = 0; g < 3; g++) { const S = F.newFight(a, b), ma = F.botMind(3, a*17 + b*5 + g + 1), mb = F.botMind(3, a*31 + b*7 + g + 2); let n = 0; while (S.ph !== F.PH_END && n < 30*400) { F.step(S, F.bot(S, 0, ma), F.bot(S, 1, mb)); n++; } if (S.ph === F.PH_END) { done++; wins[S.won ? b : a]++; } ticks += n; fights++; }
+  for (let g = 0; g < 16; g++) { const S = F.newFight(g % 4, (g + 1) % 4), ma = F.botMind(5, g + 100), mb = F.botMind(1, g + 200); let n = 0; while (S.ph !== F.PH_END && n < 30*400) { F.step(S, F.bot(S, 0, ma), F.bot(S, 1, mb)); n++; } if (S.won === 0) strong++; }
+  console.log('bot fights finished', done + '/' + fights, '| a fight lasts', Math.round(ticks/fights/30), 's | wins', F.CHARS.map((c, i) => c.name + ' ' + wins[i]).join(', '), '| level 5 beats level 1 in', strong + '/16 |', ((performance.now() - t0)/(ticks + 1)*1000).toFixed(1), 'µs a tick');
+  ok(done === fights, 'every fight between bots ends'); ok(Math.min(...wins) >= 4, 'no fighter is hopeless'); ok(strong >= 13, 'a sharp bot beats a dull one'); }
+console.log(fails ? fails + ' FAILED' : 'mahach ok'); if (fails) process.exitCode = 1;

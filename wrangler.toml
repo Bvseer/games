@@ -6,9 +6,17 @@ compatibility_date = "2025-01-01"
 name = "SEAS"
 class_name = "Sea"
 
+[[durable_objects.bindings]]
+name = "DUELS"
+class_name = "Duel"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Sea"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Duel"]
 
 # the menu page (index.html, games.js) and the games that live here (glubina/) are served from here too; API paths fall through to the worker
 [assets]
@@ -27,9 +35,17 @@ GUEST = "1"
 name = "SEAS"
 class_name = "Sea"
 
+[[env.test.durable_objects.bindings]]
+name = "DUELS"
+class_name = "Duel"
+
 [[env.test.migrations]]
 tag = "v1"
 new_sqlite_classes = ["Sea"]
+
+[[env.test.migrations]]
+tag = "v2"
+new_sqlite_classes = ["Duel"]
 
 [env.test.assets]
 directory = "."
