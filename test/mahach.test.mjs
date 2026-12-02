@@ -17,7 +17,7 @@ const tap = (k) => (i) => i === 0 ? k : 0, hold = (k) => () => k;
   r = kick(F.U | F.K, F.B | F.D); ok(r.lost >= 14 && !r.blocked && r.d.hd > 0, 'a kick to the head goes over a low guard: ' + r.lost + ', head ' + r.d.hd);
   r = kick(F.U | F.K, F.B); ok(r.blocked, 'and is stopped by a standing one');
   r = kick(F.K, F.B); ok(r.blocked, 'a kick to the body is stopped by a standing guard'); r = kick(F.K, F.B | F.D); ok(r.blocked, 'and by a low one');
-  const T = ring(1, 2, 0.75); F.step(T, F.R | F.P, 0); ok(T.f[0].mv === F.CROSS, 'up and punch is the rear hand'); const U = ring(1, 2, 2); run(U, 30, hold(F.U), 0); ok(U.f[0].y === 0 && U.f[0].st === F.IDLE, 'nobody jumps any more'); }
+  const T = ring(1, 2, 0.75); F.step(T, F.R | F.P, 0); ok(T.f[0].mv === F.JAB, 'walking in while punching is still a jab'); const U = ring(1, 2, 2); run(U, 30, hold(F.U), 0); ok(U.f[0].y === 0 && U.f[0].st === F.IDLE, 'nobody jumps any more'); }
 // an uppercut launches; a throw takes a blocker; a chain of three
 { let S = ring(0, 1); const sta0 = S.f[1].sta; run(S, 16, (i) => i === 0 ? F.L | F.P : F.D, 0); ok(S.f[0].mv === F.HOOK && S.f[1].st === F.HIT && S.f[1].y === 0 && S.f[1].sta < sta0 - 5 && S.f[1].bd > 0, 'a hook to the body takes breath and stays in the body: breath ' + S.f[1].sta + ', body ' + S.f[1].bd);
   S = ring(0, 1, 0.6); run(S, 12, (i) => i === 0 ? F.B | F.P : 0, hold(F.B)); ok(S.f[1].st === F.FALL, 'a throw takes one who blocks');
@@ -48,7 +48,7 @@ const tap = (k) => (i) => i === 0 ? k : 0, hold = (k) => () => k;
   S = ring(1, 2, 3); F.step(S, F.R, 0); const v1 = S.f[0].vx; run(S, 12, hold(F.R), 0); ok(v1 > 0 && v1 < S.f[0].vx && Math.abs(S.f[0].vx - F.CHARS[1].spd) < 0.01, 'a step picks up speed, not all at once: ' + v1 + ' then ' + S.f[0].vx); }
 // the right moment: a blow into the other's own blow, and a counter after a slip, hurt more; a slip pressed too early is no slip
 { const plain = (() => { const T = ring(1, 2, 0.75); const hp = T.f[1].hp; run(T, 10, tap(F.P), 0); return hp - T.f[1].hp; })();
-  let S = ring(1, 2, 0.75); const hp = S.f[1].hp; let ev = []; for (let i = 0; i < 12; i++) { F.step(S, i === 2 ? F.P : 0, i === 0 ? F.L | F.P : 0); ev = ev.concat(S.ev); } ok(ev.some((e) => e[0] === 1 && e[5] === 1) && hp - S.f[1].hp > plain, 'a jab that catches the other winding up hurts more: ' + (hp - S.f[1].hp) + ' against ' + plain);
+  let S = ring(1, 2, 0.75); const hp = S.f[1].hp; let ev = []; for (let i = 0; i < 12; i++) { F.step(S, i === 2 ? F.P : 0, i === 0 ? F.R | F.P : 0); ev = ev.concat(S.ev); } ok(ev.some((e) => e[0] === 1 && e[5] === 1) && hp - S.f[1].hp > plain, 'a jab that catches the other winding up hurts more: ' + (hp - S.f[1].hp) + ' against ' + plain);
   S = ring(1, 2, 0.8); const hp0 = S.f[0].hp; ev = []; let slipped = false; for (let i = 0; i < 40; i++) { const me = S.f[1]; if (me.st === F.DODGE) slipped = true; F.step(S, i === 0 ? F.P : 0, i === 2 ? F.U : slipped && me.st === F.IDLE && !ev.some((e) => e[3] === 1 && e[0] === 1) && i % 2 ? F.P : 0); ev = ev.concat(S.ev); }
   ok(ev.some((e) => (e[0] === 1 || e[0] === 3) && e[3] === 1 && e[5] >= 2) && hp0 - S.f[0].hp > plain, 'a slip to the side, then a jab while the other is still open: a counter for ' + (hp0 - S.f[0].hp));
   S = ring(1, 2, 0.9); const st1 = S.f[1].sta; for (let i = 0; i < 14; i++) F.step(S, i === 0 ? F.K : 0, i === 1 ? F.R : 0); ok(S.f[1].st !== F.HIT && S.f[1].sta < st1, 'a slip may be pressed as soon as the blow starts, and costs a little breath: ' + S.f[1].sta); }

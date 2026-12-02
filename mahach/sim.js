@@ -2,7 +2,7 @@
 // for a fight against a bot, and in the page during an online fight to show the present before the server confirms it.
 // Nothing here knows about drawing, sockets or time: a fight is a state and step(state, input of one, input of the other).
 // Everything is counted in ticks, thirty to a second, and only with plain arithmetic, so every device gets the same result.
-export const VERSION = '0.43';
+export const VERSION = '0.44';
 export const TPS = 30, TICK_MS = 1000/TPS, DT = 1/TPS, HALF = 7, MAXD = 6.2, ROUND_T = 90*TPS, WINS = 2;
 // breath: every blow spends it, it comes back while one is not swinging; WHIFF — how much longer a blow that met nothing takes to recover
 export const STA = 100, WHIFF = 4, TIRED = 25, CHARGE = 15, SPRING = 8;   // (SPRING: a hold shorter than this — an ordinary tap — winds up nothing)
@@ -59,7 +59,9 @@ export const MOVES = [null,
 export const JAB = 1, KICK = 2, HOOK = 3, LOWK = 4, AIRK = 5, THROW = 6, STEP = 7, SPIN = 8, SUPER = 9, CROSS = 10, HIGHK = 11, TAKE = 12, TRIO = 13, HOOKH = 14, UPPER = 15, LOHI = 16;
 // which blow of the hand the pad asks for: up — a hook to the head, down — from below, toward — the rear hand straight,
 // back — a hook to the body; with the guard held — a grab
-const punchOf = (k, toward) => k & B ? THROW : k & D ? UPPER : k & U ? HOOKH : k & toward ? CROSS : k & (L | R) ? HOOK : JAB;
+// (Holding the pad toward the other is walking, not a choice of blow: it changes nothing, so one can walk in and tap away.)
+const punchOf = (k, toward) => k & B ? THROW : k & D ? UPPER : k & U ? HOOKH : k & (L | R) & ~toward ? HOOK : JAB;
+const chooses = (k, toward) => !!(k & (U | D | ((L | R) & ~toward)));
 // the tick of a move at which its next blow lands (-1: none to come), and where that blow goes
 export const nextHit = (m, t) => { if (!m.dmg) return -1; if (!m.multi) return t <= m.su + 1 ? m.su + 1 : -1; for (const n of m.multi) if (m.su + n >= t) return m.su + n; return -1; };
 // is that blow thrown with a hand (p) or a leg (k)
@@ -152,14 +154,14 @@ function act(S, i, k) {
     const hand = m.kind === 'p' && !m.multi, leg = m.kind === 'k' && !m.multi && f.mv !== SPIN;
     if (hand && press & P) f.ch = 1; else if ((hand || leg) && press & K) f.ch = 2;
     if (f.y <= 0 && f.ch && (hand || leg) && f.t >= m.su + m.ac + 2 + f.xr) {
-      const next = f.ch === 2 ? (k & D ? LOWK : k & U ? HIGHK : KICK) : k & (U | D | L | R) ? punchOf(k & ~B, toward) : f.mv === JAB || f.mv === HOOKH ? CROSS : JAB;
+      const next = f.ch === 2 ? (k & D ? LOWK : k & U ? HIGHK : KICK) : chooses(k, toward) ? punchOf(k & ~B, toward) : f.lh === 1 ? CROSS : JAB;
       f.ch = 0; if (f.sta >= MOVES[next].sta) { start(f, next, true); return move(S, f, i); } }
     // a blow that met nothing: more breath gone, and longer before one is ready again
     const missed = m.dmg > 0 && !f.hit && f.mv !== AIRK; if (missed && f.t === m.su + m.ac + 1) f.sta = Math.max(0, f.sta - (m.sta >> 1));
     // The way home of a blow can be cut short: a quarter of the way back (a little more after a miss, or after one's blow was
     // slipped) a step or the guard takes over at once. The full way home still holds anyone who does nothing.
     const home = m.su + m.ac + Math.ceil(m.rc*0.25) + (missed ? 2 : 0) + f.xr;
-    if (!m.multi && f.t >= home && k & (L | R | B) && f.y <= 0 && !f.ch) { f.st = IDLE; f.t = 0; f.mv = 0; f.wk = 0; f.blk = k & B ? 1 : 0; }
+    if (!m.multi && f.t >= home && k & (((L | R) & ~toward) | B) && f.y <= 0 && !f.ch) { f.st = IDLE; f.t = 0; f.mv = 0; f.wk = 0; f.blk = k & B ? 1 : 0; }
     else if (f.mv !== AIRK && f.t >= m.su + m.ac + m.rc + (missed ? WHIFF : 0) + f.xr) { f.st = IDLE; f.t = 0; f.mv = 0; f.wk = 0; }
   } else if (f.st === HIT || f.st === BLK || f.st === ROCK) { if (f.st === HIT && f.t++ < 4 && press & (U | D | (toward === R ? L : R))) S.ev.push([17, f.x, 1.5, i, 1]);
     if (--f.stun <= 0) { f.st = IDLE; f.t = 0; f.blk = k & B ? 1 : 0; f.cr = k & D ? 1 : 0; }   // a guard that is still held holds from the first moment
