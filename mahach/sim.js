@@ -2,7 +2,7 @@
 // for a fight against a bot, and in the page during an online fight to show the present before the server confirms it.
 // Nothing here knows about drawing, sockets or time: a fight is a state and step(state, input of one, input of the other).
 // Everything is counted in ticks, thirty to a second, and only with plain arithmetic, so every device gets the same result.
-export const VERSION = '0.33';
+export const VERSION = '0.34';
 export const TPS = 30, TICK_MS = 1000/TPS, DT = 1/TPS, HALF = 7, MAXD = 6.2, ROUND_T = 90*TPS, WINS = 2;
 // breath: every blow spends it, it comes back while one is not swinging; WHIFF — how much longer a blow that met nothing takes to recover
 export const STA = 100, WHIFF = 4, TIRED = 25, CHARGE = 15, SPRING = 8;   // (SPRING: a hold shorter than this — an ordinary tap — winds up nothing)
@@ -11,12 +11,16 @@ export const L = 1, R = 2, U = 4, D = 8, P = 16, K = 32, B = 64, X = 128;
 // The fighters, each of a school of their own: how fast, how tough, how hard the hands (pun), the legs (kik) and the
 // throws (thr) hit, how much a blow at the right moment adds (ctrb), and the signature move on the special button
 // (The signature moves that once sat on the special button were taken out at the owner's word; sig and cd are what is left of them.)
+// Each has strengths and weaknesses: hp — health; arm — how much of every blow they take (less is better armour); spd — how
+// fast they move; pow — how hard they hit; gas — how long their breath lasts (a blow costs breath divided by it);
+// pun/kik/thr — what their school adds to the hands, the legs, the throw; ctrb — to blows at the right moment.
 export const CHARS = [
-  { id: 'grom', name: 'Polvon', style: 'Борец', spd: 2.3, hp: 220, pow: 1.03, pun: 1, kik: 1, thr: 1.4, ctrb: 1, sig: 12, cd: 5, about: 'Борец. Тяжёлый и крепкий, бросок (БЛОК + УДАР) у него больнее.' },
-  { id: 'iskra', name: 'Uchqun', style: 'Кикбоксер', spd: 2.9, hp: 205, pow: 1, pun: 0.97, kik: 1.16, thr: 1, ctrb: 1, sig: 16, cd: 4.5, about: 'Кикбоксер. Самая быстрая, удары ногами сильнее.' },
-  { id: 'moroz', name: 'Ayoz', style: 'Боксёр', spd: 2.45, hp: 200, pow: 1, pun: 1.08, kik: 0.92, thr: 1, ctrb: 1, sig: 13, cd: 4.5, about: 'Боксёр. Удары руками сильнее и быстрее «трясут» голову.' },
-  { id: 'ten', name: 'Soya', style: 'Контрудар', spd: 2.7, hp: 195, pow: 1, pun: 1, kik: 1, thr: 1, ctrb: 1.3, sig: 7, cd: 3.5, about: 'Мастер контрудара: удар «в момент» и ответ после уклона у него ещё больнее.' },
+  { id: 'grom', name: 'Polvon', style: 'Борец', spd: 2.1, hp: 215, arm: 0.88, pow: 1, gas: 0.8, pun: 1, kik: 1, thr: 1.4, ctrb: 1, about: 'Борец. Крепче всех держит удар и больнее бросает (БЛОК + УДАР), но медленный и быстро выдыхается.' },
+  { id: 'iskra', name: 'Uchqun', style: 'Кикбоксер', spd: 3.15, hp: 195, arm: 1.08, pow: 0.95, gas: 1.3, pun: 0.95, kik: 1.15, thr: 1, ctrb: 1, about: 'Кикбоксер. Самая быстрая и выносливая, ногами бьёт сильнее, но удар держит хуже всех.' },
+  { id: 'moroz', name: 'Ayoz', style: 'Боксёр', spd: 2.4, hp: 200, arm: 1, pow: 1.22, gas: 0.95, pun: 1.1, kik: 0.9, thr: 1, ctrb: 1, about: 'Боксёр. Бьёт сильнее всех, особенно руками, и быстро «трясёт» голову; в остальном средний.' },
+  { id: 'ten', name: 'Soya', style: 'Контрудар', spd: 2.75, hp: 195, arm: 1.05, pow: 0.97, gas: 1.12, pun: 1, kik: 1, thr: 1, ctrb: 1.35, about: 'Мастер контрудара: быстрый, удар «в момент» и ответ после уклона у него больнее всех; удар держит чуть хуже среднего.' },
 ];
+
 // states of a fighter
 export const IDLE = 0, JUMP = 1, ATK = 2, HIT = 3, BLK = 4, FALL = 5, LIE = 6, UP = 7, ICE = 8, DIZZY = 9, KO = 10, WIN = 11, DODGE = 12, ROCK = 13;
 // Moves, in ticks: su — wind-up, ac — the ticks it can land, rc — recovery. lvl — where it goes: h the head, m the body,
@@ -88,7 +92,7 @@ const helpless = (f) => f.st === LIE || f.st === UP || f.st === KO || f.inv > 0 
 // straight out of it (pressed while it was on its way) comes from the other leg, and so does a hook or a blow from below.
 // After a pause, however small, everything starts again from the beginning: a jab, the rear leg. lt — ticks since a blow began.)
 const LEFTS = new Set([1, 14]);
-function start(f, mv, chained) { const c = MOVES[mv].sta, kd = MOVES[mv].kind; f.lh = kd === 'p' ? ((mv === 14 || mv === 15) && chained && f.lh === (LEFTS.has(mv) ? 1 : 2) ? (LEFTS.has(mv) ? 2 : 1) : LEFTS.has(mv) ? 1 : 2) : kd === 'k' && !MOVES[mv].multi && mv !== 8 ? (chained && f.lh === 3 ? 4 : 3) : 0; f.lt = 0;
+function start(f, mv, chained) { const c = Math.round(MOVES[mv].sta/CHARS[f.c].gas), kd = MOVES[mv].kind; f.lh = kd === 'p' ? ((mv === 14 || mv === 15) && chained && f.lh === (LEFTS.has(mv) ? 1 : 2) ? (LEFTS.has(mv) ? 2 : 1) : LEFTS.has(mv) ? 1 : 2) : kd === 'k' && !MOVES[mv].multi && mv !== 8 ? (chained && f.lh === 3 ? 4 : 3) : 0; f.lt = 0;
   f.st = ATK; f.mv = mv; f.t = 0; f.hit = 0; f.blk = 0; f.xr = 0; f.cg = 0; f.wk = f.sta < c ? 1 : 0; f.sta = Math.max(0, f.sta - c); if (c) f.sd = 24; f.vx += f.f*(MOVES[mv].step || 0); }
 
 // one fighter, one tick: what the buttons do in the state it is in, then where it moves
@@ -211,7 +215,7 @@ function land(S, ai, lvl, dmg, hs, bs, push, kd, stop, x, y, ice, melee) {
   // one who is already swimming and takes another to the head goes down
   const swims = d.st === ROCK && lvl === 'h' && melee; if (swims) { dmg *= 1.4; kd = kd || [2.4, 4.6]; }
   const chained = d.st === HIT || d.st === FALL || d.st === ICE; a.combo = chained ? a.combo + 1 : 1;
-  const hurt = Math.max(1, Math.round(dmg*CHARS[a.c].pow*Math.max(0.4, 1 - 0.12*(a.combo - 1))));
+  const hurt = Math.max(1, Math.round(dmg*CHARS[a.c].pow*CHARS[d.c].arm*Math.max(0.4, 1 - 0.12*(a.combo - 1))));
   // Where it landed matters. The body: breath goes, and less of it comes back for the rest of the fight. The legs: they
   // carry slower and slower, and beaten enough they give way. The head: it is shaken, and shaken enough — the fighter swims.
   let down = 0;

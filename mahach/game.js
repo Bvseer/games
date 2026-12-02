@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.33';
+import * as F from './sim.js?v=0.34';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.33';
-import * as MD from './models.js?v=0.33';
+import { sculpt, figure, bend, R } from './body.js?v=0.34';
+import * as MD from './models.js?v=0.34';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -361,10 +361,10 @@ function draw(dt, time) {
     { const hue = (v) => v < 50 ? 'rgb(' + Math.round(61 + 194*v/50) + ',' + Math.round(220 - 13*v/50) + ',' + Math.round(106 - 43*v/50) + ')' : 'rgb(255,' + Math.round(207 - 130*(v - 50)/50) + ',61)', zx = i ? x0 + 16 : x0 + bw - 16, zy = top + bh + 33;
       const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); g.fill(); };
       // (a rounded little figure: a round head on a neck, shoulders sloping into a soft trunk, two legs with round ends)
-      g.fillStyle = 'rgba(0,0,0,.45)'; rr(zx - 10, zy - 7, 20, 33, 9);
+      g.fillStyle = 'rgba(0,0,0,.45)'; rr(zx - 9, zy - 7, 18, 37, 8);
       g.fillStyle = f.st === F.ROCK && Math.floor(time*8) % 2 ? '#ffffff' : hue(Math.min(100, f.hd)); g.beginPath(); g.arc(zx, zy, 4.6, 0, 7); g.fill();
-      g.fillStyle = hue(Math.min(100, f.bd)); rr(zx - 5.6, zy + 5.4, 11.2, 9.8, 3);
-      g.fillStyle = hue(Math.min(100, f.lg)); rr(zx - 5.4, zy + 14.5, 4.6, 10, 2.3); rr(zx + 0.8, zy + 14.5, 4.6, 10, 2.3); }
+      g.fillStyle = hue(Math.min(100, f.bd)); rr(zx - 4.6, zy + 5.4, 9.2, 13, 2.6);
+      g.fillStyle = hue(Math.min(100, f.lg)); rr(zx - 4.6, zy + 18.9, 4.1, 9.5, 2); rr(zx + 0.5, zy + 18.9, 4.1, 9.5, 2); }
     for (let n = 0; n < F.WINS; n++) { g.beginPath(); g.arc(i ? x0 + 8 + n*16 : x0 + bw - 8 - n*16, top + bh + 20, 5, 0, 7); g.fillStyle = n < f.wins ? '#ffcf3f' : 'rgba(255,255,255,.18)'; g.fill(); } }
   g.font = '900 24px system-ui'; g.textAlign = 'center'; g.fillStyle = '#07080d'; const sec = String(Math.max(0, Math.ceil(S.time/F.TPS))); g.fillText(sec, W/2 + 1, top + 18); g.fillStyle = S.time < 10*F.TPS ? '#ff4d3d' : '#f2f4fa'; g.fillText(sec, W/2, top + 17);
   // how much of the super is still to be gathered, on its button
@@ -382,7 +382,12 @@ function picker(el, onPick) { el.innerHTML = ''; F.CHARS.forEach((c, i) => { con
 // the bodies are sculpted one after another once the page is up (the chosen fighter first), and their portraits appear as they are ready
 function sculptAll() { const order = [MY, 0, 1, 2, 3].filter((c, n, a) => a.indexOf(c) === n); let n = 0;
   const next = () => { if (n >= order.length) return; const c = order[n++]; body(c); for (const cn of document.querySelectorAll('.pick canvas')) if (+cn.dataset.c === c) shot(c, cn); setTimeout(next, 250); }; setTimeout(next, 80); }
-function marks() { for (const el of [$('pick'), $('pick2')]) [...el.children].forEach((b, i) => b.classList.toggle('on', i === MY)); $('about').textContent = F.CHARS[MY].about; }
+function marks() { for (const el of [$('pick'), $('pick2')]) [...el.children].forEach((b, i) => b.classList.toggle('on', i === MY)); $('about').innerHTML = statsOf(MY); }
+// strengths and weaknesses at a glance: five steps for each, from the numbers of the rules
+function statsOf(c) { const ch = F.CHARS[c], all = F.CHARS, step = (v, lo, hi) => Math.max(2, Math.min(5, Math.round(2 + 3*(v - lo)/(hi - lo || 1)))), rng = (f) => [Math.min(...all.map(f)), Math.max(...all.map(f))];
+  const row = (name, v) => '<span class="st"><i>' + name + '</i>' + '<b></b>'.repeat(v) + '<u></u>'.repeat(5 - v) + '</span>';
+  const arm = (x) => x.hp/x.arm, pow = (x) => x.pow*(x.pun + x.kik)/2, r1 = rng(arm), r2 = rng((x) => x.spd), r3 = rng(pow), r4 = rng((x) => x.gas);
+  return '<div class="stats">' + row('Броня', step(arm(ch), r1[0], r1[1])) + row('Скорость', step(ch.spd, r2[0], r2[1])) + row('Сила', step(pow(ch), r3[0], r3[1])) + row('Дыхалка', step(ch.gas, r4[0], r4[1])) + '</div>' + ch.about.replace(/[<>&]/g, ''); }
 const choose = (i) => { MY = i; store.set('mh_char', String(i)); marks(); if (NET.ws && NET.st === 'lobby') netSend({ t: 'pick', c: MY }); };
 picker($('pick'), choose); picker($('pick2'), choose); marks();
 // the real models are fetched first; the page sculpts its own bodies only if they do not come
@@ -391,9 +396,10 @@ $('goHelp').onclick = () => show('help'); $('helpBack').onclick = () => show('me
 
 // ---- a fight against a bot, here in the page: a tower of five, each sharper than the last ----
 const SOLO = { S: null, mind: null, acc: 0, stage: 0, done: false };
-function soloStart(again) { const stage = again === true ? SOLO.stage : clamp(+(store.get('mh_stage') || 0), 0, 4), opp = stage === 4 ? MY : (MY + 1 + stage) % F.CHARS.length;
+// the opponent: any of the four, drawn at random (a rematch keeps the same one)
+function soloStart(again) { const stage = again === true ? SOLO.stage : clamp(+(store.get('mh_stage') || 0), 0, 4), opp = again === true && SOLO.opp != null ? SOLO.opp : Math.floor(Math.random()*F.CHARS.length); SOLO.opp = opp;
   SOLO.S = F.newFight(MY, opp); SOLO.mind = F.botMind(stage + 1, (Math.random()*1e9) | 0); SOLO.acc = 0; SOLO.stage = stage; SOLO.done = false;
-  setArena(ARENAS[stage % ARENAS.length]); VIEW.a = VIEW.b = SOLO.S; VIEW.me = 0; VIEW.names = [NAME, F.CHARS[opp].name + (stage === 4 ? ' (двойник)' : '')]; HELD = TAPPED = 0; SEEN.clear(); lastPh = -1; MODE = 'solo'; show(null); audio(); }
+  setArena(ARENAS[stage % ARENAS.length]); VIEW.a = VIEW.b = SOLO.S; VIEW.me = 0; VIEW.names = [NAME, F.CHARS[opp].name]; HELD = TAPPED = 0; SEEN.clear(); lastPh = -1; MODE = 'solo'; show(null); audio(); }
 let SLOWT = 0;
 function soloFrame(dt) { const S = SOLO.S; if (SLOWT > 0) SLOWT -= dt; SOLO.acc += Math.min(0.1, dt)*1000*(SLOWT > 0 ? 0.3 : 1);
   while (SOLO.acc >= F.TICK_MS) { SOLO.acc -= F.TICK_MS; VIEW.a = F.clone(S); F.step(S, sample(), F.bot(S, 1, SOLO.mind)); events(S); }

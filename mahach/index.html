@@ -31,6 +31,7 @@
   .pick button { position: relative; padding: 4px 2px 6px; border-radius: 12px; border: 2px solid var(--line); background: rgba(255,255,255,.05); color: var(--ink); font: 800 12px/1.2 system-ui, sans-serif; cursor: pointer; }
   .pick button.on { border-color: var(--gold); background: rgba(255,207,63,.12); box-shadow: 0 0 16px rgba(255,207,63,.3); }
   .pick canvas { display: block; width: 100%; height: 86px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 14px; margin: 0 auto 6px; width: max-content; text-align: left; } .st { display: flex; align-items: center; gap: 3px; font-size: 12px; } .st i { font-style: normal; width: 62px; color: var(--ink); } .st b, .st u { display: inline-block; width: 9px; height: 9px; border-radius: 2px; background: var(--gold); } .st u { background: rgba(255,255,255,.15); }
   .about { width: min(360px, 100%); min-height: 38px; text-align: center; color: var(--mut); font-weight: 600; font-size: 13px; }
   .card { width: min(380px, 100%); padding: 14px 16px; border-radius: 16px; border: 1px solid var(--line); background: rgba(12,14,22,.9); font-weight: 600; font-size: 14px; color: #d5d9e6; }
   .card p { margin: 0 0 9px; } .card b { color: var(--ink); }
@@ -134,6 +135,6 @@
   <button class="btn sm" id="helpBack">Назад</button>
 </div>
 <div id="ver"></div>
-<script type="module" src="./game.js?v=0.33"></script>
+<script type="module" src="./game.js?v=0.34"></script>
 </body>
 </html>

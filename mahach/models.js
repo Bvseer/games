@@ -6,7 +6,7 @@
 import * as THREE from '../glubina/lib/three.module.js';
 import { GLTFLoader } from './lib/loaders/GLTFLoader.js';
 import { clone as cloneRig } from './lib/utils/SkeletonUtils.js';
-import * as F from './sim.js?v=0.33';
+import * as F from './sim.js?v=0.34';
 
 export const M = { ready: false, failed: false };
 const BASE = {}, HAIR = {}, CLIPS = { male: {}, female: {} }; let HEAD = null, FIST = null;
@@ -225,6 +225,14 @@ export function pose(fig, f, x, y, tt, dt, time, idx) {
   // (to the side: the trunk tips over from the hips, now to one side, now to the other, the head carried off the line and kept level)
   if (fig.slip > 0.02 && fig.slipK === 4) { const z = SIDE*fig.slipSide*fig.slip; B.spine_01.rotateZ(0.42*z); B.spine_01.rotateX(0.12*fig.slip); B.spine_02.rotateZ(0.26*z); B.Head.rotateZ(-0.34*z); B.spine_01.updateMatrixWorld(true); }
   else if (fig.slip > 0.02) { if (fig.slipK === 1) B.spine_01.rotateX(-0.6*fig.slip); else { B.spine_01.rotateX(0.35*fig.slip); B.spine_01.rotateZ(-SIDE*0.45*fig.slip); } B.spine_01.updateMatrixWorld(true); }
+  // The hook to the head and the blow from below, made plain to see over whatever the clip does with the arm:
+  // a hook — the elbow swings out to the side at the height of the shoulder and the forearm, bent square, sweeps across
+  // with the turn of the chest; from below — the fist drops to the waist with the knees, then drives straight up to the chin.
+  if (m && (f.mv === F.HOOKH || f.mv === F.UPPER)) { const t = ahead(tt), u = Math.max(0, Math.min(1, t/m.su)), end = m.su + m.ac, back = t > end ? 1 - ease((t - end)/(m.rc*0.6)) : 1, w = ease(t/1.5)*back,
+      sd = f.lh === 2 ? 'r' : 'l', sx = sd === 'l' ? 1 : -1, ua = B['upperarm_' + sd], la = B['lowerarm_' + sd], hd = B['hand_' + sd], strike = ease((u - 0.45)/0.55);
+    if (w > 0.02) { if (f.mv === F.HOOKH) { const out = ease(u/0.45)*(1 - strike); armU.set(sx*(0.35 + 0.55*out - 0.1*strike), 0.12 + 0.05*out, 0.9 - 0.6*out).normalize(); armF.set(-sx*(0.25 + 0.75*strike), 0.12, 0.95 - 0.55*strike).normalize(); aim(fig, ua, la, armU, w); aim(fig, la, hd, armF, w); B.spine_01.rotateY(sx*(0.25*out - 0.55*strike)*w); }
+      else { const low = ease(u/0.5)*(1 - strike); armU.set(sx*0.2, -0.85*low - 0.32*strike - 0.3*(1 - low - strike), 0.35 + 0.6*strike).normalize(); armF.set(-sx*0.08*strike, 0.2 + 0.75*strike, 0.95 - 0.6*strike).normalize(); aim(fig, ua, la, armU, w); aim(fig, la, hd, armF, w); B.pelvis.position.z -= 0.07*low*w; B.spine_01.rotateZ(-sx*SIDE*0.18*low*w); B.spine_01.rotateX((0.15*low - 0.12*strike)*w); }
+      B.pelvis.updateMatrixWorld(true); } }
   // The low kick of the rear leg: the clip lifts and turns the leg as for the head; here, as much as it is lifted, it is laid
   // over to slant down at the other's thigh — the shin nearly level, coming down a little at the end like an axe.
   if (m && f.mv === F.LOWK && M.mocap && f.lh !== 4) { B.foot_r.getWorldPosition(tmpA); B.pelvis.getWorldPosition(tmpB); const lift = Math.max(0, Math.min(1, (tmpA.y - tmpB.y + 0.75)/0.55));
