@@ -6,7 +6,7 @@
 import * as THREE from '../glubina/lib/three.module.js';
 import { GLTFLoader } from './lib/loaders/GLTFLoader.js';
 import { clone as cloneRig } from './lib/utils/SkeletonUtils.js';
-import * as F from './sim.js?v=0.13';
+import * as F from './sim.js?v=0.14';
 
 export const M = { ready: false, failed: false };
 const BASE = {}, HAIR = {}, CLIPS = { male: {}, female: {} }; let HEAD = null, FIST = null;
@@ -120,7 +120,8 @@ function plan(fig, f, tt) {
   if (s === F.UP) return [['LayToIdle', Math.min(tt/8, 1)*C.LayToIdle.duration*0.98]];
   if (s === F.DIZZY) return [['Zombie_Idle_Loop', since, 1]];
   if (s === F.ROCK) return [['Zombie_Idle_Loop', since*1.4, 1]];
-  if (s === F.WIN) return [['Dance_Loop', since, 1]];
+  // the winner stands tall (the arms go up by hand, see pose)
+  if (s === F.WIN) return [['Idle_Loop', since, 1]];
   if (f.cr) return [['crouchLow', since, 1], ['guardUp', 0]];
   // steps follow the ground covered, not the clock: the feet do not slide, and a walk starts and stops with the body
   if (Math.abs(f.vx) > 0.2) return [['walkLow', fig.walk*C.walkLow.duration, 1], ['guardUp', 0]];
@@ -177,7 +178,7 @@ export function pose(fig, f, x, y, tt, dt, time, idx) {
   // the ground covered since the last picture, in strides (a jump in place — a blink, a new round — is not a walk)
   const moved = fig.lastX == null || Math.abs(x - fig.lastX) > 0.6 ? 0 : (x - fig.lastX)*f.f; fig.lastX = x; fig.walk += moved/STRIDE;
   // where it stands, which way it looks: side on, the chest opened a little to the viewer while it is not striking
-  const loose = f.st === F.IDLE || f.st === F.JUMP || f.st === F.BLK || f.st === F.WIN || f.st === F.DIZZY; fig.yaw += ((loose ? 62 : f.st === F.LIE || f.st === F.KO || f.st === F.FALL || f.st === F.UP ? 90 : 78) - fig.yaw)*Math.min(1, dt*9);
+  const loose = f.st === F.IDLE || f.st === F.JUMP || f.st === F.BLK || f.st === F.WIN || f.st === F.DIZZY; fig.yaw += ((f.st === F.WIN ? 28 : loose ? 62 : f.st === F.LIE || f.st === F.KO || f.st === F.FALL || f.st === F.UP ? 90 : 78) - fig.yaw)*Math.min(1, dt*9);
   const m = f.st === F.ATK ? F.MOVES[f.mv] : null, sup = !!m && f.mv === F.SUPER && ahead(tt) >= m.su + 11, kicking = sup || (!!m && ((f.mv === F.KICK && !M.mocap) || f.mv === F.AIRK || f.mv === F.SPIN || f.mv === F.LOWK || (f.mv === F.HIGHK && !M.mocap) || (f.mv === F.LOHI && !(M.mocap && ahead(tt) >= 10)))); if (sup) kickAt(F.SPIN, (ahead(tt) - m.su - 11)*1.3, F.MOVES[F.SPIN]); else if (kicking && f.mv === F.LOHI) { const t = ahead(tt); if (t < 10) kickAt(F.LOWK, t, F.MOVES[F.LOWK]); else kickAt(F.HIGHK, t - 9, F.MOVES[F.HIGHK]); } else if (kicking) kickAt(f.mv, ahead(tt), m); else { K.w = 0; K.turn = 0; }
   fig.turn.rotation.y = (fig.yaw - K.turn)*Math.PI/180; fig.root.position.set(x, y, idx ? -0.1 : 0.1); fig.root.scale.set(f.f, 1, 1);
   fig.root.visible = !f.gone && !(f.inv > 0 && f.st !== F.LIE && Math.floor(time*20) % 2 === 0);
@@ -217,6 +218,9 @@ export function pose(fig, f, x, y, tt, dt, time, idx) {
   // a guard: both forearms brought up in front of the face
   const guard = (f.st === F.BLK || (f.st === F.IDLE && f.blk)) ? 1 : 0; fig.arms = (fig.arms || 0) + (guard - (fig.arms || 0))*Math.min(1, dt*18);
   if (fig.arms > 0.02) for (const [sd, sx] of [['l', 1], ['r', -1]]) { aim(fig, B['upperarm_' + sd], B['lowerarm_' + sd], armU.set(sx*0.16, -0.72, 0.68).normalize(), fig.arms); aim(fig, B['lowerarm_' + sd], B['hand_' + sd], armF.set(-sx*0.1, 0.95, 0.3).normalize(), fig.arms); }
+  // the winner: turned to the hall, both fists thrown up, one of them punching the air, the head back
+  fig.won = (fig.won || 0) + ((f.st === F.WIN ? 1 : 0) - (fig.won || 0))*Math.min(1, dt*5);
+  if (fig.won > 0.02) { const pump = Math.sin(time*7.5), wv = fig.won; for (const [sd, sx] of [['l', 1], ['r', -1]]) { const hi = sd === 'r' ? 0.16*pump : 0.04*Math.sin(time*3.1); aim(fig, B['upperarm_' + sd], B['lowerarm_' + sd], armU.set(sx*0.5, 0.82 + hi, 0.08).normalize(), wv); aim(fig, B['lowerarm_' + sd], B['hand_' + sd], armF.set(sx*0.14, 0.98, sd === 'r' ? 0.12 + 0.2*pump : 0.1).normalize(), wv); } B.Head.rotateX(-0.22*wv); B.spine_03.rotateX(-0.1*wv); }
   // 3. the pose shown chases the pose asked for: tighter when a blow lands or is thrown, looser between
   const w = first ? 0 : f.st === F.HIT || f.st === F.FALL ? 55 : f.st === F.ATK ? (f.mv === F.HOOK || f.mv === F.TRIO ? 30 : 38) : f.st === F.BLK || f.st === F.DODGE ? 36 : f.st === F.LIE || f.st === F.KO ? 16 : 22;
   // (the legs and hips, unless they kick or are knocked about, take their time: getting up out of a duck is not as quick as a hand)
