@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.20';
+import * as F from './sim.js?v=0.21';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.20';
-import * as MD from './models.js?v=0.20';
+import { sculpt, figure, bend, R } from './body.js?v=0.21';
+import * as MD from './models.js?v=0.21';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -308,7 +308,7 @@ function events(S) {
     else if (e[0] === 16) { FLASH.hype += 1.4; big(e[4] === 2 ? 'НОГА ОТБИТА!' : 'НОКДАУН!', 1100); SND.hit(1.05, true, 1); haptic('heavy'); }
     // a perfect slip: the moment is held (against a bot time itself slows for a breath), the hall gasps
     else if (e[0] === 12) { combo = { t: e[5] ? 1.5 : 1, text: e[5] ? 'ИДЕАЛЬНЫЙ УКЛОН!' : e[4] === 3 ? 'УХОД!' : 'УКЛОН!', who: e[3] }; SND.slip(); if (e[5]) { SLOWT = 0.5; flashT = 0.22; FLASH.hype += 0.8; boom(70, 40, 0.5, 0.5); hiss('bandpass', 2600, 400, 1.2, 0.45, 0.5, 0, 0.02); } if (mine) haptic(e[5] ? 'heavy' : 'light'); }
-    else if (e[0] === 17) { if (mine && MODE !== 'menu') combo = { t: 0.8, text: e[4] ? 'ПОЗДНО' : 'РАНО', who: e[3] }; }
+    else if (e[0] === 17) { if (mine && MODE !== 'menu' && e[4]) combo = { t: 0.8, text: 'ПОЗДНО', who: e[3] }; }
     else if (e[0] === 14) { combo = { t: 1.3, text: 'БЛОК ПРОБИТ!', who: e[3] }; spark(x, y, '#7fd0ff', 22, 420); SND.block(); hiss('bandpass', 3000, 1500, 0.8, 0.06, 1.6); }
     else if (e[0] === 13) { big('СУПЕР!', 900); flashT = 0.45; SND.sup(); haptic('heavy'); } }
 }
@@ -367,7 +367,7 @@ function draw(dt, time) {
   // the special's pause, on its button
   const me = S.f[VIEW.me], sup = me.en >= 100;
   // the ring of the pad lights up while a blow can be slipped, and turns white in the last moment, when the slip would be perfect
-  { const o = S.f[1 - VIEW.me], om = o.st === F.ATK ? F.MOVES[o.mv] : null, nh = om ? F.nextHit(om, o.t) : -1, can = MODE !== 'menu' && nh >= 0 && me.st === F.IDLE && o.t <= nh && o.t >= nh - 6 && Math.abs(o.x - me.x) < om.rng + (o.mv === F.TAKE ? 1.6 : 0.7), cue = can ? (nh - o.t <= 2 ? 2 : 1) : 0;
+  { const o = S.f[1 - VIEW.me], om = o.st === F.ATK ? F.MOVES[o.mv] : null, nh = om ? F.nextHit(om, o.t) : -1, can = MODE !== 'menu' && nh >= 0 && me.st === F.IDLE && o.t <= nh && Math.abs(o.x - me.x) < om.rng + (o.mv === F.TAKE ? 1.77 : 0.67), cue = can ? (nh - o.t <= 2 ? 2 : 1) : 0;
     if (cue !== padCue) { padCue = cue; $('pad').classList.toggle('dw', cue === 1); $('pad').classList.toggle('pf', cue === 2); } } if (!!me.wk !== wkShown) { wkShown = !!me.wk; if (wkShown && MODE !== 'menu') combo = { t: 1.2, text: 'НЕТ ДЫХАЛКИ', who: VIEW.me }; }
   if (sup !== supShown) { supShown = sup; $('bX').classList.toggle('sup', sup); $('bX').firstChild.textContent = sup ? 'СУПЕР' : 'СПЕЦ'; }
   $('bX').querySelector('u').style.height = sup ? '0%' : Math.round(clamp(me.cd/(F.CHARS[me.c].cd*F.TPS), 0, 1)*100) + '%';

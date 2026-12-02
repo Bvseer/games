@@ -6,7 +6,7 @@
 import * as THREE from '../glubina/lib/three.module.js';
 import { GLTFLoader } from './lib/loaders/GLTFLoader.js';
 import { clone as cloneRig } from './lib/utils/SkeletonUtils.js';
-import * as F from './sim.js?v=0.20';
+import * as F from './sim.js?v=0.21';
 
 export const M = { ready: false, failed: false };
 const BASE = {}, HAIR = {}, CLIPS = { male: {}, female: {} }; let HEAD = null, FIST = null;
@@ -152,7 +152,7 @@ function kickAt(mv, t, m) {
     dir(K.th, a, 0.1); dir(K.sh, s, 0.1); K.w = ease(t/1.6)*(1 - ease((t - end - m.rc*0.35)/(m.rc*0.5))); K.back = 0.24*ease((s - 15)/80);
   } else if (mv === F.LOWK) {
     // a kick to the legs: the leg swings low from the hip, hardly bent, slaps and comes straight back
-    const u = ease(t/m.su), home = t > end ? 1 - ease((t - end)/(m.rc*0.6)) : 1; dir(K.th, mixn(10, 52, u), 0.28); dir(K.sh, mixn(-10, 44, ease((t - m.su*0.35)/(m.su*0.65))), 0.28); K.w = ease(t/1.6)*home; K.back = 0.1*u*home; K.side = 0.12*u*home;
+    const u = ease(t/m.su), home = t > end ? 1 - ease((t - end)/(m.rc*0.6)) : 1; dir(K.th, mixn(10, 60, u), 0.22); dir(K.sh, mixn(-10, 64, ease((t - m.su*0.35)/(m.su*0.65))), 0.22); K.w = ease(t/1.6)*home; K.back = 0.1*u*home; K.side = 0.12*u*home;
   } else if (mv === F.HIGHK) {
     // a kick to the head: the knee comes up high and out, the hip turns over, the shin whips up to the height of the head
     const c = m.su*0.5; let a, s;
