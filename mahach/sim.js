@@ -2,7 +2,7 @@
 // for a fight against a bot, and in the page during an online fight to show the present before the server confirms it.
 // Nothing here knows about drawing, sockets or time: a fight is a state and step(state, input of one, input of the other).
 // Everything is counted in ticks, thirty to a second, and only with plain arithmetic, so every device gets the same result.
-export const VERSION = '0.17';
+export const VERSION = '0.18';
 export const TPS = 30, TICK_MS = 1000/TPS, DT = 1/TPS, HALF = 7, MAXD = 6.2, ROUND_T = 60*TPS, WINS = 2;
 // breath: every blow spends it, it comes back while one is not swinging; WHIFF — how much longer a blow that met nothing takes to recover
 export const STA = 100, WHIFF = 4, TIRED = 25;
@@ -58,12 +58,12 @@ const SHOTK = [null, SHOTS.wave, SHOTS.fire, SHOTS.snow];
 const GRAV = 26, JUMPV = 9.6, BODY = 0.42, r4 = (v) => Math.round(v*10000)/10000;
 export const PH_INTRO = 0, PH_FIGHT = 1, PH_FINISH = 2, PH_KO = 3, PH_END = 4;
 
-function fighter(c, x, f) { const ch = CHARS[c]; return { c, x, y: 0, vx: 0, vy: 0, f, hp: ch.hp, st: IDLE, t: 0, mv: 0, hit: 0, stun: 0, cd: 0, cr: 0, blk: 0, pin: 0, wins: 0, jc: 0, inv: 0, hs: 0, combo: 0, air: 0, ch: 0, gone: 0, en: 0, dg: 0, dk: 0, sta: STA, sd: 0, ctr: 0, wk: 0, dl: 0, hd: 0, bd: 0, lg: 0, hq: 0, bk: 100, bq: 0 }; }
+function fighter(c, x, f) { const ch = CHARS[c]; return { c, x, y: 0, vx: 0, vy: 0, f, hp: ch.hp, st: IDLE, t: 0, mv: 0, hit: 0, stun: 0, cd: 0, cr: 0, blk: 0, pin: 0, wins: 0, jc: 0, inv: 0, hs: 0, combo: 0, air: 0, ch: 0, gone: 0, en: 0, dg: 0, dk: 0, sta: STA, sd: 0, ctr: 0, wk: 0, dl: 0, hd: 0, bd: 0, lg: 0, hq: 0, bk: 100, bq: 0, xr: 0, pf: 0 }; }
 export function newFight(c0, c1) { return { tick: 0, ph: PH_INTRO, pt: 60, time: ROUND_T, round: 1, last: -1, won: -1, f: [fighter(c0, -2, 1), fighter(c1, 2, -1)], pr: [], pid: 1, ev: [] }; }
 function reset(S) { for (let i = 0; i < 2; i++) { const o = S.f[i], n = fighter(o.c, i ? 2 : -2, i ? -1 : 1); n.wins = o.wins; n.en = o.en; n.bd = o.bd >> 1; n.lg = o.lg >> 1; S.f[i] = n; } S.pr = []; S.time = ROUND_T; S.ph = PH_INTRO; S.pt = 60; }
 
 // ---- sending a fight over the wire, and copying it ------------------------------
-const FK = ['c', 'x', 'y', 'vx', 'vy', 'f', 'hp', 'st', 't', 'mv', 'hit', 'stun', 'cd', 'cr', 'blk', 'pin', 'wins', 'jc', 'inv', 'hs', 'combo', 'air', 'ch', 'gone', 'en', 'dg', 'dk', 'sta', 'sd', 'ctr', 'wk', 'dl', 'hd', 'bd', 'lg', 'hq', 'bk', 'bq'];
+const FK = ['c', 'x', 'y', 'vx', 'vy', 'f', 'hp', 'st', 't', 'mv', 'hit', 'stun', 'cd', 'cr', 'blk', 'pin', 'wins', 'jc', 'inv', 'hs', 'combo', 'air', 'ch', 'gone', 'en', 'dg', 'dk', 'sta', 'sd', 'ctr', 'wk', 'dl', 'hd', 'bd', 'lg', 'hq', 'bk', 'bq', 'xr', 'pf'];
 export function pack(S) { const a = [S.tick, S.ph, S.pt, S.time, S.round, S.last, S.won, S.pid]; for (const f of S.f) for (const k of FK) a.push(f[k]); for (const p of S.pr) a.push(p.id, p.o, p.x, p.k, p.d); return a; }
 export function unpack(a) { const S = { tick: a[0], ph: a[1], pt: a[2], time: a[3], round: a[4], last: a[5], won: a[6], pid: a[7], f: [], pr: [], ev: [] }; let n = 8;
   for (let i = 0; i < 2; i++) { const f = {}; for (const k of FK) f[k] = a[n++]; S.f.push(f); }
@@ -74,13 +74,13 @@ export const clone = (S) => unpack(pack(S));
 const grounded = (f) => f.y <= 0 && (f.st === IDLE || f.st === ATK || f.st === HIT || f.st === BLK || f.st === ICE || f.st === DIZZY || f.st === ROCK);
 const helpless = (f) => f.st === LIE || f.st === UP || f.st === KO || f.inv > 0 || f.gone;
 // a blow begins: it is paid for in breath at once; thrown with less breath than it costs, it comes out weak
-function start(f, mv) { const c = MOVES[mv].sta; f.st = ATK; f.mv = mv; f.t = 0; f.hit = 0; f.blk = 0; f.wk = f.sta < c ? 1 : 0; f.sta = Math.max(0, f.sta - c); if (c) f.sd = 24; }
+function start(f, mv) { const c = MOVES[mv].sta; f.st = ATK; f.mv = mv; f.t = 0; f.hit = 0; f.blk = 0; f.xr = 0; f.wk = f.sta < c ? 1 : 0; f.sta = Math.max(0, f.sta - c); if (c) f.sd = 24; }
 
 // one fighter, one tick: what the buttons do in the state it is in, then where it moves
 function act(S, i, k) {
   const f = S.f[i], o = S.f[1 - i], ch = CHARS[f.c];
   if (f.hs > 0) { f.hs--; f.pin = k; return; }
-  const press = k & ~f.pin; f.pin = k; if (f.cd > 0) f.cd--; if (f.inv > 0) f.inv--; if (f.ctr > 0) f.ctr--; if (f.dl > 0) f.dl--;
+  const press = k & ~f.pin; f.pin = k; if (f.cd > 0) f.cd--; if (f.inv > 0) f.inv--; if (f.ctr > 0) { if (--f.ctr === 0) f.pf = 0; } if (f.dl > 0) f.dl--;
   // breath comes back while one is not swinging, half as fast behind a guard
   // (a body that has been worked over holds less of it; a shaken head clears by itself if it is left alone for a while)
   if (f.sd > 0) f.sd--; else if (f.st !== ATK && f.st !== DODGE && f.sta < STA - (f.bd >> 1) && (!(f.blk || f.st === BLK) || S.tick & 1)) f.sta++;
@@ -99,7 +99,11 @@ function act(S, i, k) {
     // answer too; a duck (down) goes under whatever comes at the head; a slip to the side (up) lets a hand go past, to the
     // head or to the body, and leaves one standing right there, the first to hit back.
     const tries = !f.blk && (press & (toward === R ? L : R) || press & D || press & U);
-    if ((blow || shot) && tries && f.dl === 0) { f.st = DODGE; f.t = 0; f.dk = press & D ? 2 : press & U ? 4 : 1; f.dg = f.dk === 2 ? 10 : f.dk === 4 ? 8 : 9; f.vx = f.dk === 1 ? -f.f*5.5 : 0; f.cr = f.dk === 2 ? 1 : 0; f.en = Math.min(100, f.en + 10); f.ctr = 30; S.ev.push([12, f.x, 1.2, i, f.dk]); }
+    if ((blow || shot) && tries && f.dl === 0) { f.st = DODGE; f.t = 0; f.dk = press & D ? 2 : press & U ? 4 : 1; f.dg = f.dk === 2 ? 10 : f.dk === 4 ? 8 : 9; f.vx = f.dk === 1 ? -f.f*5.5 : 0; f.cr = f.dk === 2 ? 1 : 0; f.en = Math.min(100, f.en + 10); f.ctr = 30;
+      // Pressed in the very last moment — within the two ticks before the blow lands — the slip is perfect: one is free sooner,
+      // the other is left open longer, some breath comes back, and the answer that follows is the hardest blow in the game.
+      const perfect = blow && nh - o.t <= 2 ? 1 : 0; if (perfect) { f.pf = 1; f.ctr = 40; f.dg -= 3; o.xr = 7; f.sta = Math.min(STA - (f.bd >> 1), f.sta + 12); f.en = Math.min(100, f.en + 12); }
+      S.ev.push([12, f.x, 1.2, i, f.dk, perfect]); }
     // the super, when its bar is full: a pause for effect, then the dash
     else if (press & X && f.en >= 100) { start(f, SUPER); f.en = 0; f.inv = 8; f.hs = 12; o.hs = Math.max(o.hs, 12); S.ev.push([13, f.x, 1.2, i]); }
     // the special button: the signature move of the fighter's school
@@ -109,7 +113,7 @@ function act(S, i, k) {
     else if (press & P) start(f, k & D ? HOOK : k & U ? CROSS : near && (k & toward) ? THROW : JAB);
     else if (press & K) start(f, k & D ? LOWK : k & U ? HIGHK : (k & (L | R)) && !(k & toward) ? SPIN : KICK);
     else { const want = f.blk || f.cr ? 0 : dir*ch.spd*(dir === f.f ? 1 : 0.8)*(1 - 0.45*f.lg/100); f.vx += (want - f.vx)*0.4; if (Math.abs(f.vx - want) < 0.05) f.vx = want; }   // a body does not start or stop at once; beaten legs carry it slower
-    if (tries && f.st === IDLE && nh >= 0) f.dl = 9;   // (a try that came too early for the blow already on its way)
+    if (tries && f.st === IDLE && nh >= 0) { f.dl = 9; S.ev.push([17, f.x, 1.5, i, 0]); }   // (a try that came too early for the blow already on its way)
   } else if (f.st === DODGE) { f.t++; if (--f.dg <= 0) { f.st = IDLE; f.t = 0; f.dk = 0; f.cr = 0; }
   } else if (f.st === JUMP) {
     f.t++; if (press & (P | K) && !f.air) { f.air = 1; start(f, AIRK); }
@@ -122,8 +126,9 @@ function act(S, i, k) {
     }
     // a blow that met nothing: more breath gone, and longer before one is ready again
     const missed = m.dmg > 0 && !f.hit && f.mv !== AIRK; if (missed && f.t === m.su + m.ac + 1) f.sta = Math.max(0, f.sta - (m.sta >> 1));
-    if (f.mv !== AIRK && f.t >= m.su + m.ac + m.rc + (missed ? WHIFF : 0)) { f.st = IDLE; f.t = 0; f.mv = 0; f.wk = 0; }
-  } else if (f.st === HIT || f.st === BLK || f.st === ROCK) { if (--f.stun <= 0) { f.st = IDLE; f.t = 0; f.blk = k & B ? 1 : 0; f.cr = k & D ? 1 : 0; }   // a guard that is still held holds from the first moment
+    if (f.mv !== AIRK && f.t >= m.su + m.ac + m.rc + (missed ? WHIFF : 0) + f.xr) { f.st = IDLE; f.t = 0; f.mv = 0; f.wk = 0; }
+  } else if (f.st === HIT || f.st === BLK || f.st === ROCK) { if (f.st === HIT && f.t++ < 4 && press & (U | D | (toward === R ? L : R))) S.ev.push([17, f.x, 1.5, i, 1]);
+    if (--f.stun <= 0) { f.st = IDLE; f.t = 0; f.blk = k & B ? 1 : 0; f.cr = k & D ? 1 : 0; }   // a guard that is still held holds from the first moment
   } else if (f.st === ICE) { if (--f.stun <= 0) { f.st = IDLE; f.t = 0; }
   } else if (f.st === LIE) { if (++f.t >= 16) { f.st = UP; f.t = 0; }
   } else if (f.st === UP) { if (++f.t >= 8) { f.st = IDLE; f.t = 0; f.inv = 6; }
@@ -169,7 +174,7 @@ function land(S, ai, lvl, dmg, hs, bs, push, kd, stop, x, y, ice, melee) {
   if (guard && melee) { d.bk -= Math.round(dmg*1.7) + 4; d.bq = 45; d.sta = Math.max(0, d.sta - 2); d.sd = Math.max(d.sd, 10); if (d.bk <= 0) { d.bk = 45; guard = false; hs += 8; S.ev.push([14, x, y, ai]); } else if (lvl === 'l') { a.lg = Math.min(95, a.lg + 10); a.hs += 4; } }
   if (guard) { const chip = Math.min(d.hp - 1, Math.ceil(dmg*(melee && lvl === 'm' && !d.cr ? 0.5 : 0.25))); if (chip > 0) d.hp -= chip; a.en = Math.min(100, a.en + 2); d.en = Math.min(100, d.en + 3); d.st = BLK; d.stun = bs; d.vx = side*push*0.7; a.hs = Math.max(a.hs, 0) + Math.max(1, stop - 1); d.hs = Math.max(1, stop - 1); S.ev.push([2, x, y, ai]); return true; }
   // the right moment: a blow that follows one's own slip, or catches the other in the middle of theirs, hurts more and stuns longer
-  const bonus = !melee ? 0 : a.ctr > 0 ? 2 : d.st === ATK ? 1 : 0; if (bonus === 2) a.ctr = 0; if (bonus) { dmg *= (bonus === 2 ? 1.6 : 1.35)*CHARS[a.c].ctrb; hs += 5; }
+  const bonus = !melee ? 0 : a.ctr > 0 ? (a.pf ? 3 : 2) : d.st === ATK ? 1 : 0; if (bonus >= 2) { a.ctr = 0; a.pf = 0; } if (bonus) { dmg *= (bonus === 3 ? 2 : bonus === 2 ? 1.6 : 1.35)*CHARS[a.c].ctrb; hs += bonus === 3 ? 9 : 5; }
   // one who is already swimming and takes another to the head goes down
   const swims = d.st === ROCK && lvl === 'h' && melee; if (swims) { dmg *= 1.4; kd = kd || [2.4, 4.6]; }
   const chained = d.st === HIT || d.st === FALL || d.st === ICE; a.combo = chained ? a.combo + 1 : 1;
@@ -188,14 +193,14 @@ function land(S, ai, lvl, dmg, hs, bs, push, kd, stop, x, y, ice, melee) {
   // the head has had too much: swimming, unable to guard or answer for nearly two seconds
   if (d.hd >= 100 && !kd && !air && d.hp > 0) { d.hd = 50; d.st = ROCK; d.stun = 52; d.vx = side*push; d.blk = 0; d.cr = 0; S.ev.push([15, x, y, ai]); S.ev.push([hurt >= 13 ? 3 : 1, x, y, ai, a.combo, bonus]); return false; }
   if (kd || air || d.hp <= 0) { const k = kd || [2, 5]; d.jc++; d.st = FALL; d.t = 0; d.vx = side*k[0]; d.vy = k[1]; d.y = Math.max(d.y, 0.02); d.blk = 0; d.cr = 0; if (d.jc > 2) d.inv = 40; }
-  else { d.st = HIT; d.stun = hs; d.vx = side*push; d.blk = 0; }
+  else { d.st = HIT; d.t = 0; d.stun = hs; d.vx = side*push; d.blk = 0; }
   S.ev.push([hurt >= 13 ? 3 : 1, x, y, ai, a.combo, bonus]);
   return false;
 }
 
 // One tick. k0, k1 — what each player holds. Events of the tick are left in S.ev as [kind, x, y, who, more]:
-// 1 a hit, 2 blocked, 3 a heavy hit (for 1 and 3 `more` is the count of the combo, then 1 — caught in the middle of their own blow, 2 — a counter after a slip),
-// 4 frozen, 5 fell, 6 a special thrown, 7 a blink, 8 finished off, 9 round over, 10 fight!, 11 finish him, 12 a slip (more: 1 back, 2 under, 3 the step off the line, 4 to the side), 13 the super, 14 a guard knocked aside,
+// 1 a hit, 2 blocked, 3 a heavy hit (for 1 and 3 `more` is the count of the combo, then 1 — caught in the middle of their own blow, 2 — a counter after a slip, 3 — after a perfect slip),
+// 4 frozen, 5 fell, 6 a special thrown, 7 a blink, 8 finished off, 9 round over, 10 fight!, 11 finish him, 12 a slip (more: 1 back, 2 under, 3 the step off the line, 4 to the side; then 1 if it was perfect), 17 a way out pressed at the wrong moment (more: 0 too early, 1 too late), 13 the super, 14 a guard knocked aside,
 // 15 the head has had too much — swimming, 16 down (more: 1 — hit again while swimming, 2 — the legs gave way)
 export function step(S, k0, k1) {
   S.tick++; S.ev = [];
@@ -257,7 +262,7 @@ export function bot(S, i, m) {
     const lvl = levelAt(om, o.t), wait = nh - 3 - o.t;
     if (lvl === 't' && o.mv !== TAKE) { m.hold = away; m.until = S.tick + 4; return m.hold; }
     if (ch.sig === STEP && f.cd === 0 && f.en < 100 && wait <= 1 && r() < 0.2 + lv*0.1) return X;
-    if (!m.slip && !(f.pin & (L | R | D | U)) && f.dl === 0 && wait >= 0 && r() < (lvl === 't' ? 0.2 : f.bk < 35 ? 0.2 : 0.03) + lv*0.11) { const hand = kindAt(om, o.t) === 'p', q = r(); m.slip = S.tick + Math.max(1, wait); m.slipK = lvl === 'l' || lvl === 't' ? away : hand ? (q < 0.6 ? U : lvl === 'h' && q < 0.8 ? D : away) : lvl === 'h' ? (q < 0.65 ? D : away) : away; m.until = m.slip; return 0; }
+    if (!m.slip && !(f.pin & (L | R | D | U)) && f.dl === 0 && wait >= 0 && r() < (lvl === 't' ? 0.2 : f.bk < 35 ? 0.2 : 0.03) + lv*0.11) { const hand = kindAt(om, o.t) === 'p', q = r(); m.slip = S.tick + Math.max(1, wait + (lv >= 4 && r() < 0.35 ? 1 : 0)); m.slipK = lvl === 'l' || lvl === 't' ? away : hand ? (q < 0.6 ? U : lvl === 'h' && q < 0.8 ? D : away) : lvl === 'h' ? (q < 0.65 ? D : away) : away; m.until = m.slip; return 0; }
     if (f.bk < 25 && lv > 1) { m.hold = away; m.until = S.tick + 5; return m.hold; }
     if (lvl === 't') { m.hold = away; m.until = S.tick + 5; return m.hold; }
     m.hold = B | (lvl === 'l' ? D : 0); m.until = S.tick + 6; return m.hold; }

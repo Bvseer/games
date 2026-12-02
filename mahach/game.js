@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.17';
+import * as F from './sim.js?v=0.18';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.17';
-import * as MD from './models.js?v=0.17';
+import { sculpt, figure, bend, R } from './body.js?v=0.18';
+import * as MD from './models.js?v=0.18';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -294,7 +294,7 @@ function events(S) {
     if (MODE !== 'menu') SND.swing(F.MOVES[f.mv].kind === 'k' || f.mv === F.HOOK || f.mv === F.TAKE); }
   for (const e of S.ev) { const key = S.tick*64 + e[0]*4 + e[3]; if (SEEN.has(key)) continue; SEEN.add(key); if (SEEN.size > 600) SEEN.clear();
     const at = toScreen(e[1], e[2]), x = at[0], y = at[1], mine = e[3] === VIEW.me; if ((e[0] === 1 || e[0] === 3) && FIG[1 - e[3]]) FIG[1 - e[3]].flash = e[0] === 3 ? 1 : 0.6;
-    if (e[0] === 1 || e[0] === 3) { spark(x, y, e[0] === 3 ? '#ffcf3f' : '#ffffff', e[0] === 3 ? 26 : 12, e[0] === 3 ? 520 : 340); SND.hit(e[2], e[0] === 3, e[5]); FLASH.hype += e[0] === 3 || e[5] ? 0.7 : 0.3; SHAKE.t = e[0] === 3 ? 0.28 : 0.12; SHAKE.a = e[0] === 3 ? 10 : 4; haptic(mine ? 'light' : 'heavy'); if (e[5]) { combo = { t: 1.5, text: e[5] === 2 ? 'КОНТРАТАКА!' : 'КОНТРУДАР!', who: e[3] }; spark(x, y, '#ff7a1a', 16, 420); } else if (e[4] >= 2) combo = { t: 1.4, text: e[4] + ' подряд!', who: e[3] }; }
+    if (e[0] === 1 || e[0] === 3) { spark(x, y, e[0] === 3 ? '#ffcf3f' : '#ffffff', e[0] === 3 ? 26 : 12, e[0] === 3 ? 520 : 340); SND.hit(e[2], e[0] === 3, e[5]); FLASH.hype += e[0] === 3 || e[5] ? 0.7 : 0.3; SHAKE.t = e[0] === 3 ? 0.28 : 0.12; SHAKE.a = e[0] === 3 ? 10 : 4; haptic(mine ? 'light' : 'heavy'); if (e[5]) { combo = { t: 1.5, text: e[5] === 3 ? 'ИДЕАЛЬНАЯ КОНТРАТАКА!' : e[5] === 2 ? 'КОНТРАТАКА!' : 'КОНТРУДАР!', who: e[3] }; spark(x, y, '#ff7a1a', 16, 420); } else if (e[4] >= 2) combo = { t: 1.4, text: e[4] + ' подряд!', who: e[3] }; }
     else if (e[0] === 2) { spark(x, y, '#7fd0ff', 8, 260); SND.block(); }
     else if (e[0] === 4) { spark(x, y, '#bfeaff', 22, 300); SND.ice(); }
     else if (e[0] === 5) { FLASH.hype += 0.6; SND.fall(); SHAKE.t = 0.15; SHAKE.a = 5; }
@@ -306,11 +306,13 @@ function events(S) {
     else if (e[0] === 11) { big(mine ? 'ДОБЕЙ!' : 'ДЕРЖИСЬ…', 1500); SND.rumble(); }
     else if (e[0] === 15) { FLASH.hype += 1.2; big(mine ? 'ПОПЛЫЛ!' : 'ТЫ ПОПЛЫЛ…', 1100); SND.rumble(); SHAKE.t = 0.3; SHAKE.a = 9; haptic('heavy'); }
     else if (e[0] === 16) { FLASH.hype += 1.4; big(e[4] === 2 ? 'НОГА ОТБИТА!' : 'НОКДАУН!', 1100); SND.hit(1.05, true, 1); haptic('heavy'); }
-    else if (e[0] === 12) { combo = { t: 1, text: e[4] === 3 ? 'УХОД!' : 'УКЛОН!', who: e[3] }; SND.slip(); if (mine) haptic('light'); }
+    // a perfect slip: the moment is held (against a bot time itself slows for a breath), the hall gasps
+    else if (e[0] === 12) { combo = { t: e[5] ? 1.5 : 1, text: e[5] ? 'ИДЕАЛЬНЫЙ УКЛОН!' : e[4] === 3 ? 'УХОД!' : 'УКЛОН!', who: e[3] }; SND.slip(); if (e[5]) { SLOWT = 0.5; flashT = 0.22; FLASH.hype += 0.8; boom(70, 40, 0.5, 0.5); hiss('bandpass', 2600, 400, 1.2, 0.45, 0.5, 0, 0.02); } if (mine) haptic(e[5] ? 'heavy' : 'light'); }
+    else if (e[0] === 17) { if (mine && MODE !== 'menu') combo = { t: 0.8, text: e[4] ? 'ПОЗДНО' : 'РАНО', who: e[3] }; }
     else if (e[0] === 14) { combo = { t: 1.3, text: 'БЛОК ПРОБИТ!', who: e[3] }; spark(x, y, '#7fd0ff', 22, 420); SND.block(); hiss('bandpass', 3000, 1500, 0.8, 0.06, 1.6); }
     else if (e[0] === 13) { big('СУПЕР!', 900); flashT = 0.45; SND.sup(); haptic('heavy'); } }
 }
-let supShown = false, wkShown = false;
+let supShown = false, wkShown = false, padCue = 0;
 const DRAWN = [{ p: POSE.stand.slice(), hp: 1, turn: 0 }, { p: POSE.stand.slice(), hp: 1, turn: 0 }];
 function draw(dt, time) {
   g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, W, H);
@@ -363,7 +365,10 @@ function draw(dt, time) {
     for (let n = 0; n < F.WINS; n++) { g.beginPath(); g.arc(i ? x0 + 8 + n*16 : x0 + bw - 8 - n*16, top + bh + 20, 5, 0, 7); g.fillStyle = n < f.wins ? '#ffcf3f' : 'rgba(255,255,255,.18)'; g.fill(); } }
   g.font = '900 24px system-ui'; g.textAlign = 'center'; g.fillStyle = '#07080d'; const sec = String(Math.max(0, Math.ceil(S.time/F.TPS))); g.fillText(sec, W/2 + 1, top + 18); g.fillStyle = S.time < 10*F.TPS ? '#ff4d3d' : '#f2f4fa'; g.fillText(sec, W/2, top + 17);
   // the special's pause, on its button
-  const me = S.f[VIEW.me], sup = me.en >= 100; if (!!me.wk !== wkShown) { wkShown = !!me.wk; if (wkShown && MODE !== 'menu') combo = { t: 1.2, text: 'НЕТ ДЫХАЛКИ', who: VIEW.me }; }
+  const me = S.f[VIEW.me], sup = me.en >= 100;
+  // the ring of the pad lights up while a blow can be slipped, and turns white in the last moment, when the slip would be perfect
+  { const o = S.f[1 - VIEW.me], om = o.st === F.ATK ? F.MOVES[o.mv] : null, nh = om ? F.nextHit(om, o.t) : -1, can = MODE !== 'menu' && nh >= 0 && me.st === F.IDLE && o.t <= nh && o.t >= nh - 6 && Math.abs(o.x - me.x) < om.rng + (o.mv === F.TAKE ? 1.6 : 0.7), cue = can ? (nh - o.t <= 2 ? 2 : 1) : 0;
+    if (cue !== padCue) { padCue = cue; $('pad').classList.toggle('dw', cue === 1); $('pad').classList.toggle('pf', cue === 2); } } if (!!me.wk !== wkShown) { wkShown = !!me.wk; if (wkShown && MODE !== 'menu') combo = { t: 1.2, text: 'НЕТ ДЫХАЛКИ', who: VIEW.me }; }
   if (sup !== supShown) { supShown = sup; $('bX').classList.toggle('sup', sup); $('bX').firstChild.textContent = sup ? 'СУПЕР' : 'СПЕЦ'; }
   $('bX').querySelector('u').style.height = sup ? '0%' : Math.round(clamp(me.cd/(F.CHARS[me.c].cd*F.TPS), 0, 1)*100) + '%';
   if (S.ph !== lastPh || S.round !== lastRound) { if (S.ph === F.PH_INTRO) { if (MODE !== 'menu') big('РАУНД ' + S.round, 1200); DRAWN[0].hp = DRAWN[1].hp = 1; } lastPh = S.ph; lastRound = S.round; }
@@ -388,7 +393,8 @@ const SOLO = { S: null, mind: null, acc: 0, stage: 0, done: false };
 function soloStart(again) { const stage = again === true ? SOLO.stage : clamp(+(store.get('mh_stage') || 0), 0, 4), opp = stage === 4 ? MY : (MY + 1 + stage) % F.CHARS.length;
   SOLO.S = F.newFight(MY, opp); SOLO.mind = F.botMind(stage + 1, (Math.random()*1e9) | 0); SOLO.acc = 0; SOLO.stage = stage; SOLO.done = false;
   setArena(ARENAS[stage % ARENAS.length]); VIEW.a = VIEW.b = SOLO.S; VIEW.me = 0; VIEW.names = [NAME, F.CHARS[opp].name + (stage === 4 ? ' (двойник)' : '')]; HELD = TAPPED = 0; SEEN.clear(); lastPh = -1; MODE = 'solo'; show(null); audio(); }
-function soloFrame(dt) { const S = SOLO.S; SOLO.acc += Math.min(0.1, dt)*1000;
+let SLOWT = 0;
+function soloFrame(dt) { const S = SOLO.S; if (SLOWT > 0) SLOWT -= dt; SOLO.acc += Math.min(0.1, dt)*1000*(SLOWT > 0 ? 0.3 : 1);
   while (SOLO.acc >= F.TICK_MS) { SOLO.acc -= F.TICK_MS; VIEW.a = F.clone(S); F.step(S, sample(), F.bot(S, 1, SOLO.mind)); events(S); }
   VIEW.b = S; VIEW.k = SOLO.acc/F.TICK_MS;
   if (S.ph === F.PH_END && !SOLO.done) { SOLO.done = true; const won = S.won === 0; if (won) store.set('mh_stage', String(SOLO.stage >= 4 ? 0 : SOLO.stage + 1));
