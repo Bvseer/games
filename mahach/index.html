@@ -52,6 +52,7 @@
   #ctl { position: fixed; left: 0; right: 0; bottom: 0; height: 40%; display: none; z-index: 3; pointer-events: none; }
   #ctl.on { display: block; }
   #sndBtn { position: absolute; right: 12px; top: 8px; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: rgba(255,255,255,.06); display: flex; align-items: center; justify-content: center; font-size: 17px; cursor: pointer; z-index: 3; pointer-events: auto; }
+  #outBtn { position: absolute; right: 56px; top: 8px; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: rgba(255,255,255,.06); display: flex; align-items: center; justify-content: center; font: 700 16px system-ui, sans-serif; color: var(--ink); cursor: pointer; z-index: 3; pointer-events: auto; }
   #pad.dw { box-shadow: 0 0 0 4px var(--gold); } #pad.pf { box-shadow: 0 0 0 5px #fff, 0 0 22px #fff; }
   #pad { position: absolute; left: calc(14px + max(env(safe-area-inset-left), var(--sl))); bottom: calc(26px + env(safe-area-inset-bottom)); width: 156px; height: 156px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.1) 0 30%, rgba(255,255,255,.05) 31% 100%); border: 1px solid var(--line); pointer-events: auto; touch-action: none; }
   #pad i { position: absolute; font-style: normal; color: rgba(255,255,255,.4); font-size: 18px; } #pad .u { left: 50%; top: 8px; transform: translateX(-50%); } #pad .d { left: 50%; bottom: 8px; transform: translateX(-50%); } #pad .l { left: 10px; top: 50%; transform: translateY(-50%); } #pad .r { right: 10px; top: 50%; transform: translateY(-50%); }
@@ -71,7 +72,7 @@
     #menu > h1, #menu > .me, #menu > .pick, #menu > .about { grid-column: 1; } #menu > .btn, #menu > .chips { grid-column: 2; }
     .pick canvas { height: 70px; } #ver { display: none; }
   }
-  @media (orientation: landscape) { #sndBtn { top: auto; bottom: 8px; right: 50%; transform: translateX(50%); } #ctl { height: 100%; } #pad, .act { opacity: .8; } }
+  @media (orientation: landscape) { #sndBtn { top: auto; bottom: 8px; right: 50%; transform: translateX(calc(100% + 6px)); } #outBtn { top: auto; bottom: 8px; right: 50%; transform: translateX(-6px); } #ctl { height: 100%; } #pad, .act { opacity: .8; } }
   .keys { color: var(--mut); font-size: 12px; text-align: center; }
   .touch .keys { display: none; }
 </style>
@@ -83,6 +84,7 @@
 <div id="big"></div>
 <div id="ctl">
   <div id="sndBtn">🔊</div>
+  <div id="outBtn">✕</div>
   <div id="pad"><i class="u">▲</i><i class="d">▼</i><i class="l">◀</i><i class="r">▶</i><div id="knob"></div></div>
   <div id="acts">
     <div class="act" id="bP">УДАР</div><div class="act" id="bB">БЛОК</div><div class="act" id="bK">НОГА</div>
@@ -149,6 +151,6 @@
 <div id="ver"></div>
 <div id="safe"></div>
 <div id="turn"><div class="ph">📱</div><b>Поверни телефон</b><span>Бой идёт в горизонтальном положении</span></div>
-<script type="module" src="./game.js?v=0.39"></script>
+<script type="module" src="./game.js?v=0.40"></script>
 </body>
 </html>

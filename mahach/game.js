@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.39';
+import * as F from './sim.js?v=0.40';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.39';
-import * as MD from './models.js?v=0.39';
+import { sculpt, figure, bend, R } from './body.js?v=0.40';
+import * as MD from './models.js?v=0.40';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -468,6 +468,8 @@ function roomDraw() { for (let i = 0; i < 2; i++) { const p = NET.pl[i], el = $(
 // sound on and off: remembered, in the menu and by a small button during a fight
 const sndDraw = () => { const off = store.get('mh_mute') === '1'; $('goSnd').textContent = off ? 'Звук: выкл' : 'Звук: вкл'; $('sndBtn').textContent = off ? '🔇' : '🔊'; };
 const sndFlip = () => { const off = store.get('mh_mute') !== '1'; store.set('mh_mute', off ? '1' : '0'); if (OUT && AC) OUT.gain.setValueAtTime(off ? 0 : 0.9, AC.currentTime); sndDraw(); };
+// leaving a fight for the menu: asked once more, since a fight against a person is then lost
+$('outBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); HELD = TAPPED = 0; const net = MODE === 'net'; if (!confirm(net ? 'Выйти в меню? Бой будет засчитан как поражение.' : 'Выйти в меню? Бой не сохранится.')) return; if (net) netBye(); MODE = 'menu'; show('menu'); });
 $('goSnd').onclick = sndFlip; $('sndBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); sndFlip(); }); sndDraw();
 $('goTop').onclick = () => { $('topList').textContent = 'загружаю…'; show('top'); fetch(API + '/ftop').then((r) => r.json()).then((j) => { const t = (j && j.top) || []; $('topList').innerHTML = t.length ? t.map((u, i) => '<div><b>' + (i + 1) + '</b>' + String(u.name).replace(/[<>&]/g, '') + '<i>' + u.elo + ' · ' + u.w + '/' + u.l + '</i></div>').join('') : 'Пока никто не дрался с человеком. Будь первым.'; }).catch(() => { $('topList').textContent = 'Не получилось загрузить.'; }); };
 $('topBack').onclick = () => show('menu');
