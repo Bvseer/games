@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.23';
+import * as F from './sim.js?v=0.24';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.23';
-import * as MD from './models.js?v=0.23';
+import { sculpt, figure, bend, R } from './body.js?v=0.24';
+import * as MD from './models.js?v=0.24';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -472,7 +472,9 @@ function netFrame() {
 }
 
 // a link straight into a room: ?sp=<code> (the menu page of the bot passes it on)
-{ const sp = (Q.get('sp') || (TG && TG.initDataUnsafe && TG.initDataUnsafe.start_param) || '').replace(/^mahach-/, ''); if (/^[a-z0-9]{4,12}$/.test(sp)) netJoin(sp, false); }
+// (Telegram's own start word counts only when it names a room — "mahach-<code>". The bare name of the game, which is what the
+// list of games in a group opens it with, is not a room: taken for one, it used to put everyone who came that way into the same room.)
+{ const tp = (TG && TG.initDataUnsafe && TG.initDataUnsafe.start_param) || '', sp = Q.get('sp') || (tp.indexOf('mahach-') === 0 ? tp.slice(7) : ''); if (/^[a-z0-9]{4,12}$/.test(sp)) netJoin(sp, false); }
 
 // ---- the menu's backdrop: two bots sparring ---------------------------------------
 const DEMO = { S: null, m: [null, null], acc: 0 };
