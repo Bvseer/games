@@ -9,7 +9,8 @@
   :root { --bg: #0b0d14; --ink: #f2f4fa; --mut: #8d95ab; --hot: #ff4d3d; --gold: #ffcf3f; --line: rgba(255,255,255,.12); --top: 0px; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 600 15px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
-  canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  canvas#gl { position: fixed; left: 0; top: 0; width: 100%; height: 60%; display: block; }
+  canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
   .scr { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: calc(16px + var(--top)) 16px calc(16px + env(safe-area-inset-bottom)); background: radial-gradient(120% 90% at 50% 0%, rgba(40,16,24,.86), rgba(8,9,14,.94)); overflow-y: auto; touch-action: pan-y; z-index: 5; }
   .scr.on { display: flex; }
   h1 { margin: 0; font: 900 46px/1 system-ui, sans-serif; letter-spacing: 2px; color: var(--gold); text-shadow: 0 3px 0 #a3271c, 0 0 28px rgba(255,90,60,.55); transform: skewX(-8deg); }
@@ -53,6 +54,7 @@
 </style>
 </head>
 <body>
+<canvas id="gl"></canvas>
 <canvas id="c"></canvas>
 <a id="toHub" href="/?menu">‹ Все игры</a>
 <div id="big"></div>
@@ -105,6 +107,6 @@
   <button class="btn sm" id="helpBack">Назад</button>
 </div>
 <div id="ver"></div>
-<script type="module" src="./game.js?v=0.1"></script>
+<script type="module" src="./game.js?v=0.2"></script>
 </body>
 </html>

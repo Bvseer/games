@@ -1,6 +1,8 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.1';
+import * as F from './sim.js?v=0.2';
+import * as THREE from '../glubina/lib/three.module.js';
+import { sculpt, figure, bend, R } from './body.js?v=0.2';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -16,13 +18,50 @@ $('ver').textContent = 'v' + F.VERSION;
 const NAME = (TG && TG.initDataUnsafe && TG.initDataUnsafe.user && TG.initDataUnsafe.user.first_name) || 'Ты';
 
 // ---- how the fighters look --------------------------------------------------
-// (all four are drawn here from lines and circles: no pictures are loaded)
-const LOOK = [
-  { skin: '#d9a066', main: '#c0392b', dark: '#7d2219', trim: '#ffcf3f', size: 1.1, thick: 1.22, head: 'beard' },
-  { skin: '#f2c6a0', main: '#ff7a1a', dark: '#b24d08', trim: '#ffe14a', size: 0.94, thick: 0.9, head: 'tail' },
-  { skin: '#f0d0b0', main: '#3b8ed6', dark: '#235b8f', trim: '#e8f4ff', size: 1.04, thick: 1.1, head: 'hat' },
-  { skin: '#b9b9c9', main: '#3a3d55', dark: '#23253a', trim: '#9b6bff', size: 1, thick: 0.96, head: 'hood' },
-];
+// Each is sculpted in the page (body.js) from a build — how broad, how muscular, what they wear — and painted by a rule
+// that says what colour a point of the surface is: skin here, cloth there. No pictures or model files are loaded.
+const col = (hex) => new THREE.Color(hex), grain = (x, y, z) => { const v = Math.sin(x*311.7 + y*174.3 + z*269.5)*43758.5453; return v - Math.floor(v); };
+// An edge between two colours is a soft step about one cell of the mesh wide: then it comes out as a clean line, not a saw.
+const EDGE = 0.011, over = (v, th, w) => clamp((v - th)/((w || EDGE)*2) + 0.5, 0, 1), band = (v, lo, hi) => Math.min(over(v, lo), 1 - over(v, hi));
+// how far along an arm a point is, from the shoulder (the elbow is at 0.3, the wrist at 0.6); the bodies are sculpted with arms 30° out
+const along = (y, z, sw) => (0.57 - y)*0.866 + (Math.abs(z) - sw)*0.5;
+// a painter: starts from a base colour and lays others over it, each with how strongly and how rough (matte) that stuff is
+function brush(o, base, rough) { o.copy(base); o.rough = rough; return (c, w, r) => { if (w > 0) { o.lerp(c, w); o.rough += (r - o.rough)*w; } }; }
+const finish = (o, x, y, z, amt) => { o.multiplyScalar(1 - amt/2 + amt*grain(x, y, z)); return o; };
+function looks() {
+  const L = [];
+  { const skin = col('#a26d50'), red = col('#9e2318'), gold = col('#d6a11c'), wrap = col('#e6dfcc'), hair = col('#24170f'), lip = col('#85483a'), sw = 0.215;
+    L.push({ size: 1.06, bulk: 1.2, sw, hw: 0.1, abs: true, coat: 1, sleeve: 1, pants: 1, glove: 1.08, boot: 1, top: 'beard', eye: 0x2a1a10,
+      paint: (r, x, y, z, bone, o) => { const put = brush(o, skin, 0.5), torso = r === R.pelvis || r === R.belly || r === R.chest, arm = r === R.arm || r === R.fore || r === R.hand;
+        if (r === R.beard || r === R.brow) put(hair, 1, 0.8); if (r === R.lips) put(lip, 1, 0.4); if (r === R.head) put(red, band(y, 0.872, 0.902), 0.85);
+        if (torso || r === R.thigh) put(red, band(y, -0.2, 0.09), 0.8); if (torso) put(gold, band(y, 0.085, 0.135), 0.4);
+        if (arm) put(wrap, over(along(y, z, sw), 0.47), 0.9); if (r === R.shin) put(wrap, 1 - over(y, -0.78), 0.9); if (r === R.foot) put(wrap, 1 - over(x, 0.1), 0.9);
+        return finish(o, x, y, z, 0.08); } }); }
+  { const skin = col('#d39f7c'), top = col('#e8620e'), dark = col('#1d1e29'), glove = col('#f1b414'), shoe = col('#ecebe6'), hair = col('#43200f'), lip = col('#a8434d'), sw = 0.172;
+    L.push({ size: 0.95, bulk: 0.8, sw, hw: 0.098, female: true, abs: false, coat: 1, sleeve: 1, pants: 1, glove: 1.25, boot: 1.15, top: 'tail', eye: 0x1f3a2a,
+      paint: (r, x, y, z, bone, o) => { const put = brush(o, skin, 0.5), low = r === R.pelvis || r === R.belly, arm = r === R.arm || r === R.fore || r === R.hand;
+        if (r === R.hair || r === R.brow) put(hair, 1, 0.55); if (r === R.lips) put(lip, 1, 0.35); if (r === R.chest) put(top, band(y, 0.355, 0.56), 0.75);
+        if (low || r === R.thigh || r === R.shin) put(dark, 1 - over(y, 0.075), 0.7); if (low) put(top, band(y, 0.075, 0.115), 0.75);
+        if (arm) put(glove, over(along(y, z, sw), 0.5), 0.5); if (r === R.foot) { put(shoe, 1, 0.6); put(dark, 1 - over(y, -0.976, 0.006), 0.8); }
+        return finish(o, x, y, z, 0.07); } }); }
+  { const skin = col('#c99878'), coat = col('#28639f'), seam = col('#1b4572'), fur = col('#e8edf1'), pants = col('#353944'), boots = col('#55361f'), hat = col('#64401f'), bandC = col('#8b5b33'), belt = col('#16181d'), lip = col('#9a5a4a'), sw = 0.2;
+    L.push({ size: 1.02, bulk: 1.05, sw, hw: 0.1, abs: false, coat: 1.1, sleeve: 1.15, pants: 1.12, glove: 1.3, boot: 1.25, top: 'hat', eye: 0x24384a,
+      paint: (r, x, y, z, bone, o) => { const put = brush(o, skin, 0.5), torso = r === R.pelvis || r === R.belly || r === R.chest, arm = r === R.arm || r === R.fore || r === R.hand;
+        if (r === R.lips) put(lip, 1, 0.4); if (r === R.hat) { put(hat, 1, 0.9); put(bandC, Math.max(1 - over(y, 0.872), over(Math.abs(z), 0.076)), 0.95); }
+        if (torso || arm) { put(coat, 1, 0.85); if (x > 0 && torso) put(seam, 1 - over(Math.abs(z), 0.011, 0.006), 0.85); } if (torso) put(belt, band(y, 0.07, 0.12), 0.5);
+        if (r === R.thigh || r === R.shin) { put(pants, 1, 0.9); put(coat, over(y, -0.04), 0.85); put(boots, 1 - over(y, -0.64), 0.6); } if (r === R.foot) put(boots, 1, 0.6);
+        if (r === R.pelvis || r === R.thigh) put(fur, band(y, -0.14, -0.04), 1); if (arm) put(fur, over(along(y, z, sw), 0.52), 1); if (r === R.fur || r === R.brow) put(fur, 1, 1);
+        return finish(o, x, y, z, o.rough > 0.95 ? 0.22 : 0.09); } }); }
+  { const suit = col('#23263f'), sash = col('#7447d8'), wrap = col('#565a76'), sole = col('#12131f'), hood = col('#191b30'), mask = col('#32364d'), sw = 0.19;
+    L.push({ size: 1, bulk: 0.92, sw, hw: 0.095, abs: false, coat: 1, sleeve: 1, pants: 1, glove: 1.05, boot: 1.05, top: 'hood', glow: 0xb48cff,
+      paint: (r, x, y, z, bone, o) => { const put = brush(o, suit, 0.8), torso = r === R.pelvis || r === R.belly || r === R.chest, arm = r === R.arm || r === R.fore || r === R.hand;
+        if (r === R.hood) put(hood, 1, 0.9); else if (r === R.head || r === R.face || r === R.lips || r === R.brow || r === R.neck) put(mask, 1, 0.7);
+        if (torso) put(sash, band(y, 0.07, 0.145), 0.6); if (arm) put(wrap, over(along(y, z, sw), 0.36), 0.9); if (r === R.shin) put(wrap, 1 - over(y, -0.6), 0.9); if (r === R.foot) put(sole, 1, 0.8);
+        return finish(o, x, y, z, 0.12); } }); }
+  return L;
+}
+const LOOK = looks(), BODY = [];
+const body = (c) => BODY[c] || (BODY[c] = sculpt(LOOK[c]));
 // A pose: lean of the body, turn of the head, then shoulder and elbow of the front and of the back arm, then hip and
 // knee of the front and of the back leg — all in degrees, for a fighter looking right. "Front" is the side nearer the other.
 const POSE = {
@@ -30,7 +69,7 @@ const POSE = {
   crouch: [16, 0, 55, 105, 30, 118, 80, 125, 35, 120], jump: [4, 0, 40, 70, 30, 80, 60, 100, 20, 100],
   jab: [14, 0, 92, 2, 30, 120, 26, 20, -22, 10], kick: [-18, 0, 20, 60, -30, 50, 95, 5, -6, 12], upper: [-6, -8, 165, 25, 10, 80, 10, 5, -12, 5],
   sweep: [30, 0, 40, 60, -40, 30, 78, 4, 50, 140], airk: [-10, 0, 20, 50, -40, 40, 62, 0, -30, 110], throw: [18, 0, 80, 30, 70, 40, 24, 20, -20, 10],
-  cast: [12, 0, 88, 4, 80, 14, 28, 24, -24, 8], blockS: [2, 0, 105, 140, 95, 150, 16, 20, -14, 14], blockC: [10, 0, 105, 140, 95, 150, 80, 125, 35, 120],
+  cast: [12, 0, 88, 4, 80, 14, 28, 24, -24, 8], blockS: [4, 6, 78, 116, 62, 128, 16, 20, -14, 14], blockC: [12, 6, 78, 116, 62, 128, 80, 125, 35, 120],
   hit: [-20, -15, -20, 30, -45, 40, 10, 10, -25, 25], fall: [-75, -10, -60, 20, -100, 20, 70, 40, 40, 60], lie: [-90, 0, -30, 10, -60, 10, 88, 6, 84, 14],
   up: [30, 0, 60, 30, 20, 60, 75, 120, 30, 115], win: [-2, -6, 172, 8, 20, 30, 8, 4, -10, 4], dizzy: [8, 22, 6, 12, -6, 12, 8, 10, -8, 12],
 };
@@ -63,56 +102,52 @@ function bones(p, sway) {
   const low = Math.min(lF[1][1] - 0.07, lB[1][1] - 0.07, hip[1] - 0.16, sh[1] - 0.16, head[1] - T.head, aF[1][1] - 0.06, aB[1][1] - 0.06);
   return { hip, sh, head, aF, aB, lF, lB, low };
 }
-// one fighter, drawn at screen point (sx, sy) of the floor under it, `u` pixels to a unit, looking along `face`
-function drawFighter(g, look, cur, sx, sy, u, face, o) {
-  const sway = o.dizzy ? Math.sin(o.time*4)*9 : 0, b = bones(cur, sway), k = u*look.size, X = (p) => sx + face*p[0]*k, Y = (p) => sy - (p[1] - b.low)*k - o.lift*u;
-  const w = k*0.15*look.thick, ink = '#07080d';
-  const seg = (a, c, wd, col) => { g.lineCap = 'round'; g.strokeStyle = ink; g.lineWidth = wd + 3; g.beginPath(); g.moveTo(X(a), Y(a)); g.lineTo(X(c), Y(c)); g.stroke(); g.strokeStyle = col; g.lineWidth = wd; g.beginPath(); g.moveTo(X(a), Y(a)); g.lineTo(X(c), Y(c)); g.stroke(); };
-  const dot = (p, r, col) => { g.fillStyle = ink; g.beginPath(); g.arc(X(p), Y(p), r + 1.5, 0, 7); g.fill(); g.fillStyle = col; g.beginPath(); g.arc(X(p), Y(p), r, 0, 7); g.fill(); };
-  if (o.alpha < 1) g.globalAlpha = o.alpha;
-  // the far arm and leg first, a shade darker, then the body, the head, the near leg and arm
-  seg(b.sh, b.aB[0], w*0.9, look.dark); seg(b.aB[0], b.aB[1], w*0.85, look.skin); dot(b.aB[1], w*0.62, look.trim);
-  seg(b.hip, b.lB[0], w*1.15, look.dark); seg(b.lB[0], b.lB[1], w, look.dark); seg(b.lB[1], [b.lB[1][0] + 0.13, b.lB[1][1] - 0.02], w*0.9, ink);
-  seg(b.hip, b.sh, w*2.25, look.main); seg([b.hip[0], b.hip[1] + 0.05], [b.hip[0] + (b.sh[0] - b.hip[0])*0.12, b.hip[1] + 0.09], w*2.3, look.trim);
-  // the head, with what tells the four apart
-  const hr = T.head*k, hx = X(b.head), hy = Y(b.head);
-  if (look.head === 'tail') { g.strokeStyle = '#6b2f12'; g.lineWidth = w*0.8; g.lineCap = 'round'; g.beginPath(); g.moveTo(hx - face*hr*0.7, hy - hr*0.5); g.quadraticCurveTo(hx - face*hr*2.2, hy - hr*0.2 + Math.sin(o.time*5)*3, hx - face*hr*2, hy + hr*1.5); g.stroke(); }
-  if (look.head === 'hood') { g.fillStyle = ink; g.beginPath(); g.arc(hx - face*2, hy, hr + 5, 0, 7); g.fill(); g.fillStyle = look.dark; g.beginPath(); g.arc(hx - face*2, hy, hr + 3, 0, 7); g.fill(); }
-  dot(b.head, hr, look.skin);
-  if (look.head === 'beard') { g.fillStyle = '#3a2a1e'; g.beginPath(); g.arc(hx + face*hr*0.15, hy + hr*0.25, hr*0.95, 0.1, Math.PI - 0.1); g.fill(); g.strokeStyle = look.main; g.lineWidth = 3; g.beginPath(); g.arc(hx, hy, hr, Math.PI*1.12, Math.PI*1.88); g.stroke(); }
-  if (look.head === 'tail') { g.fillStyle = '#6b2f12'; g.beginPath(); g.arc(hx - face*hr*0.15, hy - hr*0.2, hr*1.02, Math.PI*0.95, Math.PI*2.05); g.fill(); }
-  if (look.head === 'hat') { g.fillStyle = '#e9edf2'; g.beginPath(); g.arc(hx + face*hr*0.2, hy + hr*0.35, hr*0.85, 0.15, Math.PI - 0.15); g.fill(); g.fillStyle = '#7a4a2a'; g.beginPath(); g.arc(hx, hy - hr*0.15, hr*1.12, Math.PI, Math.PI*2); g.fill(); g.fillRect(hx - hr*1.25, hy - hr*0.3, hr*2.5, hr*0.42); g.fillRect(hx - face*hr*1.25 - (face > 0 ? 0 : hr*0.5), hy - hr*0.2, hr*0.5, hr*1.1); }
-  if (look.head === 'hood') { g.fillStyle = look.trim; g.fillRect(hx + face*hr*0.15 - (face > 0 ? 0 : hr*0.7), hy - hr*0.22, hr*0.7, hr*0.2); }
-  else { g.fillStyle = ink; g.beginPath(); g.arc(hx + face*hr*0.5, hy - hr*0.12, hr*0.13, 0, 7); g.fill(); }
-  seg(b.hip, b.lF[0], w*1.2, look.main); seg(b.lF[0], b.lF[1], w*1.05, look.main); seg(b.lF[1], [b.lF[1][0] + 0.14, b.lF[1][1] - 0.02], w*0.95, ink);
-  seg(b.sh, b.aF[0], w*0.95, look.main); seg(b.aF[0], b.aF[1], w*0.9, look.skin); dot(b.aF[1], w*0.68, look.trim);
-  g.globalAlpha = 1;
-  if (o.ice) { g.fillStyle = 'rgba(160,225,255,.42)'; g.strokeStyle = 'rgba(220,245,255,.9)'; g.lineWidth = 2; const h = 1.95*k, wd = 0.62*k; g.beginPath(); g.moveTo(sx - wd, sy); g.lineTo(sx - wd*0.8, sy - h*0.7); g.lineTo(sx - wd*0.2, sy - h); g.lineTo(sx + wd*0.5, sy - h*0.9); g.lineTo(sx + wd, sy - h*0.4); g.lineTo(sx + wd*0.9, sy); g.closePath(); g.fill(); g.stroke(); }
-  return { head: [hx, hy], hand: [X(b.aF[1]), Y(b.aF[1])] };
-}
-
-// ---- the screen ----------------------------------------------------------------
-const cv = $('c'), g = cv.getContext('2d'); let W = 0, H = 0, DPR = 1, VH = 0;
-function resize() { DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = Math.round(W*DPR); cv.height = Math.round(H*DPR); VH = H > W ? Math.round(H*0.6) : H; }
+// ---- the stage: a real scene with light, shadow and depth ---------------------------
+// Two canvases: under, the scene (arena and fighters); over it, a flat one for sparks, health bars and words.
+const cv = $('c'), g = cv.getContext('2d'), glc = $('gl'); let W = 0, H = 0, DPR = 1, VH = 0;
+const REN = new THREE.WebGLRenderer({ canvas: glc, antialias: true, powerPreference: 'high-performance' });
+REN.outputColorSpace = THREE.SRGBColorSpace; REN.toneMapping = THREE.ACESFilmicToneMapping; REN.toneMappingExposure = 1.2; REN.shadowMap.enabled = true; REN.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, 1, 0.5, 300), CAM = { x: 0, w: 6 }, PART = [], SHAKE = { t: 0, a: 0 };
+const hemi = new THREE.HemisphereLight(0xbcd0ff, 0x2a1d18, 1), key = new THREE.DirectionalLight(0xffe2c0, 2.8), rim = new THREE.DirectionalLight(0x7fa8ff, 2.2), glow = new THREE.PointLight(0xff8a2a, 0, 7, 1.6);
+key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0006; key.shadow.normalBias = 0.02; { const c = key.shadow.camera; c.left = -6.5; c.right = 6.5; c.top = 5; c.bottom = -1.5; c.near = 1; c.far = 30; }
+scene.add(hemi, key, key.target, rim, rim.target, glow);
+function resize() { DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = Math.round(W*DPR); cv.height = Math.round(H*DPR); VH = H > W ? Math.round(H*0.6) : H;
+  glc.style.height = VH + 'px'; REN.setPixelRatio(Math.min(DPR, 1.75)); REN.setSize(W, VH, false); cam.aspect = W/VH; cam.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
-const ARENAS = [{ sky: ['#141a3a', '#3a2350', '#7a3050'], moon: '#ffe9b0', far: '#141329', mid: '#1c1a33', floor: ['#3b2a2a', '#1d1414'], line: 'rgba(255,170,120,.22)' }, { sky: ['#06141f', '#0d3040', '#1c5a5a'], moon: '#d6fff2', far: '#071a22', mid: '#0b2630', floor: ['#1f3336', '#0d181a'], line: 'rgba(120,255,230,.2)' }, { sky: ['#2a0d10', '#6a1f1a', '#c2562a'], moon: '#ffd08a', far: '#22090c', mid: '#300f10', floor: ['#40221a', '#1c0d0a'], line: 'rgba(255,200,120,.22)' }];
-let ARENA = ARENAS[0];
-const CAM = { x: 0, w: 7 }, PART = [], SHAKE = { t: 0, a: 0 };
-function background(u, gy) {
-  const sky = g.createLinearGradient(0, 0, 0, gy); sky.addColorStop(0, ARENA.sky[0]); sky.addColorStop(0.6, ARENA.sky[1]); sky.addColorStop(1, ARENA.sky[2]); g.fillStyle = sky; g.fillRect(0, 0, W, gy + 2);
-  g.fillStyle = ARENA.moon; g.globalAlpha = 0.9; g.beginPath(); g.arc(W*0.72 - CAM.x*u*0.05, gy*0.3, Math.min(W, VH)*0.11, 0, 7); g.fill(); g.globalAlpha = 1;
-  // two rows of rooftops, the nearer one moving faster as the fight moves
-  for (let layer = 0; layer < 2; layer++) { const par = layer ? 0.35 : 0.15, base = gy - (layer ? 0 : VH*0.07), step = layer ? 86 : 64; g.fillStyle = layer ? ARENA.mid : ARENA.far;
-    for (let n = -2; n < W/step + 3; n++) { const id = n + Math.floor(CAM.x*u*par/step), h = (30 + ((id*7919 + layer*131) % 97 + 97) % 97)*(layer ? 1.25 : 1)*VH/520, x = n*step - ((CAM.x*u*par) % step + step) % step; g.fillRect(x, base - h, step - 6, h + 4); if (layer && ((id % 3) + 3) % 3 === 0) { g.beginPath(); g.moveTo(x - 8, base - h); g.lineTo(x + (step - 6)/2, base - h - 20*VH/520); g.lineTo(x + step + 2, base - h); g.fill(); } } }
-  const fl = g.createLinearGradient(0, gy, 0, VH); fl.addColorStop(0, ARENA.floor[0]); fl.addColorStop(1, ARENA.floor[1]); g.fillStyle = fl; g.fillRect(0, gy, W, VH - gy);
-  g.strokeStyle = ARENA.line; g.lineWidth = 1; g.beginPath();
-  for (let n = -8; n <= 8; n++) { const x = W/2 + (n*1.4 - CAM.x)*u; g.moveTo(x, gy); g.lineTo(W/2 + (x - W/2)*2.6, VH); }
-  for (let k = 1; k < 4; k++) { const y = gy + (VH - gy)*(k*k/12); g.moveTo(0, y); g.lineTo(W, y); }
-  g.stroke();
-  // the posts at the two ends of the arena
-  for (const s of [-1, 1]) { const x = W/2 + (s*(F.HALF + 0.55) - CAM.x)*u; g.fillStyle = ARENA.far; g.fillRect(x - 9, gy - 2.6*u, 18, 2.6*u + 6); g.fillStyle = ARENA.moon; g.globalAlpha = 0.8; g.fillRect(x - 12, gy - 2.6*u - 6, 24, 8); g.globalAlpha = 1; }
-}
+// the floor: stone slabs, painted once
+const floorTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'); x.fillStyle = '#8a8480'; x.fillRect(0, 0, 512, 512);
+  for (let n = 0; n < 5200; n++) { const v = 100 + Math.random()*70; x.fillStyle = 'rgba(' + v + ',' + (v - 4) + ',' + (v - 8) + ',.22)'; x.fillRect(Math.random()*512, Math.random()*512, 1 + Math.random()*3, 1 + Math.random()*3); }
+  for (let r = 0; r < 4; r++) for (let q = 0; q < 2; q++) { const px = q*256 + (r % 2)*128, py = r*128; x.fillStyle = 'rgba(0,0,0,' + (0.03 + Math.random()*0.1) + ')'; x.fillRect(px + 3, py + 3, 250, 122); x.strokeStyle = 'rgba(20,16,14,.85)'; x.lineWidth = 4; x.strokeRect(px, py, 256, 128); x.strokeRect(px - 512, py, 256, 128); x.fillRect(px - 512 + 3, py + 3, 250, 122); x.strokeStyle = 'rgba(255,255,255,.09)'; x.lineWidth = 1; x.strokeRect(px + 3, py + 3, 250, 122); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(16, 8); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })();
+const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.78, metalness: 0.05 }), floor = new THREE.Mesh(new THREE.PlaneGeometry(90, 44), floorMat); floor.rotation.x = -Math.PI/2; floor.position.set(0, 0, -14); floor.receiveShadow = true; scene.add(floor);
+// the town behind: dark houses with a few lit windows, a moon, and posts with lanterns at the two ends of the arena
+const winTex = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 64, 128); for (let r = 0; r < 10; r++) for (let q = 0; q < 4; q++) if (Math.random() < 0.3) { x.fillStyle = Math.random() < 0.5 ? '#ffd9a0' : '#ffb85c'; x.fillRect(6 + q*15, 8 + r*12, 7, 6); } else { x.fillStyle = '#cfcfd6'; x.fillRect(6 + q*15, 8 + r*12, 7, 6); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const townMat = new THREE.MeshBasicMaterial({ map: winTex, color: 0x1c1a33 }), boxG = new THREE.BoxGeometry(1, 1, 1);
+for (let n = 0; n < 46; n++) { const far = n % 2, h = 3 + ((n*7919) % 97)/97*(far ? 9 : 5), w = 2.2 + ((n*104729) % 89)/89*2.6, m = new THREE.Mesh(boxG, townMat); m.scale.set(w, h, 3); m.position.set((n - 23)*2.9 + (far ? 1.3 : 0), h/2 - 0.2, far ? -30 : -19); scene.add(m); }
+const moon = new THREE.Mesh(new THREE.CircleGeometry(5.5, 48), new THREE.MeshBasicMaterial({ color: 0xffe9b0, fog: false })); moon.position.set(9, 19, -90); scene.add(moon);
+const postMat = new THREE.MeshStandardMaterial({ color: 0x2b2420, roughness: 0.9 }), lampMat = new THREE.MeshBasicMaterial({ color: 0xffd08a });
+for (const s of [-1, 1]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 3, 10), postMat); post.position.set(s*(F.HALF + 0.75), 1.5, -0.4); post.castShadow = true; scene.add(post); const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 10), lampMat); lamp.position.set(s*(F.HALF + 0.75), 3.12, -0.4); scene.add(lamp); }
+// three places to fight: the colours of the sky, of the light and of the stone
+const ARENAS = [{ sky: ['#10152f', '#3a2350', '#8a3a55'], moon: 0xffe9b0, town: 0x1c1a33, key: 0xffe2c0, rim: 0x7fa8ff, air: 0xbcd0ff, stone: 0xb9a9a0 }, { sky: ['#04121c', '#0d3040', '#1f6a66'], moon: 0xd6fff2, town: 0x0a2029, key: 0xe8fff4, rim: 0x4fe0c8, air: 0xa8e8e0, stone: 0x94aaa8 }, { sky: ['#230a0c', '#6a1f1a', '#d0622c'], moon: 0xffd08a, town: 0x260c0d, key: 0xffc890, rim: 0xff7a4a, air: 0xffc0a0, stone: 0xc0a088 }];
+let ARENA = null;
+function setArena(a) { if (ARENA === a) return; ARENA = a; const c = document.createElement('canvas'); c.width = 4; c.height = 256; const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, a.sky[0]); gr.addColorStop(0.55, a.sky[1]); gr.addColorStop(0.8, a.sky[2]); gr.addColorStop(1, a.sky[2]); x.fillStyle = gr; x.fillRect(0, 0, 4, 256);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; if (scene.background) scene.background.dispose(); scene.background = t; scene.fog = new THREE.Fog(new THREE.Color(a.sky[2]), 16, 70);
+  moon.material.color.set(a.moon); townMat.color.set(a.town); key.color.set(a.key); rim.color.set(a.rim); hemi.color.set(a.air); floorMat.color.set(a.stone); lampMat.color.set(a.moon); }
+setArena(ARENAS[0]);
+// the two fighters on the stage; each is rebuilt only when another character takes the place
+const FIG = [null, null], iceMat = new THREE.MeshStandardMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.5, roughness: 0.15, metalness: 0.1, flatShading: true }), iceG = new THREE.IcosahedronGeometry(1, 1);
+function stand(i, c) { let f = FIG[i]; if (f && f.c === c) return f; if (f) { scene.remove(f.root); f.mat.dispose(); } f = figure(body(c), LOOK[c]); f.c = c; f.ice = new THREE.Mesh(iceG, iceMat); f.ice.scale.set(0.62, 1.12, 0.62); f.ice.position.y = 0.05; f.ice.visible = false; f.root.add(f.ice); scene.add(f.root); FIG[i] = f; return f; }
+const V3 = new THREE.Vector3(), toScreen = (x, y, z) => { V3.set(x, y, z || 0).project(cam); return [(V3.x*0.5 + 0.5)*W, (-V3.y*0.5 + 0.5)*VH]; };
 function spark(x, y, col, n, speed) { for (let i = 0; i < n; i++) { const a = Math.random()*7, v = speed*(0.3 + Math.random()); PART.push({ x, y, vx: Math.cos(a)*v, vy: Math.sin(a)*v - speed*0.3, life: 0.25 + Math.random()*0.3, t: 0, col, r: 2 + Math.random()*3 }); } if (PART.length > 400) PART.splice(0, PART.length - 400); }
+// a small portrait of a fighter for the menu: the same body, drawn once into a picture
+const shot = (() => { const sc = new THREE.Scene(), cm = new THREE.PerspectiveCamera(24, 160/172, 0.5, 30), rt = new THREE.WebGLRenderTarget(320, 344, { samples: 4 }), px = new Uint8Array(320*344*4), k = new THREE.DirectionalLight(0xffe8d0, 3.2), r = new THREE.DirectionalLight(0x8fb0ff, 2.6);
+  k.position.set(2.5, 3.5, 4); r.position.set(-3, 2.5, -4); sc.add(new THREE.HemisphereLight(0xcfd8ff, 0x30241e, 1.3), k, r); cm.position.set(1.35, 1.2, 3.95); cm.lookAt(0.03, 0.98, 0);
+  return (c, canvas) => { const f = figure(body(c), LOOK[c]), sz = LOOK[c].size; bend(f, POSE.stand, { turn: -24 }); f.root.scale.setScalar(sz); f.root.position.set(0, 0.99*sz*0.985, 0); sc.add(f.root);
+    REN.setRenderTarget(rt); REN.setClearColor(0x000000, 0); REN.clear(); REN.render(sc, cm); REN.readRenderTargetPixels(rt, 0, 0, 320, 344, px); REN.setRenderTarget(null); sc.remove(f.root); f.mat.dispose();
+    const x = canvas.getContext('2d'), im = x.createImageData(320, 344), d = im.data, lut = shot.lut || (shot.lut = Uint8Array.from({ length: 256 }, (_, v) => Math.round(255*Math.pow(Math.min(1, v/255*1.25), 1/2.2))));
+    for (let y = 0; y < 344; y++) for (let q = 0; q < 320; q++) { const s = ((343 - y)*320 + q)*4, t = (y*320 + q)*4; d[t] = lut[px[s]]; d[t + 1] = lut[px[s + 1]]; d[t + 2] = lut[px[s + 2]]; d[t + 3] = px[s + 3]; }
+    x.putImageData(im, 0, 0); }; })();
 
 // ---- sound: a few bursts made on the spot ----------------------------------------
 let AC = null; const audio = () => { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (AC && AC.state === 'suspended') AC.resume(); return AC; };
@@ -142,45 +177,51 @@ const sample = () => { const k = HELD | TAPPED; TAPPED = 0; return k; };
 // ---- what is on the screen: two moments of a fight and how far we are between them -----
 // MODE: 'menu' | 'solo' | 'net'.  VIEW.a is the tick before, VIEW.b the tick now; me — which of the two fighters is mine.
 let MODE = 'menu', MY = +(store.get('mh_char') || 0) % F.CHARS.length;
-const VIEW = { a: null, b: null, k: 0, me: 0, names: ['', ''] }, DRAWN = [{ p: POSE.stand.slice(), hp: 1 }, { p: POSE.stand.slice(), hp: 1 }], SEEN = new Set();
+const VIEW = { a: null, b: null, k: 0, me: 0, names: ['', ''] }, SEEN = new Set();
 let lastPh = -1, lastRound = 0, combo = { t: 0, n: 0, who: 0 };
 // what happened in a tick is shown and heard once, even if that tick is worked out again later
 function events(S) {
   for (const e of S.ev) { const key = S.tick*64 + e[0]*4 + e[3]; if (SEEN.has(key)) continue; SEEN.add(key); if (SEEN.size > 600) SEEN.clear();
-    const u = W/CAM.w, x = W/2 + (e[1] - CAM.x)*u, y = VH*0.84 - e[2]*u, mine = e[3] === VIEW.me;
+    const at = toScreen(e[1], e[2]), x = at[0], y = at[1], mine = e[3] === VIEW.me; if ((e[0] === 1 || e[0] === 3) && FIG[1 - e[3]]) FIG[1 - e[3]].flash = e[0] === 3 ? 1 : 0.6;
     if (e[0] === 1 || e[0] === 3) { spark(x, y, e[0] === 3 ? '#ffcf3f' : '#ffffff', e[0] === 3 ? 26 : 12, e[0] === 3 ? 520 : 340); thud(e[0] === 3 ? 240 : 420, 0.16, 0.35, true); thud(e[0] === 3 ? 90 : 140, 0.12, 0.25); SHAKE.t = e[0] === 3 ? 0.28 : 0.12; SHAKE.a = e[0] === 3 ? 10 : 4; haptic(mine ? 'light' : 'heavy'); if (e[4] >= 2) combo = { t: 1.4, n: e[4], who: e[3] }; }
     else if (e[0] === 2) { spark(x, y, '#7fd0ff', 8, 260); thud(900, 0.07, 0.2, true); }
     else if (e[0] === 4) { spark(x, y, '#bfeaff', 22, 300); thud(1600, 0.3, 0.18); }
     else if (e[0] === 5) { thud(160, 0.2, 0.3, true); SHAKE.t = 0.15; SHAKE.a = 5; }
     else if (e[0] === 6) thud(520, 0.25, 0.14);
     else if (e[0] === 7) { spark(x, y, '#9b6bff', 18, 260); thud(700, 0.2, 0.12); }
-    else if (e[0] === 8) { spark(x, y, LOOK[S.f[1 - e[3]].c].main, 70, 620); spark(x, y, '#ffffff', 40, 480); thud(70, 0.6, 0.5); thud(300, 0.5, 0.4, true); SHAKE.t = 0.5; SHAKE.a = 16; haptic('heavy'); big(mine ? 'ДОБИЛ!' : 'ДОБИТ…', 1600); }
+    else if (e[0] === 8) { spark(x, y, '#ffcf3f', 70, 620); spark(x, y, '#ffffff', 40, 480); thud(70, 0.6, 0.5); thud(300, 0.5, 0.4, true); SHAKE.t = 0.5; SHAKE.a = 16; haptic('heavy'); big(mine ? 'ДОБИЛ!' : 'ДОБИТ…', 1600); }
     else if (e[0] === 9) { if (S.ph !== F.PH_KO || S.f.some((f) => f.gone)) continue; big(e[3] < 0 ? 'НИЧЬЯ' : mine ? 'РАУНД ТВОЙ' : 'РАУНД ПРОИГРАН', 1500); }
     else if (e[0] === 10) { big('БОЙ!', 700); thud(660, 0.3, 0.2); }
     else if (e[0] === 11) { big(mine ? 'ДОБЕЙ!' : 'ДЕРЖИСЬ…', 1500); thud(110, 0.7, 0.35); } }
 }
+const DRAWN = [{ p: POSE.stand.slice(), hp: 1, turn: 0 }, { p: POSE.stand.slice(), hp: 1, turn: 0 }];
 function draw(dt, time) {
-  g.setTransform(DPR, 0, 0, DPR, 0, 0); g.fillStyle = '#0b0d14'; g.fillRect(0, 0, W, H);
-  const S = VIEW.b, A = VIEW.a || S; if (!S) return;
+  g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, W, H);
+  const S = VIEW.b, A = VIEW.a || S; if (!S) { REN.render(scene, cam); return; }
   const k = VIEW.k, xs = [0, 1].map((i) => { const a = A.f[i].x, b = S.f[i].x; return Math.abs(b - a) > 1 ? b : lerp(a, b, k); }), ys = [0, 1].map((i) => lerp(A.f[i].y, S.f[i].y, k));
   // the camera stands between the two and steps back as they part
-  const mid = (xs[0] + xs[1])/2, want = clamp(Math.abs(xs[1] - xs[0]) + 3, 5.4, 9.4); CAM.w += (want - CAM.w)*Math.min(1, dt*5); CAM.x += (clamp(mid, -F.HALF - 0.9 + CAM.w/2, F.HALF + 0.9 - CAM.w/2) - CAM.x)*Math.min(1, dt*8);
-  const u = W/CAM.w, gy = Math.round(VH*0.84); g.save(); g.beginPath(); g.rect(0, 0, W, VH); g.clip();
-  if (SHAKE.t > 0) { SHAKE.t -= dt; g.translate((Math.random() - 0.5)*SHAKE.a, (Math.random() - 0.5)*SHAKE.a); }
-  background(u, gy);
-  // what was thrown
-  for (const p of S.pr) { const q = A.pr.find((v) => v.id === p.id), x = W/2 + ((q ? lerp(q.x, p.x, k) : p.x) - CAM.x)*u;
-    if (p.k === 1) { g.strokeStyle = '#ffcf3f'; g.lineWidth = 5; g.lineCap = 'round'; for (let n = 0; n < 3; n++) { g.globalAlpha = 1 - n*0.3; g.beginPath(); g.arc(x - p.d*n*14, gy, 26 - n*5, Math.PI, Math.PI*2); g.stroke(); } g.globalAlpha = 1; }
-    else { const y = gy - (p.k === 2 ? 1.3 : 0.95)*u, col = p.k === 2 ? '#ff8a2a' : '#eaf6ff', r = p.k === 2 ? 15 : 13; const gr = g.createRadialGradient(x, y, 2, x, y, r*2.2); gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.35, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r*2.2, 0, 7); g.fill(); if (Math.random() < 0.6) PART.push({ x, y, vx: -p.d*60, vy: (Math.random() - 0.5)*60, life: 0.3, t: 0, col, r: 3 }); } }
-  // the two fighters: the one who is hitting is drawn on top
-  const order = S.f[0].st === F.ATK ? [1, 0] : [0, 1];
-  for (const i of order) { const f = S.f[i], d = DRAWN[i], look = LOOK[f.c], sx = W/2 + (xs[i] - CAM.x)*u; if (f.gone) continue;
-    const want = poseOf(f, time), rate = Math.min(1, dt*(f.st === F.ATK || f.st === F.HIT || f.st === F.BLK ? 38 : 16)); if (f.st !== F.ICE) for (let n = 0; n < 10; n++) d.p[n] += (want[n] - d.p[n])*rate;
-    g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(sx, gy + 3, 0.48*u*look.size*(1 - Math.min(0.5, ys[i]*0.25)), 7, 0, 0, 7); g.fill();
-    const blink = f.inv > 0 && f.st !== F.LIE && Math.floor(time*20) % 2 === 0;
-    drawFighter(g, look, d.p, sx, gy, u, f.f, { time, lift: ys[i], dizzy: f.st === F.DIZZY, ice: f.st === F.ICE, alpha: blink ? 0.55 : 1 }); }
+  const mid = (xs[0] + xs[1])/2, want = clamp(Math.abs(xs[1] - xs[0]) + 2.2, 3.5, 8.8); CAM.w += (want - CAM.w)*Math.min(1, dt*5); CAM.x += (clamp(mid, -F.HALF - 0.9 + CAM.w/2, F.HALF + 0.9 - CAM.w/2) - CAM.x)*Math.min(1, dt*8);
+  const half = Math.tan(14*Math.PI/180), dist = CAM.w/2/(half*cam.aspect), up = Math.max(1.02, dist*half*0.56); let jx = 0, jy = 0; if (SHAKE.t > 0) { SHAKE.t -= dt; jx = (Math.random() - 0.5)*SHAKE.a*0.012; jy = (Math.random() - 0.5)*SHAKE.a*0.012; }
+  cam.position.set(CAM.x + jx, up + 0.45 + jy, dist); cam.lookAt(CAM.x + jx, up + jy, 0); cam.updateMatrixWorld();
+  key.position.set(CAM.x + 3.5, 8, 7); key.target.position.set(CAM.x, 0.8, 0); rim.position.set(CAM.x - 5, 5, -8); rim.target.position.set(CAM.x, 1, 0);
+  // the two fighters: each eases into the pose its state calls for, and is set down so that its lowest point touches the floor
+  for (let i = 0; i < 2; i++) { const f = S.f[i], d = DRAWN[i], look = LOOK[f.c], fig = stand(i, f.c);
+    const want = poseOf(f, time), quick = f.st === F.ATK || f.st === F.HIT || f.st === F.BLK, rate = Math.min(1, dt*(quick ? 38 : 16)); if (f.st !== F.ICE) for (let n = 0; n < 10; n++) d.p[n] += (want[n] - d.p[n])*rate;
+    const loose = f.st === F.IDLE || f.st === F.WIN || f.st === F.JUMP || f.st === F.DIZZY, sway = f.st === F.DIZZY ? Math.sin(time*4)*9 : f.st === F.IDLE && !f.cr ? Math.sin(time*2.2 + i*2)*1.2 : 0; d.turn += ((loose ? -24 : f.st === F.BLK ? -12 : 0) - d.turn)*Math.min(1, dt*10);
+    const b = bones(d.p, sway); fig.root.visible = !f.gone && !(f.inv > 0 && f.st !== F.LIE && Math.floor(time*20) % 2 === 0); fig.root.position.set(xs[i], (-b.low*look.size + ys[i])*0.985, i ? -0.08 : 0.08); fig.root.scale.set(look.size*f.f, look.size, look.size);
+    bend(fig, d.p, { sway, turn: d.turn, open: f.st === F.BLK || f.blk ? 4 : 10, stance: f.st === F.LIE || f.st === F.KO ? 9 : 5 });
+    fig.flash = Math.max(0, fig.flash - dt*5); fig.mat.emissive.setScalar(fig.flash*0.55); fig.ice.visible = f.st === F.ICE; }
+  // what was thrown lights up whoever it flies past
+  glow.intensity = 0; for (const p of S.pr) { const q = A.pr.find((v) => v.id === p.id), px = q ? lerp(q.x, p.x, k) : p.x, py = p.k === 1 ? 0.25 : p.k === 2 ? 1.3 : 0.95; glow.position.set(px, py, 0.5); glow.color.set(p.k === 1 ? 0xffcf3f : p.k === 2 ? 0xff7a1a : 0xbfe8ff); glow.intensity = 14; }
+  if (window.__mh && window.__mh.look) window.__mh.look(cam);
+  REN.render(scene, cam);
+  g.save(); g.beginPath(); g.rect(0, 0, W, VH); g.clip();
+  for (const p of S.pr) { const q = A.pr.find((v) => v.id === p.id), px = q ? lerp(q.x, p.x, k) : p.x, at = toScreen(px, p.k === 1 ? 0.05 : p.k === 2 ? 1.3 : 0.95), x = at[0], y = at[1], u = Math.abs(toScreen(px + 1, 0)[0] - toScreen(px, 0)[0]);
+    if (p.k === 1) { g.strokeStyle = '#ffcf3f'; g.lineWidth = 5; g.lineCap = 'round'; for (let n = 0; n < 3; n++) { g.globalAlpha = 1 - n*0.3; g.beginPath(); g.arc(x - p.d*n*u*0.22, y, u*(0.42 - n*0.08), Math.PI, Math.PI*2); g.stroke(); } g.globalAlpha = 1; }
+    else { const col = p.k === 2 ? '#ff8a2a' : '#eaf6ff', r = u*(p.k === 2 ? 0.2 : 0.17), gr = g.createRadialGradient(x, y, 2, x, y, r*2.2); gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.35, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r*2.2, 0, 7); g.fill(); if (Math.random() < 0.6) PART.push({ x, y, vx: -p.d*60, vy: (Math.random() - 0.5)*60, life: 0.3, t: 0, col, r: 3 }); } }
+  const xsS = xs.map((x) => toScreen(x, 2.25));
   for (let n = PART.length - 1; n >= 0; n--) { const p = PART[n]; p.t += dt; if (p.t >= p.life) { PART.splice(n, 1); continue; } p.vy += 900*dt; p.x += p.vx*dt; p.y += p.vy*dt; g.globalAlpha = 1 - p.t/p.life; g.fillStyle = p.col; g.fillRect(p.x - p.r/2, p.y - p.r/2, p.r, p.r); } g.globalAlpha = 1;
-  if (combo.t > 0) { combo.t -= dt; const i = combo.who, x = clamp(W/2 + (xs[i] - CAM.x)*u, 70, W - 70); g.font = '900 20px system-ui'; g.textAlign = 'center'; g.fillStyle = '#07080d'; g.fillText(combo.n + ' подряд!', x + 1, gy - 2.45*u + 1); g.fillStyle = '#ffcf3f'; g.fillText(combo.n + ' подряд!', x, gy - 2.45*u); }
+  if (combo.t > 0) { combo.t -= dt; const at = xsS[combo.who], x = clamp(at[0], 70, W - 70); g.font = '900 20px system-ui'; g.textAlign = 'center'; g.fillStyle = '#07080d'; g.fillText(combo.n + ' подряд!', x + 1, at[1] + 1); g.fillStyle = '#ffcf3f'; g.fillText(combo.n + ' подряд!', x, at[1]); }
   g.restore();
   // health, names, the clock, rounds won
   const top = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top')) || 0) + 8 + ($('toHub').style.display === 'block' ? 22 : 0), bw = W/2 - 40, bh = 16;
@@ -198,17 +239,20 @@ function draw(dt, time) {
 // ---- screens -------------------------------------------------------------------
 function show(id) { for (const s of document.querySelectorAll('.scr')) s.classList.toggle('on', s.id === id); $('ctl').classList.toggle('on', !id); $('big').classList.remove('on'); }
 function picker(el, onPick) { el.innerHTML = ''; F.CHARS.forEach((c, i) => { const b = document.createElement('button'), cn = document.createElement('canvas'); cn.width = 160; cn.height = 172; b.appendChild(cn); b.appendChild(document.createTextNode(c.name)); b.onclick = () => onPick(i);
-    const x = cn.getContext('2d'); drawFighter(x, LOOK[i], POSE.stand, 74, 164, 72, 1, { time: 0, lift: 0, alpha: 1 }); el.appendChild(b); }); }
+    cn.width = 320; cn.height = 344; cn.dataset.c = i; el.appendChild(b); }); }
+// the bodies are sculpted one after another once the page is up (the chosen fighter first), and their portraits appear as they are ready
+function sculptAll() { const order = [MY, 0, 1, 2, 3].filter((c, n, a) => a.indexOf(c) === n); let n = 0;
+  const next = () => { if (n >= order.length) return; const c = order[n++]; body(c); for (const cn of document.querySelectorAll('.pick canvas')) if (+cn.dataset.c === c) shot(c, cn); setTimeout(next, 250); }; setTimeout(next, 80); }
 function marks() { for (const el of [$('pick'), $('pick2')]) [...el.children].forEach((b, i) => b.classList.toggle('on', i === MY)); $('about').textContent = F.CHARS[MY].about; }
 const choose = (i) => { MY = i; store.set('mh_char', String(i)); marks(); if (NET.ws && NET.st === 'lobby') netSend({ t: 'pick', c: MY }); };
-picker($('pick'), choose); picker($('pick2'), choose); marks();
+picker($('pick'), choose); picker($('pick2'), choose); marks(); sculptAll();
 $('goHelp').onclick = () => show('help'); $('helpBack').onclick = () => show('menu');
 
 // ---- a fight against a bot, here in the page: a tower of five, each sharper than the last ----
 const SOLO = { S: null, mind: null, acc: 0, stage: 0, done: false };
 function soloStart() { const stage = clamp(+(store.get('mh_stage') || 0), 0, 4), opp = stage === 4 ? MY : (MY + 1 + stage) % F.CHARS.length;
   SOLO.S = F.newFight(MY, opp); SOLO.mind = F.botMind(stage + 1, (Math.random()*1e9) | 0); SOLO.acc = 0; SOLO.stage = stage; SOLO.done = false;
-  ARENA = ARENAS[stage % ARENAS.length]; VIEW.a = VIEW.b = SOLO.S; VIEW.me = 0; VIEW.names = [NAME, F.CHARS[opp].name + (stage === 4 ? ' (двойник)' : '')]; HELD = TAPPED = 0; SEEN.clear(); lastPh = -1; MODE = 'solo'; show(null); audio(); }
+  setArena(ARENAS[stage % ARENAS.length]); VIEW.a = VIEW.b = SOLO.S; VIEW.me = 0; VIEW.names = [NAME, F.CHARS[opp].name + (stage === 4 ? ' (двойник)' : '')]; HELD = TAPPED = 0; SEEN.clear(); lastPh = -1; MODE = 'solo'; show(null); audio(); }
 function soloFrame(dt) { const S = SOLO.S; SOLO.acc += Math.min(0.1, dt)*1000;
   while (SOLO.acc >= F.TICK_MS) { SOLO.acc -= F.TICK_MS; VIEW.a = F.clone(S); F.step(S, sample(), F.bot(S, 1, SOLO.mind)); events(S); }
   VIEW.b = S; VIEW.k = SOLO.acc/F.TICK_MS;
@@ -232,7 +276,7 @@ function netJoin(room, queue) {
   ws.onopen = () => { netSend({ t: 'pick', c: MY }); if (queue) netSend({ t: 'ready', v: true }); };
   ws.onmessage = (e) => { if (NET.ws !== ws) return; let m; try { m = JSON.parse(e.data); } catch (x) { return; }
     if (m.t === 'room') { const was = NET.st; NET.seat = m.seat; NET.st = m.st; NET.pl = m.pl; VIEW.me = m.seat; VIEW.names = m.pl.map((p) => p ? p.name : '');
-      if (m.st === 'fight' && was !== 'fight') { NET.base = null; NET.t0 = null; NET.inp.clear(); NET.sampled = -1; NET.sentK = -1; NET.hadFight = true; HELD = TAPPED = 0; SEEN.clear(); lastPh = -1; ARENA = ARENAS[(room.charCodeAt(1) + room.charCodeAt(2)) % ARENAS.length]; MODE = 'net'; show(null); audio(); }
+      if (m.st === 'fight' && was !== 'fight') { NET.base = null; NET.t0 = null; NET.inp.clear(); NET.sampled = -1; NET.sentK = -1; NET.hadFight = true; HELD = TAPPED = 0; SEEN.clear(); lastPh = -1; setArena(ARENAS[(room.charCodeAt(1) + room.charCodeAt(2)) % ARENAS.length]); MODE = 'net'; show(null); audio(); }
       else if (m.st === 'lobby') { if (was === 'fight') { const S = VIEW.b, won = !!S && S.won === NET.seat; MODE = 'menu'; result(won, 'Комната остаётся: можно сразу реванш.', 'В комнату', () => { roomDraw(); show('room'); }); } roomDraw(); } }
     else if (m.t === 's') { const S = F.unpack(m.s), now = performance.now(), est = now - S.tick*F.TICK_MS - NET.rtt/2; NET.base = S; NET.kk = m.k; NET.key = '';
       // when tick zero was, by this phone's clock: a message that came sooner than expected is believed at once, a late one hardly at all
@@ -283,7 +327,7 @@ function demoFrame(dt) { if (!DEMO.S || DEMO.S.ph === F.PH_END) { DEMO.S = F.new
 
 let lastT = performance.now();
 function loop(now) { requestAnimationFrame(loop); const dt = Math.min(0.1, (now - lastT)/1000); lastT = now;
-  if (MODE === 'solo') soloFrame(dt); else if (MODE === 'net') netFrame(); else demoFrame(dt);
+  if (MODE === 'solo') soloFrame(dt); else if (MODE === 'net') netFrame(); else if (MODE !== 'hold') demoFrame(dt);
   draw(dt, now/1000); }
 requestAnimationFrame(loop);
-window.__mh = { F, VIEW, NET, SOLO, soloStart, press, release, get MODE() { return MODE; } };
+window.__mh = { F, VIEW, NET, SOLO, soloStart, press, release, get MODE() { return MODE; }, set MODE(v) { MODE = v; }, THREE, REN, scene, cam, FIG, POSE, look: null };
