@@ -1,8 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.2';
+import * as F from './sim.js?v=0.3';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.2';
+import { sculpt, figure, bend, R } from './body.js?v=0.3';
+import * as MD from './models.js?v=0.3';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -137,14 +138,16 @@ function setArena(a) { if (ARENA === a) return; ARENA = a; const c = document.cr
 setArena(ARENAS[0]);
 // the two fighters on the stage; each is rebuilt only when another character takes the place
 const FIG = [null, null], iceMat = new THREE.MeshStandardMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.5, roughness: 0.15, metalness: 0.1, flatShading: true }), iceG = new THREE.IcosahedronGeometry(1, 1);
-function stand(i, c) { let f = FIG[i]; if (f && f.c === c) return f; if (f) { scene.remove(f.root); f.mat.dispose(); } f = figure(body(c), LOOK[c]); f.c = c; f.ice = new THREE.Mesh(iceG, iceMat); f.ice.scale.set(0.62, 1.12, 0.62); f.ice.position.y = 0.05; f.ice.visible = false; f.root.add(f.ice); scene.add(f.root); FIG[i] = f; return f; }
+// (real models once they have loaded; until then, and if they never do, the bodies sculpted here)
+function stand(i, c) { let f = FIG[i]; const real = MD.M.ready; if (f && f.c === c && !!f.real === real) return f; if (f) { scene.remove(f.root); if (f.real) MD.dispose(f); else f.mat.dispose(); }
+  f = real ? MD.spawn(c) : figure(body(c), LOOK[c]); f.c = c; f.ice = new THREE.Mesh(iceG, iceMat); f.ice.scale.set(0.62, 1.12, 0.62); f.ice.position.y = real ? 1 : 0.05; f.ice.visible = false; f.root.add(f.ice); scene.add(f.root); FIG[i] = f; return f; }
 const V3 = new THREE.Vector3(), toScreen = (x, y, z) => { V3.set(x, y, z || 0).project(cam); return [(V3.x*0.5 + 0.5)*W, (-V3.y*0.5 + 0.5)*VH]; };
 function spark(x, y, col, n, speed) { for (let i = 0; i < n; i++) { const a = Math.random()*7, v = speed*(0.3 + Math.random()); PART.push({ x, y, vx: Math.cos(a)*v, vy: Math.sin(a)*v - speed*0.3, life: 0.25 + Math.random()*0.3, t: 0, col, r: 2 + Math.random()*3 }); } if (PART.length > 400) PART.splice(0, PART.length - 400); }
 // a small portrait of a fighter for the menu: the same body, drawn once into a picture
 const shot = (() => { const sc = new THREE.Scene(), cm = new THREE.PerspectiveCamera(24, 160/172, 0.5, 30), rt = new THREE.WebGLRenderTarget(320, 344, { samples: 4 }), px = new Uint8Array(320*344*4), k = new THREE.DirectionalLight(0xffe8d0, 3.2), r = new THREE.DirectionalLight(0x8fb0ff, 2.6);
   k.position.set(2.5, 3.5, 4); r.position.set(-3, 2.5, -4); sc.add(new THREE.HemisphereLight(0xcfd8ff, 0x30241e, 1.3), k, r); cm.position.set(1.35, 1.2, 3.95); cm.lookAt(0.03, 0.98, 0);
-  return (c, canvas) => { const f = figure(body(c), LOOK[c]), sz = LOOK[c].size; bend(f, POSE.stand, { turn: -24 }); f.root.scale.setScalar(sz); f.root.position.set(0, 0.99*sz*0.985, 0); sc.add(f.root);
-    REN.setRenderTarget(rt); REN.setClearColor(0x000000, 0); REN.clear(); REN.render(sc, cm); REN.readRenderTargetPixels(rt, 0, 0, 320, 344, px); REN.setRenderTarget(null); sc.remove(f.root); f.mat.dispose();
+  return (c, canvas) => { const real = MD.M.ready, f = real ? MD.spawn(c) : figure(body(c), LOOK[c]), sz = LOOK[c].size; if (real) { MD.still(f); f.root.position.set(0, 0, 0); } else { bend(f, POSE.stand, { turn: -24 }); f.root.scale.setScalar(sz); f.root.position.set(0, 0.99*sz*0.985, 0); } sc.add(f.root);
+    REN.setRenderTarget(rt); REN.setClearColor(0x000000, 0); REN.clear(); REN.render(sc, cm); REN.readRenderTargetPixels(rt, 0, 0, 320, 344, px); REN.setRenderTarget(null); sc.remove(f.root); if (real) MD.dispose(f); else f.mat.dispose();
     const x = canvas.getContext('2d'), im = x.createImageData(320, 344), d = im.data, lut = shot.lut || (shot.lut = Uint8Array.from({ length: 256 }, (_, v) => Math.round(255*Math.pow(Math.min(1, v/255*1.25), 1/2.2))));
     for (let y = 0; y < 344; y++) for (let q = 0; q < 320; q++) { const s = ((343 - y)*320 + q)*4, t = (y*320 + q)*4; d[t] = lut[px[s]]; d[t + 1] = lut[px[s + 1]]; d[t + 2] = lut[px[s + 2]]; d[t + 3] = px[s + 3]; }
     x.putImageData(im, 0, 0); }; })();
@@ -170,8 +173,11 @@ const sample = () => { const k = HELD | TAPPED; TAPPED = 0; return k; };
   pad.addEventListener('pointermove', (e) => { if (e.pointerId === id) read(e); }); pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end);
   for (const [el, bit] of [['bP', F.P], ['bK', F.K], ['bB', F.B], ['bX', F.X]]) { const b = $(el); const up = (e) => { release(bit); b.classList.remove('dn'); };
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) {} press(bit); b.classList.add('dn'); haptic('light'); }); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); }
-  const KEY = { KeyA: F.L, ArrowLeft: F.L, KeyD: F.R, ArrowRight: F.R, KeyW: F.U, ArrowUp: F.U, KeyS: F.D, ArrowDown: F.D, KeyJ: F.P, KeyF: F.P, KeyK: F.K, KeyG: F.K, KeyL: F.B, KeyH: F.B, KeyI: F.X, Space: F.X };
-  addEventListener('keydown', (e) => { const b = KEY[e.code]; if (b) { if (!e.repeat) press(b); e.preventDefault(); } }); addEventListener('keyup', (e) => { const b = KEY[e.code]; if (b) release(b); });
+  const KEY = { KeyA: F.L, ArrowLeft: F.L, KeyD: F.R, ArrowRight: F.R, KeyW: F.U, ArrowUp: F.U, KeyS: F.D, ArrowDown: F.D, KeyJ: F.P, KeyF: F.P, KeyZ: F.P, KeyK: F.K, KeyG: F.K, KeyX: F.K, KeyL: F.B, KeyH: F.B, KeyC: F.B, KeyI: F.X, KeyV: F.X, Space: F.X };
+  // on a computer the keys are written on the buttons, and a pressed key lights its button up
+  const BTN = { [F.P]: 'bP', [F.K]: 'bK', [F.B]: 'bB', [F.X]: 'bX' }, lit = (b, on) => { if (BTN[b]) $(BTN[b]).classList.toggle('dn', on); };
+  if (!TOUCH) { for (const [id, k] of [['bP', 'J'], ['bK', 'K'], ['bB', 'L'], ['bX', 'I']]) $(id).insertAdjacentHTML('beforeend', '<small>' + k + '</small>'); const map = { u: 'W', d: 'S', l: 'A', r: 'D' }; for (const i of $('pad').querySelectorAll('i')) i.textContent = map[i.className]; }
+  addEventListener('keydown', (e) => { const b = KEY[e.code]; if (b) { if (!e.repeat) { press(b); lit(b, true); } e.preventDefault(); } }); addEventListener('keyup', (e) => { const b = KEY[e.code]; if (b) { release(b); lit(b, false); } });
   addEventListener('blur', () => { HELD = 0; }); }
 
 // ---- what is on the screen: two moments of a fight and how far we are between them -----
@@ -200,12 +206,14 @@ function draw(dt, time) {
   const S = VIEW.b, A = VIEW.a || S; if (!S) { REN.render(scene, cam); return; }
   const k = VIEW.k, xs = [0, 1].map((i) => { const a = A.f[i].x, b = S.f[i].x; return Math.abs(b - a) > 1 ? b : lerp(a, b, k); }), ys = [0, 1].map((i) => lerp(A.f[i].y, S.f[i].y, k));
   // the camera stands between the two and steps back as they part
-  const mid = (xs[0] + xs[1])/2, want = clamp(Math.abs(xs[1] - xs[0]) + 2.2, 3.5, 8.8); CAM.w += (want - CAM.w)*Math.min(1, dt*5); CAM.x += (clamp(mid, -F.HALF - 0.9 + CAM.w/2, F.HALF + 0.9 - CAM.w/2) - CAM.x)*Math.min(1, dt*8);
+  const mid = (xs[0] + xs[1])/2, want = clamp(Math.abs(xs[1] - xs[0]) + 1.8, 3.1, 8.4); CAM.w += (want - CAM.w)*Math.min(1, dt*5); CAM.x += (clamp(mid, -F.HALF - 0.9 + CAM.w/2, F.HALF + 0.9 - CAM.w/2) - CAM.x)*Math.min(1, dt*8);
   const half = Math.tan(14*Math.PI/180), dist = CAM.w/2/(half*cam.aspect), up = Math.max(1.02, dist*half*0.56); let jx = 0, jy = 0; if (SHAKE.t > 0) { SHAKE.t -= dt; jx = (Math.random() - 0.5)*SHAKE.a*0.012; jy = (Math.random() - 0.5)*SHAKE.a*0.012; }
   cam.position.set(CAM.x + jx, up + 0.45 + jy, dist); cam.lookAt(CAM.x + jx, up + jy, 0); cam.updateMatrixWorld();
   key.position.set(CAM.x + 3.5, 8, 7); key.target.position.set(CAM.x, 0.8, 0); rim.position.set(CAM.x - 5, 5, -8); rim.target.position.set(CAM.x, 1, 0);
   // the two fighters: each eases into the pose its state calls for, and is set down so that its lowest point touches the floor
-  for (let i = 0; i < 2; i++) { const f = S.f[i], d = DRAWN[i], look = LOOK[f.c], fig = stand(i, f.c);
+  for (let i = 0; i < 2; i++) { if (!MD.M.ready && !MD.M.failed) { if (FIG[i]) FIG[i].root.visible = false; continue; }   // still loading: an empty arena for a moment
+    const f = S.f[i], d = DRAWN[i], look = LOOK[f.c], fig = stand(i, f.c);
+    if (fig.real) { MD.pose(fig, f, xs[i], ys[i], k, dt, time, i); fig.ice.visible = f.st === F.ICE; continue; }
     const want = poseOf(f, time), quick = f.st === F.ATK || f.st === F.HIT || f.st === F.BLK, rate = Math.min(1, dt*(quick ? 38 : 16)); if (f.st !== F.ICE) for (let n = 0; n < 10; n++) d.p[n] += (want[n] - d.p[n])*rate;
     const loose = f.st === F.IDLE || f.st === F.WIN || f.st === F.JUMP || f.st === F.DIZZY, sway = f.st === F.DIZZY ? Math.sin(time*4)*9 : f.st === F.IDLE && !f.cr ? Math.sin(time*2.2 + i*2)*1.2 : 0; d.turn += ((loose ? -24 : f.st === F.BLK ? -12 : 0) - d.turn)*Math.min(1, dt*10);
     const b = bones(d.p, sway); fig.root.visible = !f.gone && !(f.inv > 0 && f.st !== F.LIE && Math.floor(time*20) % 2 === 0); fig.root.position.set(xs[i], (-b.low*look.size + ys[i])*0.985, i ? -0.08 : 0.08); fig.root.scale.set(look.size*f.f, look.size, look.size);
@@ -232,7 +240,7 @@ function draw(dt, time) {
     for (let n = 0; n < F.WINS; n++) { g.beginPath(); g.arc(i ? x0 + 8 + n*16 : x0 + bw - 8 - n*16, top + bh + 12, 5, 0, 7); g.fillStyle = n < f.wins ? '#ffcf3f' : 'rgba(255,255,255,.18)'; g.fill(); } }
   g.font = '900 24px system-ui'; g.textAlign = 'center'; g.fillStyle = '#07080d'; const sec = String(Math.max(0, Math.ceil(S.time/F.TPS))); g.fillText(sec, W/2 + 1, top + 18); g.fillStyle = S.time < 10*F.TPS ? '#ff4d3d' : '#f2f4fa'; g.fillText(sec, W/2, top + 17);
   // the special's pause, on its button
-  const me = S.f[VIEW.me]; $('bX').lastElementChild.style.height = Math.round(clamp(me.cd/(F.CHARS[me.c].cd*F.TPS), 0, 1)*100) + '%';
+  const me = S.f[VIEW.me]; $('bX').querySelector('u').style.height = Math.round(clamp(me.cd/(F.CHARS[me.c].cd*F.TPS), 0, 1)*100) + '%';
   if (S.ph !== lastPh || S.round !== lastRound) { if (S.ph === F.PH_INTRO) { if (MODE !== 'menu') big('РАУНД ' + S.round, 1200); DRAWN[0].hp = DRAWN[1].hp = 1; } lastPh = S.ph; lastRound = S.round; }
 }
 
@@ -245,7 +253,9 @@ function sculptAll() { const order = [MY, 0, 1, 2, 3].filter((c, n, a) => a.inde
   const next = () => { if (n >= order.length) return; const c = order[n++]; body(c); for (const cn of document.querySelectorAll('.pick canvas')) if (+cn.dataset.c === c) shot(c, cn); setTimeout(next, 250); }; setTimeout(next, 80); }
 function marks() { for (const el of [$('pick'), $('pick2')]) [...el.children].forEach((b, i) => b.classList.toggle('on', i === MY)); $('about').textContent = F.CHARS[MY].about; }
 const choose = (i) => { MY = i; store.set('mh_char', String(i)); marks(); if (NET.ws && NET.st === 'lobby') netSend({ t: 'pick', c: MY }); };
-picker($('pick'), choose); picker($('pick2'), choose); marks(); sculptAll();
+picker($('pick'), choose); picker($('pick2'), choose); marks();
+// the real models are fetched first; the page sculpts its own bodies only if they do not come
+MD.load('./assets/').then((ok) => { if (ok) { for (const cn of document.querySelectorAll('.pick canvas')) shot(+cn.dataset.c, cn); } else sculptAll(); });
 $('goHelp').onclick = () => show('help'); $('helpBack').onclick = () => show('menu');
 
 // ---- a fight against a bot, here in the page: a tower of five, each sharper than the last ----
@@ -330,4 +340,4 @@ function loop(now) { requestAnimationFrame(loop); const dt = Math.min(0.1, (now 
   if (MODE === 'solo') soloFrame(dt); else if (MODE === 'net') netFrame(); else if (MODE !== 'hold') demoFrame(dt);
   draw(dt, now/1000); }
 requestAnimationFrame(loop);
-window.__mh = { F, VIEW, NET, SOLO, soloStart, press, release, get MODE() { return MODE; }, set MODE(v) { MODE = v; }, THREE, REN, scene, cam, FIG, POSE, look: null };
+window.__mh = { F, VIEW, NET, SOLO, soloStart, press, release, get MODE() { return MODE; }, set MODE(v) { MODE = v; }, MD, THREE, REN, scene, cam, FIG, POSE, look: null };

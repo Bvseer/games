@@ -9,3 +9,5 @@ wrangler.toml
 node_modules
 .wrangler
 *.md
+
+tools

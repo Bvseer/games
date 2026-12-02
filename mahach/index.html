@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Махач</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script type="importmap">{ "imports": { "three": "../glubina/lib/three.module.js" } }</script>
 <style>
   :root { --bg: #0b0d14; --ink: #f2f4fa; --mut: #8d95ab; --hot: #ff4d3d; --gold: #ffcf3f; --line: rgba(255,255,255,.12); --top: 0px; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -47,6 +48,7 @@
   .act { position: absolute; width: 68px; height: 68px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); background: rgba(255,255,255,.1); color: var(--ink); font: 900 12px/1.1 system-ui, sans-serif; pointer-events: auto; touch-action: none; display: flex; align-items: center; justify-content: center; text-align: center; }
   .act.dn { background: rgba(255,255,255,.3); transform: scale(.94); }
   #bP { left: 0; top: 54px; border-color: #ffcf3f; } #bK { left: 54px; bottom: 0; border-color: #ff6a3d; } #bB { right: 0; top: 54px; border-color: #5cc8ff; } #bX { left: 54px; top: 0; border-color: #c08bff; overflow: hidden; }
+  .act small { position: absolute; right: 2px; bottom: 0; min-width: 20px; padding: 1px 5px; border-radius: 7px; background: rgba(8,9,14,.9); border: 1px solid rgba(255,255,255,.3); font: 800 11px system-ui, sans-serif; color: var(--mut); z-index: 1; }
   #bX u { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(8,9,14,.72); text-decoration: none; }
   @media (orientation: landscape) { #ctl { height: 100%; } #pad, .act { opacity: .8; } }
   .keys { color: var(--mut); font-size: 12px; text-align: center; }
@@ -102,11 +104,11 @@
     <p><b>Серия:</b> попал — сразу жми ещё: УДАР, УДАР, НОГА.</p>
     <p><b>СПЕЦ</b> — приём бойца, после него пауза (видно на кнопке).</p>
     <p><b>ДОБЕЙ!</b> В решающем раунде соперник остаётся стоять без сил — успей ударить.</p>
-    <p class="keys">Клавиатура: A D W S — движение, J — удар, K — нога, L — блок, I — спец.</p>
+    <p class="keys">Клавиатура: A D W S или стрелки — движение; J — удар, K — нога, L — блок, I — спец (или Z, X, C, V).</p>
   </div>
   <button class="btn sm" id="helpBack">Назад</button>
 </div>
 <div id="ver"></div>
-<script type="module" src="./game.js?v=0.2"></script>
+<script type="module" src="./game.js?v=0.3"></script>
 </body>
 </html>
