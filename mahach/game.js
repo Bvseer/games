@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.37';
+import * as F from './sim.js?v=0.38';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.37';
-import * as MD from './models.js?v=0.37';
+import { sculpt, figure, bend, R } from './body.js?v=0.38';
+import * as MD from './models.js?v=0.38';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -379,6 +379,17 @@ function draw(dt, time) {
 }
 
 // ---- screens -------------------------------------------------------------------
+// A fight is played with the phone on its side. In Telegram the fight asks for the whole screen, and once the phone is
+// turned, the picture is held that way until the fight is over (Telegram can only hold the way the phone is already turned,
+// it cannot turn it itself). While the phone is upright during a fight a sign asks to turn it, and a fight against a bot
+// waits meanwhile.
+let TURN = false, FULL = false, HELDO = false;
+const tgv = (v) => !!(TG && TG.isVersionAtLeast && TG.isVersionAtLeast(v));
+function orient() { const fight = MODE === 'solo' || MODE === 'net', upright = innerHeight > innerWidth && TOUCH, turn = fight && upright;
+  if (fight && !FULL && tgv('8.0')) { FULL = true; try { TG.requestFullscreen(); } catch (e) {} }
+  if (fight && !upright && !HELDO && tgv('8.0')) { HELDO = true; try { TG.lockOrientation(); } catch (e) {} }
+  if (!fight && (FULL || HELDO) && tgv('8.0')) { try { if (HELDO) TG.unlockOrientation(); if (FULL) TG.exitFullscreen(); } catch (e) {} FULL = HELDO = false; }
+  if (turn !== TURN) { TURN = turn; $('turn').classList.toggle('on', turn); } }
 function show(id) { for (const s of document.querySelectorAll('.scr')) s.classList.toggle('on', s.id === id); $('ctl').classList.toggle('on', !id); $('big').classList.remove('on'); }
 function picker(el, onPick) { el.innerHTML = ''; F.CHARS.forEach((c, i) => { const b = document.createElement('button'), cn = document.createElement('canvas'); cn.width = 160; cn.height = 172; b.appendChild(cn); b.appendChild(document.createTextNode(c.name)); b.onclick = () => onPick(i);
     cn.width = 320; cn.height = 344; cn.dataset.c = i; el.appendChild(b); }); }
@@ -504,7 +515,7 @@ let fakeT = 0;
 function loop(now) { requestAnimationFrame(loop); if (window.__mh && window.__mh.manual) return; const dt = Math.min(0.1, (now - lastT)/1000); lastT = now;
   // smoothness first: if frames keep taking longer than a forty-fifth of a second, draw fewer pixels (and at the last step, no shadows)
   if (dt < 0.1 && MD.M.ready && (seenT += dt) > 3) { slowT = dt > 0.022 ? slowT + dt : Math.max(0, slowT - dt*2); if (slowT > 1.2 && qual < QUAL.length - 1) { qual++; slowT = 0; seenT = 1.5; if (qual === QUAL.length - 1) key.castShadow = false; resize(); } }
-  if (MODE === 'solo') soloFrame(dt); else if (MODE === 'net') netFrame(); else if (MODE !== 'hold') demoFrame(dt);
+  orient(); if (MODE === 'solo') { if (!TURN) soloFrame(dt); } else if (MODE === 'net') netFrame(); else if (MODE !== 'hold') demoFrame(dt);
   hall(dt); draw(dt, now/1000); }
 requestAnimationFrame(loop);
 async function soundProbe(name, args) { const ac = AC, out = OUT, nz = NOISE, off = new OfflineAudioContext(1, 44100*1.6, 44100); AC = off; wire(off); try { if (name === 'boom') boom(90, 40, 0.6, 0.7); else SND[name](...(args || [])); } finally { AC = ac; OUT = out; NOISE = nz; } return Array.from((await off.startRendering()).getChannelData(0)); }
