@@ -2,10 +2,10 @@
 // for a fight against a bot, and in the page during an online fight to show the present before the server confirms it.
 // Nothing here knows about drawing, sockets or time: a fight is a state and step(state, input of one, input of the other).
 // Everything is counted in ticks, thirty to a second, and only with plain arithmetic, so every device gets the same result.
-export const VERSION = '0.32';
+export const VERSION = '0.33';
 export const TPS = 30, TICK_MS = 1000/TPS, DT = 1/TPS, HALF = 7, MAXD = 6.2, ROUND_T = 90*TPS, WINS = 2;
 // breath: every blow spends it, it comes back while one is not swinging; WHIFF — how much longer a blow that met nothing takes to recover
-export const STA = 100, WHIFF = 4, TIRED = 25, CHARGE = 15;
+export const STA = 100, WHIFF = 4, TIRED = 25, CHARGE = 15, SPRING = 8;   // (SPRING: a hold shorter than this — an ordinary tap — winds up nothing)
 // what a player holds down
 export const L = 1, R = 2, U = 4, D = 8, P = 16, K = 32, B = 64, X = 128;
 // The fighters, each of a school of their own: how fast, how tough, how hard the hands (pun), the legs (kik) and the
@@ -132,10 +132,13 @@ function act(S, i, k) {
   } else if (f.st === JUMP) {
     f.t++; if (press & (P | K) && !f.air) { f.air = 1; start(f, AIRK); }
   } else if (f.st === ATK) {
-    // A blow held back: while its button is still held halfway through the wind-up, the blow waits there, cocked, and gathers
-    // power — up to three quarters more after half a second — at the price of time and some breath. Let go, and it goes.
-    const m = MOVES[f.mv], btn = m.kind === 'p' ? P : m.kind === 'k' ? K : 0, cock = m.su >> 1;
-    if (btn && !m.multi && f.t === cock && k & btn && f.cg < CHARGE && f.sta > 0) { f.cg++; if (f.cg & 1) f.sta--; } else f.t++; if (f.mv === SUPER) f.vx = f.t <= m.su ? f.f*9*Math.min(1, f.t/3) : f.t < m.su + 24 ? f.f*Math.max(1.2, Math.abs(f.vx)*0.55) : 0;
+    // A blow wound up like a spring: while its button is held, the wind-up goes on at half speed and gathers power — up to three
+    // quarters more — at the price of some breath; let go (or wound up all the way) and the rest of it shoots out twice as fast.
+    const m = MOVES[f.mv], btn = m.kind === 'p' ? P : m.kind === 'k' ? K : 0;
+    // (only while held without a break since the press: let go once and it is let go — tapping fast does not wind anything up)
+    const held = btn && !m.multi && f.t < m.su && k & btn && f.cg >= 0 && f.cg < CHARGE && f.sta > 0;
+    if (held) { f.cg = Math.min(CHARGE, f.cg + 2); if (f.cg & 2) f.t++; else f.sta--; }
+    else { if (f.cg > 0) f.cg = -f.cg; if (f.cg <= -SPRING && f.t < m.su) f.t = Math.min(m.su, f.t + 2); else f.t++; } if (f.mv === SUPER) f.vx = f.t <= m.su ? f.f*9*Math.min(1, f.t/3) : f.t < m.su + 24 ? f.f*Math.max(1.2, Math.abs(f.vx)*0.55) : 0;
     if (f.mv === TAKE) { if (f.t <= m.su) f.vx = f.f*6.5*Math.min(1, f.t/3); } else if (m.multi && f.mv !== SUPER && f.t < m.su + m.ac) f.vx = f.f*1.1;
     // A series. The punch button pressed again while a blow of the hand is on its way is remembered, and as soon as that blow
     // has landed or gone past the next starts straight out of it, without the way home: the other hand each time — left,
@@ -185,7 +188,7 @@ function strike(S, ai) {
   else if (lvl === 'l' && d.y > 0.3) return;
   // what the fighter's school adds to the hands, the legs, the throws
   dmg *= m.kind === 'p' ? ca.pun : m.kind === 'k' ? ca.kik : lvl === 't' ? ca.thr : 1;
-  if (a.cg) dmg *= 1 + 0.05*a.cg;
+  if (Math.abs(a.cg) >= SPRING) dmg *= 1 + 0.05*Math.abs(a.cg);
   if (a.mv === UPPER && (d.cr || (d.st === DODGE && d.dk === 2))) dmg *= 1.5;
   // a tired arm hits softer: full power with half the breath left, down to seven tenths with none; a blow begun without the breath for it — half
   dmg *= a.wk ? 0.5 : 0.7 + 0.3*Math.min(1, a.sta/50);
@@ -224,7 +227,7 @@ function land(S, ai, lvl, dmg, hs, bs, push, kd, stop, x, y, ice, melee) {
   if (d.hd >= 100 && !kd && !air && d.hp > 0) { d.hd = 50; d.st = ROCK; d.stun = 52; d.vx = side*push*PUSH; d.blk = 0; d.cr = 0; S.ev.push([15, x, y, ai]); S.ev.push([hurt >= 13 ? 3 : 1, x, y, ai, a.combo, bonus]); return false; }
   if (kd || air || d.hp <= 0) { const k = kd || [2, 5]; d.jc++; d.st = FALL; d.t = 0; d.vx = side*k[0]; d.vy = k[1]; d.y = Math.max(d.y, 0.02); d.blk = 0; d.cr = 0; if (d.jc > 2) d.inv = 40; }
   else { d.st = HIT; d.t = 0; d.stun = hs; d.vx = side*push*PUSH; d.blk = 0; }
-  S.ev.push([hurt >= 13 || a.cg >= 10 ? 3 : 1, x, y, ai, a.combo, bonus]);
+  S.ev.push([hurt >= 13 || Math.abs(a.cg) >= 10 ? 3 : 1, x, y, ai, a.combo, bonus]);
   return false;
 }
 

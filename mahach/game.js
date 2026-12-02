@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.32';
+import * as F from './sim.js?v=0.33';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.32';
-import * as MD from './models.js?v=0.32';
+import { sculpt, figure, bend, R } from './body.js?v=0.33';
+import * as MD from './models.js?v=0.33';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -363,7 +363,7 @@ function draw(dt, time) {
       // (a rounded little figure: a round head on a neck, shoulders sloping into a soft trunk, two legs with round ends)
       g.fillStyle = 'rgba(0,0,0,.45)'; rr(zx - 10, zy - 7, 20, 33, 9);
       g.fillStyle = f.st === F.ROCK && Math.floor(time*8) % 2 ? '#ffffff' : hue(Math.min(100, f.hd)); g.beginPath(); g.arc(zx, zy, 4.6, 0, 7); g.fill();
-      g.fillStyle = hue(Math.min(100, f.bd)); g.beginPath(); g.ellipse(zx, zy + 10.5, 6.6, 5.4, 0, 0, 7); g.fill();
+      g.fillStyle = hue(Math.min(100, f.bd)); rr(zx - 5.6, zy + 5.4, 11.2, 9.8, 3);
       g.fillStyle = hue(Math.min(100, f.lg)); rr(zx - 5.4, zy + 14.5, 4.6, 10, 2.3); rr(zx + 0.8, zy + 14.5, 4.6, 10, 2.3); }
     for (let n = 0; n < F.WINS; n++) { g.beginPath(); g.arc(i ? x0 + 8 + n*16 : x0 + bw - 8 - n*16, top + bh + 20, 5, 0, 7); g.fillStyle = n < f.wins ? '#ffcf3f' : 'rgba(255,255,255,.18)'; g.fill(); } }
   g.font = '900 24px system-ui'; g.textAlign = 'center'; g.fillStyle = '#07080d'; const sec = String(Math.max(0, Math.ceil(S.time/F.TPS))); g.fillText(sec, W/2 + 1, top + 18); g.fillStyle = S.time < 10*F.TPS ? '#ff4d3d' : '#f2f4fa'; g.fillText(sec, W/2, top + 17);

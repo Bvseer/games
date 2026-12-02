@@ -70,7 +70,7 @@ const tap = (k) => (i) => i === 0 ? k : 0, hold = (k) => () => k;
   const V = ring(1, 2, 4); run(V, 3, tap(F.P), 0); run(V, 80, 0, 0); F.step(V, F.P, 0); ok(V.f[0].mv === F.JAB, 'after a pause a series starts with the left again'); }
 // a blow held back hits harder and later
 { const blow = (n) => { const T = ring(1, 2, 0.75), h = T.f[1].hp; let at = -1; for (let i = 0; i < 40; i++) { F.step(T, i < n ? F.P : 0, 0); if (at < 0 && T.f[1].hp < h) at = i; } return [h - T.f[1].hp, at]; };
-  const quick = blow(1), held = blow(16); ok(held[0] >= quick[0]*1.6 && held[1] > quick[1] + 10, 'a jab held half a second: ' + held[0] + ' at tick ' + held[1] + ' against ' + quick[0] + ' at tick ' + quick[1]); }
+  const quick = blow(1), held = blow(16); ok(held[0] >= quick[0]*1.6 && held[1] > quick[1] + 1 && held[1] < quick[1] + 12, 'a jab wound up like a spring: ' + held[0] + ' at tick ' + held[1] + ' against ' + quick[0] + ' at tick ' + quick[1]); }
 // the perfect slip: pressed in the very last moment it leaves the other open longer and makes the answer the hardest blow there is
 { const slip = (at) => { const T = ring(1, 2, 0.9); let e = [], open = 0; for (let i = 0; i < 60; i++) { F.step(T, i === 0 ? F.K : 0, i === at ? F.R : 0); e = e.concat(T.ev); if (T.f[0].st === F.ATK) open = i; } return { perfect: e.some((v) => v[0] === 12 && v[5] === 1), slipped: e.some((v) => v[0] === 12), early: e.some((v) => v[0] === 17 && v[4] === 0), open, hp: T.f[1].hp }; };
   const good = slip(6), best = slip(9), early = slip(1); ok(good.slipped && !good.perfect && best.perfect && best.open > good.open + 4, 'a slip in the very last moment is perfect and leaves the kicker open longer: until tick ' + best.open + ' against ' + good.open);
