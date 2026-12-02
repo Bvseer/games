@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.3';
+import * as F from './sim.js?v=0.4';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.3';
-import * as MD from './models.js?v=0.3';
+import { sculpt, figure, bend, R } from './body.js?v=0.4';
+import * as MD from './models.js?v=0.4';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -74,7 +74,7 @@ const POSE = {
   hit: [-20, -15, -20, 30, -45, 40, 10, 10, -25, 25], fall: [-75, -10, -60, 20, -100, 20, 70, 40, 40, 60], lie: [-90, 0, -30, 10, -60, 10, 88, 6, 84, 14],
   up: [30, 0, 60, 30, 20, 60, 75, 120, 30, 115], win: [-2, -6, 172, 8, 20, 30, 8, 4, -10, 4], dizzy: [8, 22, 6, 12, -6, 12, 8, 10, -8, 12],
 };
-const ATKPOSE = [null, 'jab', 'kick', 'upper', 'sweep', 'airk', 'throw', 'cast'];
+const ATKPOSE = [null, 'jab', 'kick', 'upper', 'sweep', 'airk', 'throw', 'cast', 'kick'];
 // which pose a fighter is going for right now
 function poseOf(f, time) {
   const s = f.st;

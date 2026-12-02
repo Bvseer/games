@@ -19,6 +19,10 @@ const tap = (k) => (i) => i === 0 ? k : 0, hold = (k) => () => k;
 { let S = ring(0, 1); run(S, 9, (i) => i === 0 ? F.D | F.P : F.D, 0); ok(S.f[1].st === F.FALL && S.f[1].vy > 0, 'an uppercut launches');
   S = ring(0, 1, 0.9); run(S, 8, (i) => i === 0 ? F.R | F.P : 0, hold(F.B)); ok(S.f[1].st === F.FALL, 'a throw takes one who blocks');
   S = ring(1, 0, 1.0); const hp = S.f[1].hp; let combo = 0; for (let i = 0; i < 40; i++) { F.step(S, i % 4 === 0 ? (i < 16 ? F.P : F.K) : 0, 0); for (const e of S.ev) if (e[0] === 1 || e[0] === 3) combo = Math.max(combo, e[4]); } ok(combo >= 3, 'jab, jab, kick chain into a combo of ' + combo + ' for ' + (hp - S.f[1].hp)); }
+// a kick with a turn: back and kick together; slow, hard, knocks down; plain kick otherwise
+{ let S = ring(1, 2, 1.5); F.step(S, F.L | F.K, 0); ok(S.f[0].mv === F.SPIN, 'back and kick starts the spinning kick'); const hp = S.f[1].hp; let ev = run(S, 14, 0, 0); ok(S.f[1].st === F.FALL && hp - S.f[1].hp >= 12 && ev.some((e) => e[0] === 3), 'it lands hard and knocks down: ' + (hp - S.f[1].hp));
+  S = ring(1, 2, 1.5); F.step(S, F.R | F.K, 0); ok(S.f[0].mv === F.KICK, 'towards and kick is the plain kick'); S = ring(1, 2, 1.5); F.step(S, F.K, 0); ok(S.f[0].mv === F.KICK, 'and so is kick alone');
+  S = ring(1, 2, 1.5); F.step(S, F.L | F.K, 0); run(S, 14, 0, hold(F.B)); ok(S.f[1].st === F.BLK || S.f[1].hp >= F.CHARS[2].hp - 3, 'it can be blocked'); for (let i = 0; i < 40 && S.f[0].st !== F.IDLE; i++) F.step(S, 0, 0); ok(S.f[0].st === F.IDLE, 'and the kicker is free again in the end'); }
 // specials: the wave must be jumped or blocked low, the fireball ducked, the snowball freezes, the blink lands behind
 { let S = ring(0, 1, 5); run(S, 40, tap(F.X), 0); ok(S.f[1].hp < F.CHARS[1].hp, 'the wave hits one who stands'); ok(S.f[0].cd > 0, 'and the special rests');
   S = ring(0, 1, 5); run(S, 40, tap(F.X), hold(F.B)); ok(S.f[1].hp < F.CHARS[1].hp - 2, 'a standing guard does not stop the wave');

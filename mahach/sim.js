@@ -2,7 +2,7 @@
 // for a fight against a bot, and in the page during an online fight to show the present before the server confirms it.
 // Nothing here knows about drawing, sockets or time: a fight is a state and step(state, input of one, input of the other).
 // Everything is counted in ticks, thirty to a second, and only with plain arithmetic, so every device gets the same result.
-export const VERSION = '0.3';
+export const VERSION = '0.4';
 export const TPS = 30, TICK_MS = 1000/TPS, DT = 1/TPS, HALF = 7, MAXD = 6.2, ROUND_T = 60*TPS, WINS = 2;
 // what a player holds down
 export const L = 1, R = 2, U = 4, D = 8, P = 16, K = 32, B = 64, X = 128;
@@ -26,8 +26,10 @@ export const MOVES = [null,
   { n: 'airk', su: 3, ac: 30, rc: 0, dmg: 8, rng: 1.3, lvl: 'o', hs: 12, bs: 7, push: 2.6, stop: 3, air: 1 },
   { n: 'throw', su: 3, ac: 1, rc: 12, dmg: 11, rng: 1.0, lvl: 't', hs: 0, bs: 0, push: 0, stop: 4, kd: [3.4, 6] },
   { n: 'cast', su: 8, ac: 1, rc: 10, dmg: 0, rng: 0, lvl: 'x' },
+  // a kick with a full turn (back + kick): slow to start and slow to recover, but it hits hard and knocks down
+  { n: 'spin', su: 9, ac: 3, rc: 14, dmg: 14, rng: 1.75, lvl: 'm', hs: 0, bs: 12, push: 3, stop: 6, kd: [3.2, 4.6] },
 ];
-export const JAB = 1, KICK = 2, UPPER = 3, SWEEP = 4, AIRK = 5, THROW = 6, CAST = 7;
+export const JAB = 1, KICK = 2, UPPER = 3, SWEEP = 4, AIRK = 5, THROW = 6, CAST = 7, SPIN = 8;
 // what a special throws: speed, height it flies at, level, damage; snow freezes for `ice` ticks
 export const SHOTS = { wave: { v: 9, y: 0.25, lvl: 'l', dmg: 9, hs: 12, bs: 8, k: 1 }, fire: { v: 11.5, y: 1.3, lvl: 'h', dmg: 9, hs: 12, bs: 8, k: 2 }, snow: { v: 8.5, y: 0.95, lvl: 'm', dmg: 4, hs: 6, bs: 8, ice: 36, k: 3 } };
 const SHOTK = [null, SHOTS.wave, SHOTS.fire, SHOTS.snow];
@@ -62,7 +64,7 @@ function act(S, i, k) {
     const near = Math.abs(o.x - f.x) < 1.0 && grounded(o) && o.st !== HIT && o.st !== BLK;
     if (press & X && f.cd === 0) start(f, CAST);
     else if (press & P) start(f, f.cr ? UPPER : near && (k & toward) ? THROW : JAB);
-    else if (press & K) start(f, f.cr ? SWEEP : KICK);
+    else if (press & K) start(f, f.cr ? SWEEP : (k & (L | R)) && !(k & toward) ? SPIN : KICK);
     else if (k & U && !f.blk) { f.st = JUMP; f.t = 0; f.vy = JUMPV; f.vx = dir*ch.spd*0.95; f.air = 0; f.cr = 0; }
     else f.vx = f.blk || f.cr ? 0 : dir*ch.spd*(dir === f.f ? 1 : 0.8);
     if (f.st === ATK) f.vx = 0;
@@ -197,5 +199,5 @@ export function bot(S, i, m) {
   if (d > 1.55) { if (r() < 0.02 + lv*0.008) { m.hold = U | toward; m.until = S.tick + 3; return m.hold; } if (f.cd === 0 && r() < 0.012 + lv*0.004) { m.wait = 6; return X; } return toward; }
   m.wait = Math.floor(r()*calm) + 2;
   const q = r(); if (o.blk && !o.cr && q < 0.3 + lv*0.06) return D | K; if (o.blk && d < 1.0 && q < 0.6) return toward | P;
-  return q < 0.34 ? P : q < 0.62 ? K : q < 0.78 ? D | K : q < 0.88 ? D | P : q < 0.94 ? toward | P : away;
+  return q < 0.34 ? P : q < 0.6 ? K : q < 0.76 ? D | K : q < 0.86 ? D | P : q < 0.92 ? toward | P : q < 0.92 + lv*0.012 ? away | K : away;
 }
