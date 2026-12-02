@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.38';
+import * as F from './sim.js?v=0.39';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.38';
-import * as MD from './models.js?v=0.38';
+import { sculpt, figure, bend, R } from './body.js?v=0.39';
+import * as MD from './models.js?v=0.39';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -13,7 +13,7 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b
 const haptic = (kind) => { try { TG && TG.HapticFeedback && TG.HapticFeedback.impactOccurred(kind); } catch (e) {} };
 if (TOUCH) document.body.classList.add('touch');
 if (TG) { try { TG.ready(); TG.expand(); TG.disableVerticalSwipes && TG.disableVerticalSwipes(); TG.setHeaderColor && TG.setHeaderColor('#0b0d14'); TG.setBackgroundColor && TG.setBackgroundColor('#0b0d14');
-  const top = () => document.documentElement.style.setProperty('--top', ((TG.contentSafeAreaInset && TG.contentSafeAreaInset.top) || 0) + ((TG.safeAreaInset && TG.safeAreaInset.top) || 0) + 'px'); top(); TG.onEvent && TG.onEvent('contentSafeAreaChanged', top); TG.onEvent && TG.onEvent('safeAreaChanged', top); } catch (e) {} }
+  const top = () => { const a = TG.safeAreaInset || {}, c = TG.contentSafeAreaInset || {}, st = document.documentElement.style; st.setProperty('--top', (c.top || 0) + (a.top || 0) + 'px'); st.setProperty('--sl', (c.left || 0) + (a.left || 0) + 'px'); st.setProperty('--sr', (c.right || 0) + (a.right || 0) + 'px'); }; top(); TG.onEvent && TG.onEvent('contentSafeAreaChanged', top); TG.onEvent && TG.onEvent('safeAreaChanged', top); } catch (e) {} }
 if (/workers\.dev$|localhost|127\.0\.0\.1/.test(location.hostname)) $('toHub').style.display = 'block';
 $('ver').textContent = 'v' + F.VERSION;
 const NAME = (TG && TG.initDataUnsafe && TG.initDataUnsafe.user && TG.initDataUnsafe.user.first_name) || 'Ты';
@@ -320,7 +320,7 @@ function draw(dt, time) {
   const k = VIEW.k, xs = [0, 1].map((i) => { const a = A.f[i].x, b = S.f[i].x; return Math.abs(b - a) > 1 ? b : lerp(a, b, k); }), ys = [0, 1].map((i) => lerp(A.f[i].y, S.f[i].y, k));
   // the camera stands between the two and steps back as they part
   const mid = (xs[0] + xs[1])/2, want = clamp(Math.abs(xs[1] - xs[0]) + 2.1, 3.2, 8.4); CAM.w += (want - CAM.w)*Math.min(1, dt*5); CAM.x += (clamp(mid, -F.HALF - 0.9 + CAM.w/2, F.HALF + 0.9 - CAM.w/2) - CAM.x)*Math.min(1, dt*8);
-  const half = Math.tan(14*Math.PI/180), dist = CAM.w/2/(half*cam.aspect), up = Math.max(1.02, dist*half*0.56); let jx = 0, jy = 0; if (SHAKE.t > 0) { SHAKE.t -= dt; jx = (Math.random() - 0.5)*SHAKE.a*0.012; jy = (Math.random() - 0.5)*SHAKE.a*0.012; }
+  const half = Math.tan(14*Math.PI/180), dist = Math.max(CAM.w/2/(half*cam.aspect), 1.35/half), up = Math.max(1.02, dist*half*0.56); let jx = 0, jy = 0; if (SHAKE.t > 0) { SHAKE.t -= dt; jx = (Math.random() - 0.5)*SHAKE.a*0.012; jy = (Math.random() - 0.5)*SHAKE.a*0.012; }
   // The camera stands low and a little behind the player's own fighter, at an angle, as a broadcast camera on the apron would —
   // not straight from the side as in the old fighting games. It swings round smoothly when the two change sides.
   const side = xs[VIEW.me] <= mid ? -1 : 1; CAM.s = (CAM.s == null ? side : CAM.s) + (side - (CAM.s == null ? side : CAM.s))*Math.min(1, dt*3); const ang = 0.4*CAM.s, dd = dist*0.92;
@@ -351,8 +351,9 @@ function draw(dt, time) {
   if (flashT > 0) { flashT -= dt; g.fillStyle = 'rgba(255,240,200,' + Math.max(0, flashT)*1.1 + ')'; g.fillRect(0, 0, W, VH); }
   g.restore();
   // health, names, the clock, rounds won
-  const top = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top')) || 0) + 8 + ($('toHub').style.display === 'block' ? 22 : 0), bw = W/2 - 40, bh = 16;
-  for (let i = 0; i < 2; i++) { const f = S.f[i], d = DRAWN[i], full = F.CHARS[f.c].hp, r = clamp(f.hp/full, 0, 1), x0 = i ? W/2 + 28 : 12; d.hp = d.hp > r ? Math.max(r, d.hp - dt*0.35) : r;
+  // (kept clear of the notch at the sides and of Telegram's own buttons at the top)
+  const cs = getComputedStyle($('safe')), gL = parseFloat(cs.paddingLeft) || 0, gR = parseFloat(cs.paddingRight) || 0, top = Math.max(parseFloat(cs.paddingTop) || 0, (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top')) || 0)) + 8 + ($('toHub').style.display === 'block' ? 22 : 0), bw = (W - gL - gR)/2 - 40, bh = 16;
+  for (let i = 0; i < 2; i++) { const f = S.f[i], d = DRAWN[i], full = F.CHARS[f.c].hp, r = clamp(f.hp/full, 0, 1), x0 = i ? gL + (W - gL - gR)/2 + 28 : 12 + gL; d.hp = d.hp > r ? Math.max(r, d.hp - dt*0.35) : r;
     g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x0 - 2, top - 2, bw + 4, bh + 4); g.fillStyle = '#5a1512'; g.fillRect(x0, top, bw, bh);
     const fill = (rr, col) => { g.fillStyle = col; if (i) g.fillRect(x0, top, bw*rr, bh); else g.fillRect(x0 + bw*(1 - rr), top, bw*rr, bh); }; fill(d.hp, '#ffe7b0'); fill(r, r > 0.5 ? '#3ddc6a' : r > 0.25 ? '#ffcf3f' : '#ff4d3d');
     // breath: a thin bar right under health; it blinks red when there is too little left to hit hard
@@ -379,13 +380,13 @@ function draw(dt, time) {
 }
 
 // ---- screens -------------------------------------------------------------------
-// A fight is played with the phone on its side. In Telegram the fight asks for the whole screen, and once the phone is
+// The game is played with the phone on its side, menus and all. In Telegram the fight asks for the whole screen, and once the phone is
 // turned, the picture is held that way until the fight is over (Telegram can only hold the way the phone is already turned,
 // it cannot turn it itself). While the phone is upright during a fight a sign asks to turn it, and a fight against a bot
 // waits meanwhile.
 let TURN = false, FULL = false, HELDO = false;
 const tgv = (v) => !!(TG && TG.isVersionAtLeast && TG.isVersionAtLeast(v));
-function orient() { const fight = MODE === 'solo' || MODE === 'net', upright = innerHeight > innerWidth && TOUCH, turn = fight && upright;
+function orient() { const fight = TOUCH, upright = innerHeight > innerWidth && TOUCH, turn = fight && upright;
   if (fight && !FULL && tgv('8.0')) { FULL = true; try { TG.requestFullscreen(); } catch (e) {} }
   if (fight && !upright && !HELDO && tgv('8.0')) { HELDO = true; try { TG.lockOrientation(); } catch (e) {} }
   if (!fight && (FULL || HELDO) && tgv('8.0')) { try { if (HELDO) TG.unlockOrientation(); if (FULL) TG.exitFullscreen(); } catch (e) {} FULL = HELDO = false; }
