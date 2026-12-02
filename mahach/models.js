@@ -6,7 +6,7 @@
 import * as THREE from '../glubina/lib/three.module.js';
 import { GLTFLoader } from './lib/loaders/GLTFLoader.js';
 import { clone as cloneRig } from './lib/utils/SkeletonUtils.js';
-import * as F from './sim.js?v=0.28';
+import * as F from './sim.js?v=0.32';
 
 export const M = { ready: false, failed: false };
 const BASE = {}, HAIR = {}, CLIPS = { male: {}, female: {} }; let HEAD = null, FIST = null;
@@ -112,6 +112,8 @@ function plan(fig, f, tt) {
     const rear = f.lh !== 4;
     if (M.mocap && rear && f.mv === F.KICK) return [['mcFront', strike(m, C.mcFront, tt, 0.2, 0.45, 0.47, 0.9, null, 0.7)], ['guardArms', 0]];
     if (M.mocap && rear && f.mv === F.HIGHK) return [['mcRound', strike(m, C.mcRound, tt, 0.12, 0.5, 0.52, 0.9, null, 0.78)], ['guardArms', 0]];
+    // a low kick: the same turn of the hips as the kick to the head, the leg brought down to the height of a thigh (see pose)
+    if (M.mocap && rear && f.mv === F.LOWK) return [['mcRound', strike(m, C.mcRound, tt, 0.12, 0.5, 0.52, 1.05, null, 0.78)], ['guardArms', 0]];
     if (M.mocap && f.mv === F.LOHI && ahead(tt) >= 10) return [['mcRound', strike(F.MOVES[F.HIGHK], C.mcRound, tt - 9, 0.12, 0.5, 0.52, 0.9, null, 0.78)], ['guardArms', 0]];
     if (M.box && (f.mv === F.CROSS || f.mv === F.HOOKH || f.mv === F.UPPER)) { const c = f.mv === F.CROSS ? 'mcCross' : f.mv === F.HOOKH ? (M.both && f.lh === 2 ? 'mcHookR' : 'mcHook') : M.both && f.lh === 1 ? 'mcUpperL' : 'mcUpper'; return [[c, strike(m, C[c], tt, 0.15, 0.47, 0.5, 1, null, 0.92)], ['guardLow', 0]]; }
     if (f.mv === F.CROSS || f.mv === F.UPPER) return [['Punch_Cross', strike(m, C.Punch_Cross, tt, 0.14, 0.3, 0.5)]];
@@ -196,7 +198,7 @@ export function pose(fig, f, x, y, tt, dt, time, idx) {
   const moved = fig.lastX == null || Math.abs(x - fig.lastX) > 0.6 ? 0 : (x - fig.lastX)*f.f; fig.lastX = x; fig.walk += moved/STRIDE;
   // where it stands, which way it looks: side on, the chest opened a little to the viewer while it is not striking
   const loose = f.st === F.IDLE || f.st === F.JUMP || f.st === F.BLK || f.st === F.WIN || f.st === F.DIZZY; fig.yaw += ((f.st === F.WIN ? 28 : loose ? 62 : f.st === F.LIE || f.st === F.KO || f.st === F.FALL || f.st === F.UP ? 90 : 78) - fig.yaw)*Math.min(1, dt*9);
-  const m = f.st === F.ATK ? F.MOVES[f.mv] : null, sup = !!m && f.mv === F.SUPER && ahead(tt) >= m.su + 11, kicking = sup || (!!m && ((f.mv === F.KICK && (!M.mocap || f.lh === 4)) || f.mv === F.AIRK || f.mv === F.SPIN || f.mv === F.LOWK || (f.mv === F.HIGHK && (!M.mocap || f.lh === 4)) || (f.mv === F.LOHI && !(M.mocap && ahead(tt) >= 10)))); if (sup) kickAt(F.SPIN, (ahead(tt) - m.su - 11)*1.3, F.MOVES[F.SPIN]); else if (kicking && f.mv === F.LOHI) { const t = ahead(tt); if (t < 10) kickAt(F.LOWK, t, F.MOVES[F.LOWK]); else kickAt(F.HIGHK, t - 9, F.MOVES[F.HIGHK]); } else if (kicking) kickAt(f.mv, ahead(tt), m); else { K.w = 0; K.turn = 0; }
+  const m = f.st === F.ATK ? F.MOVES[f.mv] : null, sup = !!m && f.mv === F.SUPER && ahead(tt) >= m.su + 11, kicking = sup || (!!m && ((f.mv === F.KICK && (!M.mocap || f.lh === 4)) || f.mv === F.AIRK || f.mv === F.SPIN || (f.mv === F.LOWK && (!M.mocap || f.lh === 4)) || (f.mv === F.HIGHK && (!M.mocap || f.lh === 4)) || (f.mv === F.LOHI && !(M.mocap && ahead(tt) >= 10)))); if (sup) kickAt(F.SPIN, (ahead(tt) - m.su - 11)*1.3, F.MOVES[F.SPIN]); else if (kicking && f.mv === F.LOHI) { const t = ahead(tt); if (t < 10) kickAt(F.LOWK, t, F.MOVES[F.LOWK]); else kickAt(F.HIGHK, t - 9, F.MOVES[F.HIGHK]); } else if (kicking) kickAt(f.mv, ahead(tt), m); else { K.w = 0; K.turn = 0; }
   fig.turn.rotation.y = (fig.yaw - K.turn)*Math.PI/180; fig.root.position.set(x, y, idx ? -0.1 : 0.1); fig.root.scale.set(f.f, 1, 1);
   fig.root.visible = !f.gone && !(f.inv > 0 && f.st !== F.LIE && Math.floor(time*20) % 2 === 0);
   fig.flash = Math.max(0, fig.flash - dt*5); for (const mt of fig.mats) if (mt.emissive && !mt.emissiveMap) mt.emissive.setScalar(fig.flash*0.5);
@@ -223,6 +225,10 @@ export function pose(fig, f, x, y, tt, dt, time, idx) {
   // (to the side: the trunk tips over from the hips, now to one side, now to the other, the head carried off the line and kept level)
   if (fig.slip > 0.02 && fig.slipK === 4) { const z = SIDE*fig.slipSide*fig.slip; B.spine_01.rotateZ(0.42*z); B.spine_01.rotateX(0.12*fig.slip); B.spine_02.rotateZ(0.26*z); B.Head.rotateZ(-0.34*z); B.spine_01.updateMatrixWorld(true); }
   else if (fig.slip > 0.02) { if (fig.slipK === 1) B.spine_01.rotateX(-0.6*fig.slip); else { B.spine_01.rotateX(0.35*fig.slip); B.spine_01.rotateZ(-SIDE*0.45*fig.slip); } B.spine_01.updateMatrixWorld(true); }
+  // The low kick of the rear leg: the clip lifts and turns the leg as for the head; here, as much as it is lifted, it is laid
+  // over to slant down at the other's thigh — the shin nearly level, coming down a little at the end like an axe.
+  if (m && f.mv === F.LOWK && M.mocap && f.lh !== 4) { B.foot_r.getWorldPosition(tmpA); B.pelvis.getWorldPosition(tmpB); const lift = Math.max(0, Math.min(1, (tmpA.y - tmpB.y + 0.75)/0.55));
+    if (lift > 0.02) { aim(fig, B.thigh_r, B.calf_r, legDir.set(0.22, -0.62, 0.75).normalize(), lift); aim(fig, B.calf_r, B.foot_r, armU.set(0.1, -0.3, 0.95).normalize(), lift*0.9); B.spine_01.rotateX(0.18*lift); B.spine_01.updateMatrixWorld(true); } }
   // the wrestler's shot: the back goes down flat behind the reaching arms
   fig.shoot = (fig.shoot || 0) + ((m && f.mv === F.TAKE ? 1 : 0) - (fig.shoot || 0))*Math.min(1, dt*12); if (fig.shoot > 0.02) { B.spine_01.rotateX(0.55*fig.shoot); B.spine_01.updateMatrixWorld(true); }
   // the stance is alive: weight shifting from foot to foot, the shoulders rolling, the chest breathing — deeper and
