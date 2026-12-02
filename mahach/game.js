@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.10';
+import * as F from './sim.js?v=0.11';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.10';
-import * as MD from './models.js?v=0.10';
+import { sculpt, figure, bend, R } from './body.js?v=0.11';
+import * as MD from './models.js?v=0.11';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -399,7 +399,10 @@ $('goSolo').onclick = soloStart; $('resMenu').onclick = () => { netBye(); MODE =
 // the page does not wait for it: from the last state the server sent, it steps the fight forward to "now" itself, with
 // what this player has pressed since and with the other one still doing what they did last, and draws that. When
 // the next state comes it starts again from there, so a wrong guess about the other lasts a tick or two.
-const API = Q.get('api') || location.origin, NET = { ws: null, room: '', seat: 0, st: '', pl: [null, null], base: null, kk: [0, 0], t0: null, rtt: 120, inp: new Map(), sampled: -1, sentK: -1, sentAt: 0, key: '', queue: false, qT: 0, hadFight: false, pingT: 0 };
+const API = Q.get('api') || location.origin, NET = { ws: null, room: '', seat: 0, st: '', pl: [null, null], base: null, kk: [0, 0], t0: null, rtt: 120, inp: new Map(), sampled: -1, sentK: -1, sentAt: 0, key: '', queue: false, qT: 0, hadFight: false, pingT: 0, stake: 0, eyes: 0 };
+// what the book says about this player: coins of the game and the rating
+let ME = null; const meLine = () => { $('meLine').textContent = ME ? '🪙 ' + ME.coins + ' · рейтинг ' + ME.elo + (ME.w + ME.l ? ' · ' + ME.w + ' поб. / ' + ME.l + ' пор.' : '') : ''; };
+function meAsk() { fetch(API + '/fme?init=' + encodeURIComponent(initStr())).then((r) => r.json()).then((j) => { if (j && j.ok) { ME = j.me; meLine(); } }).catch(() => {}); }
 const initStr = () => TG ? TG.initData : 'guest:' + (store.get('mh_guest') || (() => { const v = Math.random().toString(36).slice(2, 10); store.set('mh_guest', v); return v; })()) + ':' + NAME;
 const netSend = (o) => { if (NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify(o)); };
 function netBye() { if (NET.ws) { try { netSend({ t: 'bye' }); NET.ws.onclose = null; NET.ws.close(); } catch (e) {} } NET.ws = null; NET.base = null; NET.queue = false; NET.st = ''; }
@@ -408,9 +411,12 @@ function netJoin(room, queue) {
   const ws = new WebSocket(API.replace(/^http/, 'ws') + '/fws?room=' + room + '&init=' + encodeURIComponent(initStr())); NET.ws = ws;
   ws.onopen = () => { netSend({ t: 'pick', c: MY }); if (queue) netSend({ t: 'ready', v: true }); };
   ws.onmessage = (e) => { if (NET.ws !== ws) return; let m; try { m = JSON.parse(e.data); } catch (x) { return; }
-    if (m.t === 'room') { const was = NET.st; NET.seat = m.seat; NET.st = m.st; NET.pl = m.pl; VIEW.me = m.seat; VIEW.names = m.pl.map((p) => p ? p.name : '');
+    if (m.t === 'room') { const was = NET.st; NET.seat = m.seat; NET.st = m.st; NET.pl = m.pl; NET.stake = m.stake | 0; NET.eyes = m.eyes | 0; VIEW.me = Math.max(0, m.seat); VIEW.names = m.pl.map((p) => p ? p.name : '');
       if (m.st === 'fight' && was !== 'fight') { NET.base = null; NET.t0 = null; NET.inp.clear(); NET.sampled = -1; NET.sentK = -1; NET.hadFight = true; HELD = TAPPED = 0; SEEN.clear(); lastPh = -1; setArena(ARENAS[(room.charCodeAt(1) + room.charCodeAt(2)) % ARENAS.length]); MODE = 'net'; show(null); audio(); }
-      else if (m.st === 'lobby') { if (was === 'fight') { const S = VIEW.b, won = !!S && S.won === NET.seat; MODE = 'menu'; result(won, 'Комната остаётся: можно сразу реванш.', 'В комнату', () => { roomDraw(); show('room'); }); } roomDraw(); } }
+      else if (m.st === 'lobby') { if (was === 'fight') { const S = VIEW.b, won = !!S && S.won === NET.seat; MODE = 'menu'; if (NET.seat < 0) { result(true, 'Комната остаётся: можно смотреть следующий бой.', 'В комнату', () => { roomDraw(); show('room'); }); $('resT').textContent = S && S.won >= 0 && m.pl[S.won] ? 'ПОБЕДИЛ ' + m.pl[S.won].name.toUpperCase() : 'БОЙ ОКОНЧЕН'; } else result(won, 'Комната остаётся: можно сразу реванш.', 'В комнату', () => { roomDraw(); show('room'); }); } roomDraw(); } }
+    // the book after the fight: how the rating moved and where the stake went
+    else if (m.t === 'res') { if (NET.seat >= 0 && m.d && m.d[NET.seat]) { const d = m.d[NET.seat], sg = (v) => (v > 0 ? '+' : '') + v; ME = Object.assign(ME || { w: 0, l: 0 }, { coins: d.coins, elo: d.elo }); meLine(); meAsk(); if ($('res').classList.contains('on')) $('resS').textContent = 'Рейтинг ' + sg(d.de) + ' (теперь ' + d.elo + ')' + (m.stake ? ' · монеты ' + sg(d.dc) + ' (теперь ' + d.coins + ')' : '') + '. Комната остаётся: можно сразу реванш.'; } }
+    else if (m.t === 'msg') big('<small>' + String(m.text).replace(/[<>&]/g, '') + '</small>', 2200);
     else if (m.t === 's') { const S = F.unpack(m.s), now = performance.now(), est = now - S.tick*F.TICK_MS - NET.rtt/2; NET.base = S; NET.kk = m.k; NET.key = '';
       // when tick zero was, by this phone's clock: a message that came sooner than expected is believed at once, a late one hardly at all
       if (NET.t0 == null || Math.abs(est - NET.t0) > 400) NET.t0 = est; else NET.t0 += (est - NET.t0)*(est < NET.t0 ? 0.3 : 0.02); }
@@ -420,12 +426,19 @@ function netJoin(room, queue) {
 }
 function toastOut(why) { netBye(); MODE = 'menu'; show('menu'); big('<small>' + why + '</small>', 2200); }
 function roomDraw() { for (let i = 0; i < 2; i++) { const p = NET.pl[i], el = $('seat' + i); el.className = 'seat' + (i === NET.seat && p ? ' me' : ''); el.innerHTML = p ? '<b>' + p.name.replace(/[<>&]/g, '') + '</b><i>' + F.CHARS[p.c].name + '</i><u>' + (p.ready ? 'готов' : '') + '</u>' : '<i>ждём соперника…</i>'; }
-  const me = NET.pl[NET.seat]; $('ready').textContent = me && me.ready ? 'Не готов' : 'Готов'; $('ready').style.display = NET.queue && !NET.hadFight ? 'none' : ''; $('invite').style.display = NET.queue ? 'none' : ''; }
+  const me = NET.pl[NET.seat], eye = NET.seat < 0; $('ready').textContent = me && me.ready ? 'Не готов' : 'Готов'; $('ready').style.display = eye || (NET.queue && !NET.hadFight) ? 'none' : ''; $('invite').style.display = NET.queue ? 'none' : ''; $('pick2').style.display = eye ? 'none' : '';
+  // the stake: named by whoever sits first, seen by everyone
+  $('stakes').style.display = NET.queue ? 'none' : ''; $('stakes').innerHTML = 'Ставка: ' + [0, 50, 100, 250, 500].map((v) => '<button class="chip' + (v === NET.stake ? ' on' : '') + '"' + (NET.seat === 0 ? '' : ' disabled') + ' data-v="' + v + '">' + (v || 'нет') + '</button>').join('');
+  $('roomNote').textContent = (eye ? 'Ты зритель: бой покажут, как только бойцы будут готовы. ' : NET.seat === 1 && !NET.queue ? 'Ставку назначает тот, кто зашёл первым. ' : '') + (NET.eyes ? 'Зрителей: ' + NET.eyes : ''); }
+$('stakes').onclick = (e) => { const b = e.target.closest('.chip'); if (b && NET.seat === 0) netSend({ t: 'stake', v: +b.dataset.v }); };
+$('goTop').onclick = () => { $('topList').textContent = 'загружаю…'; show('top'); fetch(API + '/ftop').then((r) => r.json()).then((j) => { const t = (j && j.top) || []; $('topList').innerHTML = t.length ? t.map((u, i) => '<div><b>' + (i + 1) + '</b>' + String(u.name).replace(/[<>&]/g, '') + '<i>' + u.elo + ' · ' + u.w + '/' + u.l + '</i></div>').join('') : 'Пока никто не дрался с человеком. Будь первым.'; }).catch(() => { $('topList').textContent = 'Не получилось загрузить.'; }); };
+$('topBack').onclick = () => show('menu');
 $('ready').onclick = () => { const me = NET.pl[NET.seat]; netSend({ t: 'ready', v: !(me && me.ready) }); };
 $('leave').onclick = () => { netBye(); MODE = 'menu'; show('menu'); };
 const newRoom = () => Array.from({ length: 6 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random()*31)]).join('');
 $('goFriend').onclick = () => netJoin(newRoom(), false);
 let HUB = ''; fetch(API + '/health').then((r) => r.json()).then((j) => { HUB = j.bot || ''; }).catch(() => {});
+meAsk();
 $('invite').onclick = () => { const link = HUB ? 'https://t.me/' + HUB + '?startapp=mahach-' + NET.room : location.origin + '/mahach/?sp=' + NET.room, text = 'Выходи на махач!';
   if (TG && TG.openTelegramLink && HUB) { try { TG.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent(text)); return; } catch (e) {} }
   if (navigator.clipboard) navigator.clipboard.writeText(link).then(() => big('<small>Ссылка скопирована — отправь другу</small>', 1800), () => prompt('Ссылка для друга', link)); else prompt('Ссылка для друга', link); };
@@ -440,11 +453,11 @@ function netFrame() {
   // the tick the server will be working out when what is pressed now reaches it
   const pf = (now - NET.t0 + NET.rtt/2)/F.TICK_MS + 1.5, P = Math.min(Math.floor(pf), base.tick + 20);
   if (NET.sampled < base.tick) NET.sampled = base.tick;
-  for (let n = NET.sampled + 1; n <= P; n++) { const k = n === NET.sampled + 1 ? sample() : HELD; NET.inp.set(n, k); if (k !== NET.sentK || now - NET.sentAt > 300) { netSend({ t: 'in', n, k }); NET.sentK = k; NET.sentAt = now; } }
+  for (let n = NET.sampled + 1; n <= P && NET.seat >= 0; n++) { const k = n === NET.sampled + 1 ? sample() : HELD; NET.inp.set(n, k); if (k !== NET.sentK || now - NET.sentAt > 300) { netSend({ t: 'in', n, k }); NET.sentK = k; NET.sentAt = now; } }
   if (P > NET.sampled) NET.sampled = P;
   const key = base.tick + ':' + P;
   if (key !== NET.key) { NET.key = key; const S = F.clone(base); let prev = S, last = NET.kk[NET.seat];
-    for (let n = base.tick + 1; n <= P; n++) { if (NET.inp.has(n)) last = NET.inp.get(n); const mine = last, other = NET.kk[1 - NET.seat]; prev = F.clone(S); F.step(S, NET.seat ? other : mine, NET.seat ? mine : other); events(S); }
+    for (let n = base.tick + 1; n <= P; n++) { if (NET.inp.has(n)) last = NET.inp.get(n); const mine = last, other = NET.kk[1 - NET.seat]; prev = F.clone(S); if (NET.seat < 0) F.step(S, NET.kk[0], NET.kk[1]); else F.step(S, NET.seat ? other : mine, NET.seat ? mine : other); events(S); }
     VIEW.a = prev; VIEW.b = S; for (const n of NET.inp.keys()) if (n < base.tick - 3) NET.inp.delete(n); }
   VIEW.k = clamp(pf - P, 0, 1);
 }

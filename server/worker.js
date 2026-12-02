@@ -94,7 +94,7 @@ export class Sea {
 // The object named "lobby" is not a room: it only pairs up people looking for a stranger to fight.
 const rid = () => { const a = new Uint8Array(6); crypto.getRandomValues(a); return Array.from(a, (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join(''); };
 export class Duel {
-  constructor(state, env) { this.state = state; this.env = env; this.seats = [null, null]; this.S = null; this.timer = null; this.wait = null; this.rest = 0; }
+  constructor(state, env) { this.state = state; this.env = env; this.seats = [null, null]; this.S = null; this.timer = null; this.wait = null; this.rest = 0; this.stake = 0; this.watch = new Set(); }
   send(ws, o) { try { ws.send(typeof o === 'string' ? o : JSON.stringify(o)); } catch (e) {} }
   async fetch(request) {
     const url = new URL(request.url), id = request.headers.get('X-Uid');
@@ -103,10 +103,24 @@ export class Duel {
       if (w && w.uid !== id) { this.wait = null; return json({ ok: true, room: w.room }); }
       this.wait = { room: w ? w.room : /^[a-z0-9]{4,12}$/.test(mine) ? mine : 'q' + rid(), uid: id, at: now }; return json({ ok: true, room: this.wait.room, waiting: true }); }
     let name = 'Боец'; try { name = decodeURIComponent(request.headers.get('X-Name') || name); } catch (e) {}
+    // The book (kept by the one object named "bank"): every fighter's coins and rating. The coins are the game's own, won and
+    // lost only here; nobody can buy them or take them out. One who has run dry is topped up to a hundred, so nobody is locked out.
+    if (url.pathname === '/me') return json({ ok: true, me: await this.prof(id, name) });
+    if (url.pathname === '/top') return json({ ok: true, top: (await this.state.storage.get('top')) || [] });
+    if (url.pathname === '/can') { const b = await request.json(), st = b.stake | 0; for (const u of b.ids) if ((await this.prof(u, '')).coins < st) return json({ ok: false }); return json({ ok: true }); }
+    if (url.pathname === '/settle') { const b = await request.json(), P = [await this.prof(b.p[0].id, b.p[0].name), await this.prof(b.p[1].id, b.p[1].name)], st = Math.max(0, Math.min(b.stake | 0, P[0].coins, P[1].coins));
+      const e0 = 1/(1 + Math.pow(10, (P[1].elo - P[0].elo)/400)), s0 = b.won === 0 ? 1 : b.won === 1 ? 0 : 0.5, de = Math.round(24*(s0 - e0)), out = [];
+      for (let i = 0; i < 2; i++) { const u = P[i], win = b.won === i, lose = b.won === 1 - i, dc = win ? st : lose ? -st : 0, d = i ? -de : de; u.coins += dc; u.elo = Math.max(100, u.elo + d); if (win) u.w++; else if (lose) u.l++; await this.state.storage.put('u:' + b.p[i].id, u); out.push({ coins: u.coins, elo: u.elo, dc, de: d }); }
+      let top = ((await this.state.storage.get('top')) || []).filter((t) => t.id !== b.p[0].id && t.id !== b.p[1].id); for (let i = 0; i < 2; i++) top.push({ id: b.p[i].id, name: P[i].name, elo: P[i].elo, w: P[i].w, l: P[i].l }); top.sort((x, y) => y.elo - x.elo); top = top.slice(0, 30); await this.state.storage.put('top', top);
+      return json({ ok: true, d: out }); }
     const pair = new WebSocketPair(), [client, server] = Object.values(pair); server.accept();
     let n = this.seats.findIndex((v) => v && v.id === id);
     if (n >= 0) { const old = this.seats[n].ws; if (old) { this.send(old, { t: 'no', why: 'ты зашёл с другого окна' }); try { old.close(4000, 'again'); } catch (e) {} } }
-    else { n = this.seats.findIndex((v) => !v); if (n < 0) { this.send(server, { t: 'no', why: 'в этой комнате уже двое' }); try { server.close(4002, 'full'); } catch (e) {} return new Response(null, { status: 101, webSocket: client }); }
+    else { n = this.seats.findIndex((v) => !v);
+      // both places taken: come in to watch
+      if (n < 0) { if (this.watch.size >= 20) { this.send(server, { t: 'no', why: 'в этой комнате уже слишком много зрителей' }); try { server.close(4002, 'full'); } catch (e) {} return new Response(null, { status: 101, webSocket: client }); }
+        this.watch.add(server); const out = () => { this.watch.delete(server); this.tell(); }; server.addEventListener('close', out); server.addEventListener('error', out); server.addEventListener('message', (e) => { try { const m = JSON.parse(e.data); if (m.t === 'p') this.send(server, { t: 'q', c: m.c }); } catch (x) {} });
+        this.tell(); if (this.S) this.send(server, { t: 's', s: F.pack(this.S), k: [this.seats[0] ? this.seats[0].k : 0, this.seats[1] ? this.seats[1].k : 0] }); return new Response(null, { status: 101, webSocket: client }); }
       this.seats[n] = { id, name, c: n, ready: false, ws: null, q: [], k: 0, off: 0 }; }
     const v = this.seats[n]; v.ws = server; v.name = name; v.off = 0; v.seen = Date.now();
     server.addEventListener('message', (e) => this.onMessage(v, server, e.data));
@@ -115,19 +129,32 @@ export class Duel {
     return new Response(null, { status: 101, webSocket: client });
   }
   // who sits where and what the room is doing: told to both whenever it changes
-  tell() { const pl = this.seats.map((v) => v ? { name: v.name, c: v.c, ready: v.ready, on: !!v.ws } : null); this.seats.forEach((v, n) => { if (v && v.ws) this.send(v.ws, { t: 'room', seat: n, st: this.S ? 'fight' : 'lobby', pl, v: F.VERSION }); }); }
+  tell() { const pl = this.seats.map((v) => v ? { name: v.name, c: v.c, ready: v.ready, on: !!v.ws } : null), o = { t: 'room', seat: -1, st: this.S ? 'fight' : 'lobby', pl, v: F.VERSION, stake: this.stake, eyes: this.watch.size }; const all = JSON.stringify(o); for (const ws of this.watch) this.send(ws, all);
+    this.seats.forEach((v, n) => { if (v && v.ws) { o.seat = n; this.send(v.ws, o); } }); }
+  async prof(id, name) { const k = 'u:' + id; let u = await this.state.storage.get(k); if (!u) u = { name: name || 'Боец', coins: 1000, elo: 1000, w: 0, l: 0 }; if (name) u.name = name; if (u.coins < 100) u.coins = 100; return u; }
+  bank(path, body) { return this.env.DUELS.get(this.env.DUELS.idFromName('bank')).fetch(new Request('https://duel' + path, { method: 'POST', body: JSON.stringify(body), headers: { 'X-Uid': '0' } })).then((r) => r.json()); }
+  // both are ready: with a stake on the table, first see that both can cover it
+  async tryBegin() { if (this.starting || this.S) return; const a = this.seats[0], b = this.seats[1]; this.starting = true;
+    try { if (this.stake > 0) { const r = await this.bank('/can', { ids: [a.id, b.id], stake: this.stake }).catch(() => ({ ok: false })); if (!r.ok) { for (const v of this.seats) if (v) { v.ready = false; if (v.ws) this.send(v.ws, { t: 'msg', text: 'Кому-то не хватает монет на такую ставку' }); } this.tell(); return; } }
+      if (!this.S && this.seats[0] === a && this.seats[1] === b && a.ready && b.ready && a.ws && b.ws) this.begin(); } finally { this.starting = false; } }
+  // the fight is over: the rating moves, the stake changes hands, everyone in the room is told
+  async settle(won, p, stake) { if (p[0].id === p[1].id) return; const r = await this.bank('/settle', { p, won, stake }).catch(() => null); if (!r || !r.ok) return; const msg = JSON.stringify({ t: 'res', won, stake, d: r.d });
+    for (const v of this.seats) if (v && v.ws) this.send(v.ws, msg); for (const ws of this.watch) this.send(ws, msg); }
   onMessage(v, ws, data) { if (v.ws !== ws || typeof data !== 'string' || data.length > 200) return; let m; try { m = JSON.parse(data); } catch (e) { return; } v.seen = Date.now();
     if (m.t === 'in') { if (this.S && v.q.length < 60) v.q.push([m.n | 0, m.k & 255]); }
     else if (m.t === 'p') this.send(ws, { t: 'q', c: m.c });
     else if (m.t === 'pick' && !this.S) { v.c = Math.max(0, Math.min(F.CHARS.length - 1, m.c | 0)); v.ready = false; this.tell(); }
-    else if (m.t === 'ready' && !this.S) { v.ready = !!m.v; if (this.seats[0] && this.seats[1] && this.seats[0].ready && this.seats[1].ready && this.seats[0].ws && this.seats[1].ws) this.begin(); else this.tell(); }
+    else if (m.t === 'ready' && !this.S) { v.ready = !!m.v; if (this.seats[0] && this.seats[1] && this.seats[0].ready && this.seats[1].ready && this.seats[0].ws && this.seats[1].ws) this.tryBegin(); else this.tell(); }
+    // the stake is named by whoever sits first; naming another takes back both "ready"
+    else if (m.t === 'stake' && !this.S && v === this.seats[0]) { const st = [0, 50, 100, 250, 500].includes(m.v | 0) ? m.v | 0 : 0; if (st !== this.stake) { this.stake = st; for (const q of this.seats) if (q) q.ready = false; this.tell(); } }
     else if (m.t === 'bye') this.leave(v, ws, true); }
   begin() { this.S = F.newFight(this.seats[0].c, this.seats[1].c); for (const v of this.seats) { v.q = []; v.k = 0; v.ready = false; } this.acc = 0; this.last = Date.now(); this.rest = 0; if (!this.timer) this.timer = setInterval(() => this.tick(), 16); this.tell(); }
-  end() { clearInterval(this.timer); this.timer = null; this.S = null; for (let n = 0; n < 2; n++) if (this.seats[n] && !this.seats[n].ws) this.seats[n] = null; this.tell(); }
+  end() { const S = this.S; if (S && S.won >= 0 && this.seats[0] && this.seats[1]) this.settle(S.won, this.seats.map((v) => ({ id: v.id, name: v.name })), this.stake);
+    clearInterval(this.timer); this.timer = null; this.S = null; for (let n = 0; n < 2; n++) if (this.seats[n] && !this.seats[n].ws) this.seats[n] = null; this.tell(); }
   leave(v, ws, forGood) { if (v.ws !== ws) return; v.ws = null; v.off = Date.now(); v.k = 0; v.q = []; try { ws.close(); } catch (e) {}
     // out of a fight: the seat is kept for a few seconds in case the phone only blinked; out of the lobby: the seat is free at once
     if (!this.S || forGood) { const n = this.seats.indexOf(v); if (n >= 0 && !this.S) this.seats[n] = null; else if (forGood) v.off = 1; }
-    if (!this.seats.some((s) => s && s.ws)) { clearInterval(this.timer); this.timer = null; this.S = null; this.seats = [null, null]; return; }
+    if (!this.seats.some((s) => s && s.ws)) { clearInterval(this.timer); this.timer = null; this.S = null; this.seats = [null, null]; this.stake = 0; for (const w of this.watch) { this.send(w, { t: 'no', why: 'бойцы ушли из комнаты' }); try { w.close(); } catch (e) {} } this.watch.clear(); return; }
     this.tell(); }
   tick() { const S = this.S; if (!S) return; const t = Date.now(); this.acc += Math.min(300, t - this.last); this.last = t; let n = 0;
     while (this.acc >= F.TICK_MS && n++ < 4) { this.acc -= F.TICK_MS;
@@ -136,7 +163,7 @@ export class Duel {
       F.step(S, this.seats[0] ? this.seats[0].k : 0, this.seats[1] ? this.seats[1].k : 0);
       // one who has been gone ten seconds has given the fight away
       if (S.ph !== F.PH_END) for (let i = 0; i < 2; i++) { const v = this.seats[i]; if (!v || (!v.ws && t - v.off > 10000)) { S.ph = F.PH_END; S.won = 1 - i; } }
-      if (S.tick % 2 === 0 || S.ph === F.PH_END) { const msg = JSON.stringify({ t: 's', s: F.pack(S), k: [this.seats[0] ? this.seats[0].k : 0, this.seats[1] ? this.seats[1].k : 0] }); for (const v of this.seats) if (v && v.ws) this.send(v.ws, msg); }
+      if (S.tick % 2 === 0 || S.ph === F.PH_END) { const msg = JSON.stringify({ t: 's', s: F.pack(S), k: [this.seats[0] ? this.seats[0].k : 0, this.seats[1] ? this.seats[1].k : 0] }); for (const v of this.seats) if (v && v.ws) this.send(v.ws, msg); for (const ws of this.watch) this.send(ws, msg); }
       if (S.ph === F.PH_END && ++this.rest > 100) { this.end(); return; } }
     if (n >= 4) this.acc = 0;
     if (S.tick % 60 === 0) for (const v of this.seats) if (v && v.ws && t - v.seen > 20000) this.leave(v, v.ws); }
@@ -190,6 +217,8 @@ export default {
       if (path === '/ws') { const me = await whoIs(url.searchParams.get('init'), env); if (!me) return json({ ok: false, err: 'auth' }, 401);
         const h = new Headers(request.headers); h.set('X-Uid', me.id); h.set('X-Name', encodeURIComponent(me.name)); h.set('X-Role', url.searchParams.get('role') === '1' ? '1' : '0');
         return env.SEAS.get(env.SEAS.idFromName('sea1')).fetch(new Request(request.url, { headers: h })); }
+      if (path === '/fme' || path === '/ftop') { const me = path === '/fme' ? await whoIs(url.searchParams.get('init'), env) : { id: '0', name: '' }; if (!me) return json({ ok: false, err: 'auth' }, 401);
+        return env.DUELS.get(env.DUELS.idFromName('bank')).fetch(new Request('https://duel' + (path === '/fme' ? '/me' : '/top'), { headers: { 'X-Uid': me.id, 'X-Name': encodeURIComponent(me.name) } })); }
       if (path === '/fws' || path === '/fq') { const room = url.searchParams.get('room') || '', me = await whoIs(url.searchParams.get('init'), env); if (!me) return json({ ok: false, err: 'auth' }, 401);
         if (path === '/fws' && !/^[a-z0-9]{4,12}$/.test(room)) return json({ ok: false, err: 'room' }, 400);
         const h = new Headers(request.headers); h.set('X-Uid', me.id); h.set('X-Name', encodeURIComponent(me.name));
