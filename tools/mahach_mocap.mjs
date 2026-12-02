@@ -1,7 +1,7 @@
 // «Махач»: real movements of martial arts for the fighters. Takes recordings of the CMU Graphics Lab Motion Capture
 // Database (free for any use; mocap.cs.cmu.edu, created with funding from NSF EIA-0196217) in the BVH conversion by
 // B. Hahne, cuts the pieces listed below out of them, carries each over to the game's skeleton and adds them to
-// mahach/assets/moves.bin under names beginning with "mc_".   node tools/mahach_mocap.mjs <folder with the .bvh files>
+// mahach/assets/moves.bin under names beginning with "mc_".   node tools/mahach_mocap.mjs <the "data" folder of the recordings>
 import fs from 'fs';
 const DIR = process.argv[2], OUT = new URL('../mahach/assets/', import.meta.url).pathname, show = process.argv[3] === 'probe';
 // ---- small quaternion kit: [x, y, z, w] ----
@@ -31,10 +31,11 @@ function rig() { const g = JSON.parse(fs.readFileSync(OUT + 'male.gltf', 'utf8')
   const walk = (n, q, p, up) => { const o = g.nodes[n], lq = o.rotation || [0, 0, 0, 1], lp = o.translation || [0, 0, 0], wq = qmul(q, lq), wp = add(p, qrot(q, lp)); if (o.name) { W[o.name] = { q: wq, p: wp, lq, lp }; par[o.name] = up; } for (const c of o.children || []) walk(c, wq, wp, o.name || up); };
   for (const n of g.scenes[g.scene || 0].nodes) walk(n, [0, 0, 0, 1], [0, 0, 0], null); return { W, par }; }
 // ---- carrying a stretch of a recording over ----
-// from, to — frames of the recording; face — the frame at which the fighter's line to the opponent is taken (by the hips)
+// from, to — frames of the recording; face — the frame at which the fighter's line to the opponent is taken (by the hips),
+// or { hand, at }: the line from the chest to that hand at that frame (where a blow of the hand lands)
 export function carry(B, T, HEAD, from, to, face) { const idx = {}; B.J.forEach((j, n) => { if (!j.isEnd && !(j.name in idx)) idx[j.name] = n; }); const step = Math.round(1/B.dt/HEAD.fps), rest = frameOf({ ...B, data: new Float32Array(B.chans) }, 0);
   // the line the hips face on the ground at the chosen frame is turned to straight ahead
-  const fz = frameOf(B, face), fwd = qrot(fz.R[idx.Hips], [0, 0, 1]), yaw = Math.atan2(fwd[0], fwd[2]), H = qax(1, -yaw*180/Math.PI);
+  const fz = frameOf(B, typeof face === 'object' ? face.at : face), fwd = typeof face === 'object' ? sub(fz.P[idx[face.hand + 'Hand']], fz.P[idx.Spine1]) : qrot(fz.R[idx.Hips], [0, 0, 1]), yaw = Math.atan2(fwd[0], fwd[2]), H = qax(1, -yaw*180/Math.PI);
   const srcLeg = Math.hypot(...sub(rest.P[idx.LeftLeg], rest.P[idx.LeftUpLeg])) + Math.hypot(...sub(rest.P[idx.LeftFoot], rest.P[idx.LeftLeg])), tgtLeg = Math.hypot(...sub(T.W.calf_l.p, T.W.thigh_l.p)) + Math.hypot(...sub(T.W.foot_l.p, T.W.calf_l.p)), k = tgtLeg/srcLeg;
   let stand = 0; for (let f = from; f <= to; f += step) stand = Math.max(stand, frameOf(B, f).P[idx.Hips][1]);
   const A = {}; for (const b of HEAD.bones) { const nx = NEXT[b]; A[b] = nx ? qfrom(norm(sub(T.W[nx].p, T.W[b].p)), norm(sub(rest.P[idx[MAP[nx]]], rest.P[idx[MAP[b]]]))) : [0, 0, 0, 1]; }
@@ -52,6 +53,14 @@ let pos = Array.from(new Float32Array(buf.buffer.slice(buf.byteOffset + 4 + hl, 
 HEAD.restK = 1; const nb = HEAD.bones.length;
 // drop what an earlier run added, then add anew
 { let cutAt = Infinity; for (const n in HEAD.clips) if (n.startsWith('mc_')) { cutAt = Math.min(cutAt, HEAD.clips[n].at); delete HEAD.clips[n]; } if (cutAt < Infinity) { pos.length = cutAt*3; quat.length = cutAt*nb*4; } }
+// where the blows of the hands are in a recording, and of what kind: the moments a hand moves fastest relative to the chest
+if (process.argv[3] === 'punch') { const B = bvh(fs.readFileSync(DIR + '/' + process.argv[4], 'utf8')), idx = {}; B.J.forEach((j, n) => { if (!j.isEnd) idx[j.name] = n; }); const rel = [], N = B.frames;
+  for (let f = 0; f < N; f += 2) { const fr = frameOf(B, f), fw = qrot(fr.R[idx.Hips], [0, 0, 1]), yaw = Math.atan2(fw[0], fw[2]), H = qax(1, -yaw*180/Math.PI), row = {};
+    for (const h of ['Left', 'Right']) { const p = qrot(H, sub(fr.P[idx[h + 'Hand']], fr.P[idx.Spine1])), u = norm(sub(fr.P[idx[h + 'ForeArm']], fr.P[idx[h + 'Arm']])), v = norm(sub(fr.P[idx[h + 'Hand']], fr.P[idx[h + 'ForeArm']])); row[h] = { p, bend: Math.round(Math.acos(Math.max(-1, Math.min(1, u[0]*v[0] + u[1]*v[1] + u[2]*v[2])))*180/Math.PI) }; } rel.push(row); }
+  const out = []; for (const h of ['Left', 'Right']) { const sp = rel.map((r, i) => i ? Math.hypot(...sub(r[h].p, rel[i - 1][h].p))*60 : 0);
+    for (let i = 6; i < rel.length - 8; i++) if (sp[i] > 75 && sp[i] >= Math.max(...sp.slice(i - 6, i + 7))) { const d = norm(sub(rel[i + 1][h].p, rel[i - 2][h].p)), e = rel[i + 4][h]; if (d[2] < 0.25 && Math.abs(d[0]) < 0.6 && d[1] < 0.5) continue;
+      const kind = d[1] > 0.6 ? 'UPPER' : Math.abs(d[0]) > 0.62 && e.bend > 55 ? 'HOOK' : d[2] > 0.6 && e.bend < 50 ? 'STRAIGHT' : '?'; out.push([i*2, h[0], kind, Math.round(sp[i]), d.map((x) => x.toFixed(1)).join(','), e.bend, e.p.map((x) => Math.round(x)).join(',')].join(' ')); } }
+  console.log('frames', N); console.log(out.sort((a, b) => parseInt(a) - parseInt(b)).join(' | ')); process.exit(0); }
 if (show) { const B = bvh(fs.readFileSync(DIR + '/' + process.argv[4], 'utf8')), idx = {}; B.J.forEach((j, n) => { if (!j.isEnd) idx[j.name] = n; }); const rest = frameOf({ ...B, data: new Float32Array(B.chans) }, 0);
   console.log('frames', B.frames, 'dt', B.dt, 'joints', B.J.filter((j) => !j.isEnd).map((j) => j.name).join(' ')); console.log('root channels', B.J[0].ch.join(' '), '| a joint:', B.J[idx.LeftArm].ch.join(' '));
   console.log('rest: LeftArm', rest.P[idx.LeftArm].map((v) => v.toFixed(1)), 'LeftHand', rest.P[idx.LeftHand].map((v) => v.toFixed(1)), 'LeftToe', rest.P[idx.LeftToeBase].map((v) => v.toFixed(1)), 'LeftFoot', rest.P[idx.LeftFoot].map((v) => v.toFixed(1)));
