@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.15';
+import * as F from './sim.js?v=0.16';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.15';
-import * as MD from './models.js?v=0.15';
+import { sculpt, figure, bend, R } from './body.js?v=0.16';
+import * as MD from './models.js?v=0.16';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -402,8 +402,8 @@ $('goSolo').onclick = soloStart; $('resMenu').onclick = () => { netBye(); MODE =
 // what this player has pressed since and with the other one still doing what they did last, and draws that. When
 // the next state comes it starts again from there, so a wrong guess about the other lasts a tick or two.
 const API = Q.get('api') || location.origin, NET = { ws: null, room: '', seat: 0, st: '', pl: [null, null], base: null, kk: [0, 0], t0: null, rtt: 120, inp: new Map(), sampled: -1, sentK: -1, sentAt: 0, key: '', queue: false, qT: 0, hadFight: false, pingT: 0, stake: 0, eyes: 0 };
-// what the book says about this player: coins of the game and the rating
-let ME = null; const meLine = () => { $('meLine').textContent = ME ? '🪙 ' + ME.coins + ' · рейтинг ' + ME.elo + (ME.w + ME.l ? ' · ' + ME.w + ' поб. / ' + ME.l + ' пор.' : '') : ''; };
+// what the book says about this player: the rating and the fights won and lost
+let ME = null; const meLine = () => { $('meLine').textContent = ME ? 'Рейтинг ' + ME.elo + (ME.w + ME.l ? ' · ' + ME.w + ' поб. / ' + ME.l + ' пор.' : '') : ''; };
 function meAsk() { fetch(API + '/fme?init=' + encodeURIComponent(initStr())).then((r) => r.json()).then((j) => { if (j && j.ok) { ME = j.me; meLine(); } }).catch(() => {}); }
 const initStr = () => TG ? TG.initData : 'guest:' + (store.get('mh_guest') || (() => { const v = Math.random().toString(36).slice(2, 10); store.set('mh_guest', v); return v; })()) + ':' + NAME;
 const netSend = (o) => { if (NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify(o)); };
@@ -417,7 +417,7 @@ function netJoin(room, queue) {
       if (m.st === 'fight' && was !== 'fight') { NET.base = null; NET.t0 = null; NET.inp.clear(); NET.sampled = -1; NET.sentK = -1; NET.hadFight = true; HELD = TAPPED = 0; SEEN.clear(); lastPh = -1; setArena(ARENAS[(room.charCodeAt(1) + room.charCodeAt(2)) % ARENAS.length]); MODE = 'net'; show(null); audio(); }
       else if (m.st === 'lobby') { if (was === 'fight') { const S = VIEW.b, won = !!S && S.won === NET.seat; MODE = 'menu'; if (NET.seat < 0) { result(true, 'Комната остаётся: можно смотреть следующий бой.', 'В комнату', () => { roomDraw(); show('room'); }); $('resT').textContent = S && S.won >= 0 && m.pl[S.won] ? 'ПОБЕДИЛ ' + m.pl[S.won].name.toUpperCase() : 'БОЙ ОКОНЧЕН'; } else result(won, 'Комната остаётся: можно сразу реванш.', 'В комнату', () => { roomDraw(); show('room'); }); } roomDraw(); } }
     // the book after the fight: how the rating moved and where the stake went
-    else if (m.t === 'res') { if (NET.seat >= 0 && m.d && m.d[NET.seat]) { const d = m.d[NET.seat], sg = (v) => (v > 0 ? '+' : '') + v; ME = Object.assign(ME || { w: 0, l: 0 }, { coins: d.coins, elo: d.elo }); meLine(); meAsk(); if ($('res').classList.contains('on')) $('resS').textContent = 'Рейтинг ' + sg(d.de) + ' (теперь ' + d.elo + ')' + (m.stake ? ' · монеты ' + sg(d.dc) + ' (теперь ' + d.coins + ')' : '') + '. Комната остаётся: можно сразу реванш.'; } }
+    else if (m.t === 'res') { if (NET.seat >= 0 && m.d && m.d[NET.seat]) { const d = m.d[NET.seat], sg = (v) => (v > 0 ? '+' : '') + v; ME = Object.assign(ME || { w: 0, l: 0 }, { coins: d.coins, elo: d.elo }); meLine(); meAsk(); if ($('res').classList.contains('on')) $('resS').textContent = 'Рейтинг ' + sg(d.de) + ' (теперь ' + d.elo + ')' + '. Комната остаётся: можно сразу реванш.'; } }
     else if (m.t === 'msg') big('<small>' + String(m.text).replace(/[<>&]/g, '') + '</small>', 2200);
     else if (m.t === 's') { const S = F.unpack(m.s), now = performance.now(), est = now - S.tick*F.TICK_MS - NET.rtt/2; NET.base = S; NET.kk = m.k; NET.key = '';
       // when tick zero was, by this phone's clock: a message that came sooner than expected is believed at once, a late one hardly at all
@@ -429,10 +429,7 @@ function netJoin(room, queue) {
 function toastOut(why) { netBye(); MODE = 'menu'; show('menu'); big('<small>' + why + '</small>', 2200); }
 function roomDraw() { for (let i = 0; i < 2; i++) { const p = NET.pl[i], el = $('seat' + i); el.className = 'seat' + (i === NET.seat && p ? ' me' : ''); el.innerHTML = p ? '<b>' + p.name.replace(/[<>&]/g, '') + '</b><i>' + F.CHARS[p.c].name + '</i><u>' + (p.ready ? 'готов' : '') + '</u>' : '<i>ждём соперника…</i>'; }
   const me = NET.pl[NET.seat], eye = NET.seat < 0; $('ready').textContent = me && me.ready ? 'Не готов' : 'Готов'; $('ready').style.display = eye || (NET.queue && !NET.hadFight) ? 'none' : ''; $('invite').style.display = NET.queue ? 'none' : ''; $('pick2').style.display = eye ? 'none' : '';
-  // the stake: named by whoever sits first, seen by everyone
-  $('stakes').style.display = NET.queue ? 'none' : ''; $('stakes').innerHTML = 'Ставка: ' + [0, 50, 100, 250, 500].map((v) => '<button class="chip' + (v === NET.stake ? ' on' : '') + '"' + (NET.seat === 0 ? '' : ' disabled') + ' data-v="' + v + '">' + (v || 'нет') + '</button>').join('');
-  $('roomNote').textContent = (eye ? 'Ты зритель: бой покажут, как только бойцы будут готовы. ' : NET.seat === 1 && !NET.queue ? 'Ставку назначает тот, кто зашёл первым. ' : '') + (NET.eyes ? 'Зрителей: ' + NET.eyes : ''); }
-$('stakes').onclick = (e) => { const b = e.target.closest('.chip'); if (b && NET.seat === 0) netSend({ t: 'stake', v: +b.dataset.v }); };
+  $('roomNote').textContent = (eye ? 'Ты зритель: бой покажут, как только бойцы будут готовы. ' : '') + (NET.eyes ? 'Зрителей: ' + NET.eyes : ''); }
 $('goTop').onclick = () => { $('topList').textContent = 'загружаю…'; show('top'); fetch(API + '/ftop').then((r) => r.json()).then((j) => { const t = (j && j.top) || []; $('topList').innerHTML = t.length ? t.map((u, i) => '<div><b>' + (i + 1) + '</b>' + String(u.name).replace(/[<>&]/g, '') + '<i>' + u.elo + ' · ' + u.w + '/' + u.l + '</i></div>').join('') : 'Пока никто не дрался с человеком. Будь первым.'; }).catch(() => { $('topList').textContent = 'Не получилось загрузить.'; }); };
 $('topBack').onclick = () => show('menu');
 $('ready').onclick = () => { const me = NET.pl[NET.seat]; netSend({ t: 'ready', v: !(me && me.ready) }); };

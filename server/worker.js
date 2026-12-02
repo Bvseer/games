@@ -103,8 +103,8 @@ export class Duel {
       if (w && w.uid !== id) { this.wait = null; return json({ ok: true, room: w.room }); }
       this.wait = { room: w ? w.room : /^[a-z0-9]{4,12}$/.test(mine) ? mine : 'q' + rid(), uid: id, at: now }; return json({ ok: true, room: this.wait.room, waiting: true }); }
     let name = 'Боец'; try { name = decodeURIComponent(request.headers.get('X-Name') || name); } catch (e) {}
-    // The book (kept by the one object named "bank"): every fighter's coins and rating. The coins are the game's own, won and
-    // lost only here; nobody can buy them or take them out. One who has run dry is topped up to a hundred, so nobody is locked out.
+    // The book (kept by the one object named "bank"): every fighter's rating and fights won and lost. (Stakes in the game's coins
+    // were here once and were taken out at the owner's word: no room can name one any more, so nothing changes hands.)
     if (url.pathname === '/me') return json({ ok: true, me: await this.prof(id, name) });
     if (url.pathname === '/top') return json({ ok: true, top: (await this.state.storage.get('top')) || [] });
     if (url.pathname === '/can') { const b = await request.json(), st = b.stake | 0; for (const u of b.ids) if ((await this.prof(u, '')).coins < st) return json({ ok: false }); return json({ ok: true }); }
@@ -145,8 +145,6 @@ export class Duel {
     else if (m.t === 'p') this.send(ws, { t: 'q', c: m.c });
     else if (m.t === 'pick' && !this.S) { v.c = Math.max(0, Math.min(F.CHARS.length - 1, m.c | 0)); v.ready = false; this.tell(); }
     else if (m.t === 'ready' && !this.S) { v.ready = !!m.v; if (this.seats[0] && this.seats[1] && this.seats[0].ready && this.seats[1].ready && this.seats[0].ws && this.seats[1].ws) this.tryBegin(); else this.tell(); }
-    // the stake is named by whoever sits first; naming another takes back both "ready"
-    else if (m.t === 'stake' && !this.S && v === this.seats[0]) { const st = [0, 50, 100, 250, 500].includes(m.v | 0) ? m.v | 0 : 0; if (st !== this.stake) { this.stake = st; for (const q of this.seats) if (q) q.ready = false; this.tell(); } }
     else if (m.t === 'bye') this.leave(v, ws, true); }
   begin() { this.S = F.newFight(this.seats[0].c, this.seats[1].c); for (const v of this.seats) { v.q = []; v.k = 0; v.ready = false; } this.acc = 0; this.last = Date.now(); this.rest = 0; if (!this.timer) this.timer = setInterval(() => this.tick(), 16); this.tell(); }
   end() { const S = this.S; if (S && S.won >= 0 && this.seats[0] && this.seats[1]) this.settle(S.won, this.seats.map((v) => ({ id: v.id, name: v.name })), this.stake);
