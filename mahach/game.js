@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.21';
+import * as F from './sim.js?v=0.22';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.21';
-import * as MD from './models.js?v=0.21';
+import { sculpt, figure, bend, R } from './body.js?v=0.22';
+import * as MD from './models.js?v=0.22';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -364,13 +364,13 @@ function draw(dt, time) {
       g.fillStyle = hue(Math.min(100, f.bd)); g.fillRect(zx - 6, zy + 5.5, 12, 8.5); g.fillStyle = hue(Math.min(100, f.lg)); g.fillRect(zx - 5.5, zy + 15, 4.5, 9); g.fillRect(zx + 1, zy + 15, 4.5, 9); }
     for (let n = 0; n < F.WINS; n++) { g.beginPath(); g.arc(i ? x0 + 8 + n*16 : x0 + bw - 8 - n*16, top + bh + 20, 5, 0, 7); g.fillStyle = n < f.wins ? '#ffcf3f' : 'rgba(255,255,255,.18)'; g.fill(); } }
   g.font = '900 24px system-ui'; g.textAlign = 'center'; g.fillStyle = '#07080d'; const sec = String(Math.max(0, Math.ceil(S.time/F.TPS))); g.fillText(sec, W/2 + 1, top + 18); g.fillStyle = S.time < 10*F.TPS ? '#ff4d3d' : '#f2f4fa'; g.fillText(sec, W/2, top + 17);
-  // the special's pause, on its button
+  // how much of the super is still to be gathered, on its button
   const me = S.f[VIEW.me], sup = me.en >= 100;
   // the ring of the pad lights up while a blow can be slipped, and turns white in the last moment, when the slip would be perfect
   { const o = S.f[1 - VIEW.me], om = o.st === F.ATK ? F.MOVES[o.mv] : null, nh = om ? F.nextHit(om, o.t) : -1, can = MODE !== 'menu' && nh >= 0 && me.st === F.IDLE && o.t <= nh && Math.abs(o.x - me.x) < om.rng + (o.mv === F.TAKE ? 1.77 : 0.67), cue = can ? (nh - o.t <= 2 ? 2 : 1) : 0;
     if (cue !== padCue) { padCue = cue; $('pad').classList.toggle('dw', cue === 1); $('pad').classList.toggle('pf', cue === 2); } } if (!!me.wk !== wkShown) { wkShown = !!me.wk; if (wkShown && MODE !== 'menu') combo = { t: 1.2, text: 'НЕТ ДЫХАЛКИ', who: VIEW.me }; }
-  if (sup !== supShown) { supShown = sup; $('bX').classList.toggle('sup', sup); $('bX').firstChild.textContent = sup ? 'СУПЕР' : 'СПЕЦ'; }
-  $('bX').querySelector('u').style.height = sup ? '0%' : Math.round(clamp(me.cd/(F.CHARS[me.c].cd*F.TPS), 0, 1)*100) + '%';
+  if (sup !== supShown) { supShown = sup; $('bX').classList.toggle('sup', sup); }
+  $('bX').querySelector('u').style.height = Math.round((1 - clamp(me.en/100, 0, 1))*100) + '%';
   if (S.ph !== lastPh || S.round !== lastRound) { if (S.ph === F.PH_INTRO) { if (MODE !== 'menu') big('РАУНД ' + S.round, 1200); DRAWN[0].hp = DRAWN[1].hp = 1; } lastPh = S.ph; lastRound = S.round; }
 }
 

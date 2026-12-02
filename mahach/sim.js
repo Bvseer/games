@@ -2,7 +2,7 @@
 // for a fight against a bot, and in the page during an online fight to show the present before the server confirms it.
 // Nothing here knows about drawing, sockets or time: a fight is a state and step(state, input of one, input of the other).
 // Everything is counted in ticks, thirty to a second, and only with plain arithmetic, so every device gets the same result.
-export const VERSION = '0.21';
+export const VERSION = '0.22';
 export const TPS = 30, TICK_MS = 1000/TPS, DT = 1/TPS, HALF = 7, MAXD = 6.2, ROUND_T = 60*TPS, WINS = 2;
 // breath: every blow spends it, it comes back while one is not swinging; WHIFF — how much longer a blow that met nothing takes to recover
 export const STA = 100, WHIFF = 4, TIRED = 25;
@@ -10,12 +10,12 @@ export const STA = 100, WHIFF = 4, TIRED = 25;
 export const L = 1, R = 2, U = 4, D = 8, P = 16, K = 32, B = 64, X = 128;
 // The fighters, each of a school of their own: how fast, how tough, how hard the hands (pun), the legs (kik) and the
 // throws (thr) hit, how much a blow at the right moment adds (ctrb), and the signature move on the special button
-// (sig — a number in MOVES) with its pause in seconds.
+// (The signature moves that once sat on the special button were taken out at the owner's word; sig and cd are what is left of them.)
 export const CHARS = [
-  { id: 'grom', name: 'Polvon', style: 'Борец', spd: 2.3, hp: 110, pow: 1.03, pun: 1, kik: 1, thr: 1.4, ctrb: 1, sig: 12, cd: 5, about: 'Борец. Тяжёлый и крепкий, броски больнее. Спец — проход в ноги: блок от него не спасает, спасают шаг назад вовремя или встречный удар.' },
-  { id: 'iskra', name: 'Uchqun', style: 'Кикбоксер', spd: 2.9, hp: 100, pow: 1, pun: 0.97, kik: 1.16, thr: 1, ctrb: 1, sig: 16, cd: 4.5, about: 'Кикбоксер. Самая быстрая, удары ногами сильнее. Спец — двойка ногами: по ноге и сразу в голову.' },
-  { id: 'moroz', name: 'Ayoz', style: 'Боксёр', spd: 2.45, hp: 98, pow: 1, pun: 1.08, kik: 0.92, thr: 1, ctrb: 1, sig: 13, cd: 4.5, about: 'Боксёр. Удары руками сильнее и быстрее «трясут» голову. Спец — тройка: джеб, кросс и хук по корпусу.' },
-  { id: 'ten', name: 'Soya', style: 'Контрудар', spd: 2.7, hp: 95, pow: 1, pun: 1, kik: 1, thr: 1, ctrb: 1.3, sig: 7, cd: 3.5, about: 'Мастер контрудара: удар «в момент» у него ещё больнее. Спец — уход с линии: на миг неуязвим, и следующий удар идёт как контратака.' },
+  { id: 'grom', name: 'Polvon', style: 'Борец', spd: 2.3, hp: 110, pow: 1.03, pun: 1, kik: 1, thr: 1.4, ctrb: 1, sig: 12, cd: 5, about: 'Борец. Тяжёлый и крепкий, бросок (БЛОК + УДАР) у него больнее.' },
+  { id: 'iskra', name: 'Uchqun', style: 'Кикбоксер', spd: 2.9, hp: 100, pow: 1, pun: 0.97, kik: 1.16, thr: 1, ctrb: 1, sig: 16, cd: 4.5, about: 'Кикбоксер. Самая быстрая, удары ногами сильнее.' },
+  { id: 'moroz', name: 'Ayoz', style: 'Боксёр', spd: 2.45, hp: 98, pow: 1, pun: 1.08, kik: 0.92, thr: 1, ctrb: 1, sig: 13, cd: 4.5, about: 'Боксёр. Удары руками сильнее и быстрее «трясут» голову.' },
+  { id: 'ten', name: 'Soya', style: 'Контрудар', spd: 2.7, hp: 95, pow: 1, pun: 1, kik: 1, thr: 1, ctrb: 1.3, sig: 7, cd: 3.5, about: 'Мастер контрудара: удар «в момент» и ответ после уклона у него ещё больнее.' },
 ];
 // states of a fighter
 export const IDLE = 0, JUMP = 1, ATK = 2, HIT = 3, BLK = 4, FALL = 5, LIE = 6, UP = 7, ICE = 8, DIZZY = 9, KO = 10, WIN = 11, DODGE = 12, ROCK = 13;
@@ -116,8 +116,6 @@ function act(S, i, k) {
       S.ev.push([12, f.x, 1.2, i, f.dk, perfect]); }
     // the super, when its bar is full: a pause for effect, then the dash
     else if (press & X && f.en >= 100) { start(f, SUPER); f.en = 0; f.inv = 8; f.hs = 12; o.hs = Math.max(o.hs, 12); S.ev.push([13, f.x, 1.2, i]); }
-    // the special button: the signature move of the fighter's school
-    else if (press & X && f.cd === 0) { start(f, ch.sig); f.cd = Math.round(ch.cd*TPS); if (ch.sig === STEP) { f.inv = 10; f.ctr = 36; f.vx = -f.f*1.6; S.ev.push([12, f.x, 1.2, i, 3]); } }
     // hands: a jab; with "up" — the rear hand; with "down" — a hook to the body; forward — a hook to the head; back — from below;
     // with the guard held — a grab.
     // legs: a kick to the body; with "up" — to the head; with "down" — to the legs; with "back" — the kick with a turn.
@@ -141,7 +139,9 @@ function act(S, i, k) {
     if (--f.stun <= 0) { f.st = IDLE; f.t = 0; f.blk = k & B ? 1 : 0; f.cr = k & D ? 1 : 0; }   // a guard that is still held holds from the first moment
   } else if (f.st === ICE) { if (--f.stun <= 0) { f.st = IDLE; f.t = 0; }
   } else if (f.st === LIE) { if (++f.t >= 16) { f.st = UP; f.t = 0; }
-  } else if (f.st === UP) { if (++f.t >= 8) { f.st = IDLE; f.t = 0; f.inv = 6; }
+  // Getting up is a moment of one's own, not the other's: nothing can touch the one who rises for a little while yet; one who
+  // holds the guard while rising stands up behind it, whole again; one who holds "back" rises with a step away.
+  } else if (f.st === UP) { if (++f.t >= 8) { f.st = IDLE; f.t = 0; f.inv = 12; f.bk = 100; f.bq = 0; f.blk = k & B ? 1 : 0; f.cr = k & D ? 1 : 0; if (k & (toward === R ? L : R)) f.vx = -f.f*3; }
   } else if (f.st === DIZZY || f.st === WIN || f.st === KO || f.st === FALL) f.t++;
   // moving: gravity in the air, friction for one who was shoved
   if (f.y > 0 || f.vy > 0) { f.vy -= GRAV*DT; f.y += f.vy*DT;
@@ -262,6 +262,7 @@ export function bot(S, i, m) {
   const f = S.f[i], o = S.f[1 - i], dx = o.x - f.x, d = Math.abs(dx), toward = dx >= 0 ? R : L, away = dx >= 0 ? L : R, lv = m.lv, r = m.rnd, ch = CHARS[f.c];
   if (S.ph !== PH_FIGHT && S.ph !== PH_FINISH) return 0;
   if (S.ph === PH_FINISH && S.last === i) return d > 0.8 ? toward : (S.tick % 6 < 2 ? K : 0);
+  if (f.st === UP || f.st === LIE) return r() < 0.3 + lv*0.14 ? B : 0;
   if (f.st !== IDLE && f.st !== ATK) { m.hold = 0; return 0; }
   if (m.until > S.tick) return m.hold;
   m.hold = 0;
@@ -272,7 +273,6 @@ export function bot(S, i, m) {
   if (nh >= 0 && d < om.rng + TORSO + (o.mv === TAKE ? 1.6 : 0.35) && f.st === IDLE && r() < sharp) {
     const lvl = levelAt(om, o.t), wait = nh - 3 - o.t;
     if (lvl === 't' && o.mv !== TAKE) { m.hold = away; m.until = S.tick + 4; return m.hold; }
-    if (ch.sig === STEP && f.cd === 0 && f.en < 100 && wait <= 1 && r() < 0.2 + lv*0.1) return X;
     if (!m.slip && !(f.pin & (L | R | D | U)) && f.dl === 0 && wait >= 0 && f.sta > 15 && r() < (lv === 1 ? 0.05 : (lvl === 't' ? 0.2 : f.bk < 35 ? 0.2 : 0.03) + lv*0.14)) { const hand = kindAt(om, o.t) === 'p', q = r(); m.slip = S.tick + Math.max(1, wait + (r() < (lv - 3)*0.3 ? 1 : 0)); m.slipK = lvl === 'l' || lvl === 't' ? away : hand ? (o.mv === UPPER ? (q < 0.7 ? U : away) : q < 0.6 ? U : lvl === 'h' && q < 0.8 ? D : away) : lvl === 'h' ? (q < 0.65 ? D : away) : away; m.until = m.slip; return 0; }
     if (f.bk < 25 && lv > 1) { m.hold = away; m.until = S.tick + 5; return m.hold; }
     if (lvl === 't') { m.hold = away; m.until = S.tick + 5; return m.hold; }
@@ -289,9 +289,7 @@ export function bot(S, i, m) {
   const calm = 16 - lv*2;
   if (f.en >= 100 && f.st === IDLE) { if (d < 2.0 && r() < 0.2) { m.wait = 3; return X; } if (d >= 2.0) return toward; }
   if (d > 2.4) return toward;
-  if (ch.sig === TAKE && f.cd === 0 && d < 2.2 && d > 0.9 && r() < 0.03 + lv*0.012) { m.wait = 5; return X; }
   if (d > 1.0) return toward;
-  if ((ch.sig === TRIO || ch.sig === LOHI) && f.cd === 0 && f.sta > 45 && r() < 0.06 + lv*0.02) { m.wait = 6; return X; }
   m.wait = Math.floor(r()*calm) + 2;
   // where to aim: under or over the guard that is up, at the head that is already shaken, at the legs that are nearly gone;
   // and what reaches: the hands only from close in, the short hooks from closer still
