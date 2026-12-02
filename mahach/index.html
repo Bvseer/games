@@ -46,6 +46,7 @@
   /* the controller: a stick area on the left, four buttons on the right */
   #ctl { position: fixed; left: 0; right: 0; bottom: 0; height: 40%; display: none; z-index: 3; pointer-events: none; }
   #ctl.on { display: block; }
+  #sndBtn { position: absolute; right: 12px; top: 8px; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: rgba(255,255,255,.06); display: flex; align-items: center; justify-content: center; font-size: 17px; cursor: pointer; z-index: 3; pointer-events: auto; }
   #pad.dw { box-shadow: 0 0 0 4px var(--gold); } #pad.pf { box-shadow: 0 0 0 5px #fff, 0 0 22px #fff; }
   #pad { position: absolute; left: 14px; bottom: calc(26px + env(safe-area-inset-bottom)); width: 156px; height: 156px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.1) 0 30%, rgba(255,255,255,.05) 31% 100%); border: 1px solid var(--line); pointer-events: auto; touch-action: none; }
   #pad i { position: absolute; font-style: normal; color: rgba(255,255,255,.4); font-size: 18px; } #pad .u { left: 50%; top: 8px; transform: translateX(-50%); } #pad .d { left: 50%; bottom: 8px; transform: translateX(-50%); } #pad .l { left: 10px; top: 50%; transform: translateY(-50%); } #pad .r { right: 10px; top: 50%; transform: translateY(-50%); }
@@ -57,7 +58,7 @@
   .act small { position: absolute; right: 2px; bottom: 0; min-width: 20px; padding: 1px 5px; border-radius: 7px; background: rgba(8,9,14,.9); border: 1px solid rgba(255,255,255,.3); font: 800 11px system-ui, sans-serif; color: var(--mut); z-index: 1; }
   #bX.sup { border-color: #ffcf3f; background: rgba(255,207,63,.28); box-shadow: 0 0 22px rgba(255,207,63,.75); color: #fff6c8; }
   #bX u { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(8,9,14,.72); text-decoration: none; }
-  @media (orientation: landscape) { #ctl { height: 100%; } #pad, .act { opacity: .8; } }
+  @media (orientation: landscape) { #sndBtn { top: auto; bottom: 8px; right: 50%; transform: translateX(50%); } #ctl { height: 100%; } #pad, .act { opacity: .8; } }
   .keys { color: var(--mut); font-size: 12px; text-align: center; }
   .touch .keys { display: none; }
 </style>
@@ -68,6 +69,7 @@
 <a id="toHub" href="/?menu">‹ Все игры</a>
 <div id="big"></div>
 <div id="ctl">
+  <div id="sndBtn">🔊</div>
   <div id="pad"><i class="u">▲</i><i class="d">▼</i><i class="l">◀</i><i class="r">▶</i><div id="knob"></div></div>
   <div id="acts">
     <div class="act" id="bP">УДАР</div><div class="act" id="bB">БЛОК</div><div class="act" id="bK">НОГА</div>
@@ -82,7 +84,7 @@
   <button class="btn main" id="goSolo">Бой с ботом</button>
   <button class="btn" id="goRandom">Случайный соперник</button>
   <button class="btn" id="goFriend">Бой с другом</button>
-  <div class="chips"><button class="btn sm" id="goTop">Рейтинг</button><button class="btn sm" id="goHelp">Как играть</button></div>
+  <div class="chips"><button class="btn sm" id="goTop">Рейтинг</button><button class="btn sm" id="goSnd">Звук: вкл</button><button class="btn sm" id="goHelp">Как играть</button></div>
 </div>
 
 <div class="scr" id="top">
@@ -121,8 +123,9 @@
     <p><b>Момент.</b> Попал, пока соперник сам бьёт или не успел вернуть руку после промаха, — <b>контрудар</b>: больнее, дольше оглушает и сильнее трясёт голову.</p>
     <p><b>Уклон.</b> Жми, пока соперник бьёт, — в любой момент от начала его удара до попадания; блок при этом отпущен. Ободок круга управления в это время горит жёлтым. <b>«Вверх» — уклон в сторону:</b> пропускает удары руками (в голову и в корпус), и ты остаёшься вплотную. <b>«Вниз» — нырок:</b> под всё, что летит в голову (кроме апперкота). <b>«Назад» — шаг назад:</b> от всего. Уклон стоит немного дыхалки, и два подряд сделать нельзя. Нажал в самый последний момент (ободок белый) — уклон <b>идеальный</b>: соперник открыт ещё дольше, дыхалка возвращается, а ответный удар бьёт вдвое. Соперник после промаха открыт дольше обычного, а твой удар сразу после уклона — <b>контратака</b>.</p>
     <p><b>Дистанция.</b> Удар попадает только там, куда рука или нога действительно дотягивается: руками — почти вплотную, ногами — на шаг дальше. Стоишь дальше — бьёшь воздух и остаёшься открытым.</p>
-    <p><b>Серия.</b> Жми УДАР несколько раз подряд — пойдёт серия: левой, правой, левой, правой, каждый удар прямо из предыдущего. Она продолжается, пока жмёшь и пока хватает дыхалки на следующий удар. С направлением на круге в серию вставляется нужный удар (вверх — кросс, вниз — по корпусу, вперёд — боковой, назад — апперкот), а НОГА серию завершает. Промахи в серии тоже тратят дыхалку, а соперник может уклониться и ответить контратакой.</p>
+    <p><b>Серия.</b> Жми УДАР несколько раз — руки бьют по очереди: левой, правой, левой, правой. Жми НОГА несколько раз — ноги тоже по очереди: правой, левой, правой. Если жмёшь быстро, каждый удар выходит прямо из предыдущего; если по одному — всё равно чередуются, пока между ударами не прошло больше полутора секунд. Серия идёт, пока жмёшь и пока хватает дыхалки на следующий удар. С направлением на круге в серию вставляется нужный удар. Промахи тоже тратят дыхалку, а соперник может уклониться и ответить контратакой.</p>
     <p><b>Упал — вставай с умом.</b> Лежащего и встающего ударить нельзя, и ещё почти полсекунды после подъёма тебя не достать. Держи БЛОК, пока встаёшь, — поднимешься уже в блоке, и он будет целым. Держи «назад» — встанешь с шагом от соперника.</p>
+    <p><b>Звук</b> выключается кнопкой «Звук» в меню или значком 🔊 в углу во время боя; выбор запоминается.</p>
     <p><b>Онлайн.</b> Бой с человеком двигает рейтинг (у всех с 1000); лучших видно в меню по кнопке «Рейтинг». Третий и следующие, кто зайдёт в комнату по ссылке, смотрят бой зрителями.</p>
     <p><b>ДОБЕЙ!</b> В решающем раунде соперник остаётся стоять без сил — успей ударить.</p>
     <p class="keys">Клавиатура: A D W S или стрелки — движение; J — удар, K — нога, L — блок (или Z, X, C).</p>
@@ -130,6 +133,6 @@
   <button class="btn sm" id="helpBack">Назад</button>
 </div>
 <div id="ver"></div>
-<script type="module" src="./game.js?v=0.24"></script>
+<script type="module" src="./game.js?v=0.25"></script>
 </body>
 </html>

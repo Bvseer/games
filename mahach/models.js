@@ -6,7 +6,7 @@
 import * as THREE from '../glubina/lib/three.module.js';
 import { GLTFLoader } from './lib/loaders/GLTFLoader.js';
 import { clone as cloneRig } from './lib/utils/SkeletonUtils.js';
-import * as F from './sim.js?v=0.24';
+import * as F from './sim.js?v=0.25';
 
 export const M = { ready: false, failed: false };
 const BASE = {}, HAIR = {}, CLIPS = { male: {}, female: {} }; let HEAD = null, FIST = null;
@@ -55,7 +55,9 @@ export async function load(path) {
       const up = (b) => !LOWER.has(b), low = (b) => LOWER.has(b);
       make('guard', 'Punch_Jab', null, 0); make('guardUp', 'Punch_Jab', up, 0); make('walkLow', 'Walk_Loop', low); make('crouchLow', 'Crouch_Idle_Loop', low); make('jumpLow', 'Jump_Loop', low); make('down', 'Death01', null, 999); make('pushUp', 'Push_Loop', up, 0);
       // kicks recorded from a living karateka (the CMU motion capture database): everything but the arms, which keep the guard
-      if (HEAD.clips.mc_frontkick && HEAD.clips.mc_roundhouse) { const arms = (b) => ARMS.has(b), rest = (b) => !ARMS.has(b); make('mcFront', 'mc_frontkick', rest); make('mcRound', 'mc_roundhouse', rest); make('guardArms', 'Punch_Jab', arms, 0); M.mocap = true; }
+      if (HEAD.clips.mc_frontkick && HEAD.clips.mc_roundhouse) { const arms = (b) => ARMS.has(b), rest = (b) => !ARMS.has(b); make('mcFront', 'mc_frontkick', rest); make('mcRound', 'mc_roundhouse', rest); make('guardArms', 'Punch_Jab', arms, 0); M.mocap = true;
+        // the same kicks as in a mirror, for the other leg
+        if (HEAD.clips.mc_frontkick_l && HEAD.clips.mc_roundhouse_l) { make('mcFrontL', 'mc_frontkick_l', rest); make('mcRoundL', 'mc_roundhouse_l', rest); M.left = true; } }
       // and blows of the hands from a boxer of the same database, the whole body
       if (HEAD.clips.mc_cross && HEAD.clips.mc_hook && HEAD.clips.mc_upper) { make('mcCross', 'mc_cross'); make('mcHook', 'mc_hook'); make('mcUpper', 'mc_upper'); M.box = true; } }
     M.ready = true;
@@ -97,8 +99,9 @@ function plan(fig, f, tt) {
     // a hook from below, and the way back from it, which the library keeps as a movement of its own
     // (the arm is drawn back in the first half of the wind-up and swung in the rest: the clip itself swings within one of its frames, faster than an arm can)
     // the kick to the body and the kick to the head, as a karateka throws them: the knee comes up, the hip turns over, the leg comes back before it is set down
-    if (M.mocap && f.mv === F.KICK) return [['mcFront', strike(m, C.mcFront, tt, 0.2, 0.45, 0.47, 0.9, null, 0.7)], ['guardArms', 0]];
-    if (M.mocap && f.mv === F.HIGHK) return [['mcRound', strike(m, C.mcRound, tt, 0.12, 0.5, 0.52, 0.9, null, 0.78)], ['guardArms', 0]];
+    const lf = M.left && f.lh === 4;
+    if (M.mocap && f.mv === F.KICK) { const c = lf ? 'mcFrontL' : 'mcFront'; return [[c, strike(m, C[c], tt, 0.2, 0.45, 0.47, 0.9, null, 0.7)], ['guardArms', 0]]; }
+    if (M.mocap && f.mv === F.HIGHK) { const c = lf ? 'mcRoundL' : 'mcRound'; return [[c, strike(m, C[c], tt, 0.12, 0.5, 0.52, 0.9, null, 0.78)], ['guardArms', 0]]; }
     if (M.mocap && f.mv === F.LOHI && ahead(tt) >= 10) return [['mcRound', strike(F.MOVES[F.HIGHK], C.mcRound, tt - 9, 0.12, 0.5, 0.52, 0.9, null, 0.78)], ['guardArms', 0]];
     if (M.box && (f.mv === F.CROSS || f.mv === F.HOOKH || f.mv === F.UPPER)) { const c = f.mv === F.CROSS ? 'mcCross' : f.mv === F.HOOKH ? 'mcHook' : 'mcUpper'; return [[c, strike(m, C[c], tt, 0.15, 0.47, 0.5, 1, null, 0.92)]]; }
     if (f.mv === F.CROSS || f.mv === F.UPPER) return [['Punch_Cross', strike(m, C.Punch_Cross, tt, 0.14, 0.3, 0.5)]];
@@ -201,9 +204,10 @@ export function pose(fig, f, x, y, tt, dt, time, idx) {
   fig.root.updateMatrixWorld(true);
   // 2. what the library does not have, led by hand over it.
   // Kicks: the leg nearer the viewer, beat by beat, over the fighting stance
-  if (kicking) { fig.leg = K.w; fig.kth = (fig.kth || new THREE.Vector3()).copy(K.th); fig.ksh = (fig.ksh || new THREE.Vector3()).copy(K.sh); fig.kback = K.back; fig.kside = K.side; } else fig.leg += (0 - fig.leg)*Math.min(1, dt*10);
-  if (fig.leg > 0.02 && fig.kth) { aim(fig, B.thigh_r, B.calf_r, fig.kth, fig.leg); aim(fig, B.calf_r, B.foot_r, fig.ksh, fig.leg);
-    if (fig.kback || fig.kside) { B.spine_01.rotateX(-fig.kback*fig.leg); B.spine_01.rotateZ(SIDE*fig.kside*fig.leg); B.spine_01.updateMatrixWorld(true); } }
+  if (kicking) { fig.kleft = f.lh === 4; fig.leg = K.w; fig.kth = (fig.kth || new THREE.Vector3()).copy(K.th); fig.ksh = (fig.ksh || new THREE.Vector3()).copy(K.sh); fig.kback = K.back; fig.kside = K.side; } else fig.leg += (0 - fig.leg)*Math.min(1, dt*10);
+  // (the other leg: the same lines as in a mirror)
+  if (fig.leg > 0.02 && fig.kth) { const sd = fig.kleft ? 'l' : 'r', mx = fig.kleft ? -1 : 1; fig.kth.x *= mx; fig.ksh.x *= mx; aim(fig, B['thigh_' + sd], B['calf_' + sd], fig.kth, fig.leg); aim(fig, B['calf_' + sd], B['foot_' + sd], fig.ksh, fig.leg); fig.kth.x *= mx; fig.ksh.x *= mx;
+    if (fig.kback || fig.kside) { B.spine_01.rotateX(-fig.kback*fig.leg); B.spine_01.rotateZ(mx*SIDE*fig.kside*fig.leg); B.spine_01.updateMatrixWorld(true); } }
   // a dodge: leaning far back out of reach, or weaving down and to the side under the blow
   const slip = f.st === F.DODGE ? (f.dk === 2 ? 2 : f.dk === 4 ? 4 : 1) : m && f.mv === F.STEP ? 4 : 0; if (slip && !fig.slipOn) fig.slipSide = -(fig.slipSide || 1); fig.slipOn = !!slip; fig.slip = (fig.slip || 0) + ((slip ? 1 : 0) - (fig.slip || 0))*Math.min(1, dt*16); if (slip) fig.slipK = slip;
   // (to the side: the trunk tips over from the hips, now to one side, now to the other, the head carried off the line and kept level)

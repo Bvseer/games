@@ -33,15 +33,16 @@ function rig() { const g = JSON.parse(fs.readFileSync(OUT + 'male.gltf', 'utf8')
 // ---- carrying a stretch of a recording over ----
 // from, to — frames of the recording; face — the frame at which the fighter's line to the opponent is taken (by the hips),
 // or { hand, at }: the line from the chest to that hand at that frame (where a blow of the hand lands)
-export function carry(B, T, HEAD, from, to, face) { const idx = {}; B.J.forEach((j, n) => { if (!j.isEnd && !(j.name in idx)) idx[j.name] = n; }); const step = Math.round(1/B.dt/HEAD.fps), rest = frameOf({ ...B, data: new Float32Array(B.chans) }, 0);
+// mirror — the same movement as in a mirror: what the right leg did the left one does
+export function carry(B, T, HEAD, from, to, face, mirror) { const mb = (b) => !mirror ? b : /_l$/.test(b) ? b.slice(0, -1) + 'r' : /_r$/.test(b) ? b.slice(0, -1) + 'l' : b, mq = (q) => mirror ? [q[0], -q[1], -q[2], q[3]] : q, mv = (v) => mirror ? [-v[0], v[1], v[2]] : v; const idx = {}; B.J.forEach((j, n) => { if (!j.isEnd && !(j.name in idx)) idx[j.name] = n; }); const step = Math.round(1/B.dt/HEAD.fps), rest = frameOf({ ...B, data: new Float32Array(B.chans) }, 0);
   // the line the hips face on the ground at the chosen frame is turned to straight ahead
-  const fz = frameOf(B, typeof face === 'object' ? face.at : face), fwd = typeof face === 'object' ? sub(fz.P[idx[face.hand + 'Hand']], fz.P[idx.Spine1]) : qrot(fz.R[idx.Hips], [0, 0, 1]), yaw = Math.atan2(fwd[0], fwd[2]), H = qax(1, -yaw*180/Math.PI);
+  const fz = frameOf(B, typeof face === 'object' ? face.at : face), fwd = mv(typeof face === 'object' ? sub(fz.P[idx[face.hand + 'Hand']], fz.P[idx.Spine1]) : qrot(fz.R[idx.Hips], [0, 0, 1])), yaw = Math.atan2(fwd[0], fwd[2]), H = qax(1, -yaw*180/Math.PI);
   const srcLeg = Math.hypot(...sub(rest.P[idx.LeftLeg], rest.P[idx.LeftUpLeg])) + Math.hypot(...sub(rest.P[idx.LeftFoot], rest.P[idx.LeftLeg])), tgtLeg = Math.hypot(...sub(T.W.calf_l.p, T.W.thigh_l.p)) + Math.hypot(...sub(T.W.foot_l.p, T.W.calf_l.p)), k = tgtLeg/srcLeg;
   let stand = 0; for (let f = from; f <= to; f += step) stand = Math.max(stand, frameOf(B, f).P[idx.Hips][1]);
-  const A = {}; for (const b of HEAD.bones) { const nx = NEXT[b]; A[b] = nx ? qfrom(norm(sub(T.W[nx].p, T.W[b].p)), norm(sub(rest.P[idx[MAP[nx]]], rest.P[idx[MAP[b]]]))) : [0, 0, 0, 1]; }
+  const A = {}; for (const b of HEAD.bones) { const nx = NEXT[b]; A[b] = nx ? qfrom(norm(sub(T.W[nx].p, T.W[b].p)), norm(mv(sub(rest.P[idx[MAP[mb(nx)]]], rest.P[idx[MAP[mb(b)]]])))) : [0, 0, 0, 1]; }
   const pos = [], quat = [];
   for (let f = from; f <= to; f += step) { const fr = frameOf(B, f), world = {};
-    for (const b of HEAD.bones) world[b] = qmul(H, qmul(fr.R[idx[MAP[b]]], qmul(A[b], T.W[b].q)));
+    for (const b of HEAD.bones) world[b] = qmul(H, qmul(mq(fr.R[idx[MAP[mb(b)]]]), qmul(A[b], T.W[b].q)));
     for (const b of HEAD.bones) { const p = T.par[b], pw = HEAD.bones.includes(p) ? world[p] : T.W[p].q; let q = qmul(qinv(pw), world[b]); if (q[3] < 0) q = q.map((x) => -x); quat.push(...q.map((x) => Math.round(Math.max(-1, Math.min(1, x))*32767))); }
     pos.push(0, 0, T.W.pelvis.lp[2] + (fr.P[idx.Hips][1] - stand)*k*HEAD.restK); }
   return { pos, quat, keys: pos.length/3 }; }
@@ -68,6 +69,6 @@ if (show) { const B = bvh(fs.readFileSync(DIR + '/' + process.argv[4], 'utf8')),
   // how far each foot and each hand is from the hips along the ground, frame by frame (every 12th): where the blows are
   const line = (a) => { const o = []; for (let f = 0; f < B.frames; f += 12) { const fr = frameOf(B, f), d = sub(fr.P[idx[a]], fr.P[idx.Hips]); o.push(Math.round(Math.hypot(d[0], d[2]))); } return o.join(' '); };
   for (const a of (process.argv[5] || 'LeftFoot,RightFoot').split(',')) console.log(a, line(a)); process.exit(0); }
-for (const c of CUTS) { const B = bvh(fs.readFileSync(DIR + '/' + c.file, 'utf8')), r = carry(B, T, HEAD, c.from, c.to, c.face == null ? c.from : c.face); HEAD.clips[c.name] = { at: pos.length/3, keys: r.keys }; pos.push(...r.pos); quat.push(...r.quat); console.log(c.name, r.keys, 'keys'); }
+for (const c of CUTS) { const B = bvh(fs.readFileSync(DIR + '/' + c.file, 'utf8')), r = carry(B, T, HEAD, c.from, c.to, c.face == null ? c.from : c.face, !!c.mirror); HEAD.clips[c.name] = { at: pos.length/3, keys: r.keys }; pos.push(...r.pos); quat.push(...r.quat); console.log(c.name, r.keys, 'keys'); }
 delete HEAD.restK; HEAD.posBytes = pos.length*4; const hj = Buffer.from(JSON.stringify(HEAD)), pad = (4 - (hj.length % 4)) % 4, head = Buffer.concat([hj, Buffer.alloc(pad, 32)]), len = Buffer.alloc(4); len.writeUInt32LE(head.length);
 fs.writeFileSync(OUT + 'moves.bin', Buffer.concat([len, head, Buffer.from(new Float32Array(pos).buffer), Buffer.from(new Int16Array(quat).buffer)])); console.log('moves.bin', fs.statSync(OUT + 'moves.bin').size, 'bytes,', Object.keys(HEAD.clips).length, 'clips');

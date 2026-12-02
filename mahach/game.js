@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.24';
+import * as F from './sim.js?v=0.25';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.24';
-import * as MD from './models.js?v=0.24';
+import { sculpt, figure, bend, R } from './body.js?v=0.25';
+import * as MD from './models.js?v=0.25';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -216,7 +216,7 @@ const shot = (() => { const sc = new THREE.Scene(), cm = new THREE.PerspectiveCa
 // slap of skin or glove on top, and air moved. So every sound is put together from short bursts of noise through a
 // filter (the slap, the swish, the breath out) and a low thump that dies at once; the only thing that rings is the bell.
 let AC = null, OUT = null, NOISE = null, CROWD = null;
-function wire(a) { const c = a.createDynamicsCompressor(), g = a.createGain(); c.threshold.value = -14; c.knee.value = 10; c.ratio.value = 6; c.attack.value = 0.002; c.release.value = 0.12; g.gain.value = 0.9; g.connect(c); c.connect(a.destination); OUT = g;
+function wire(a) { const c = a.createDynamicsCompressor(), g = a.createGain(); c.threshold.value = -14; c.knee.value = 10; c.ratio.value = 6; c.attack.value = 0.002; c.release.value = 0.12; g.gain.value = store.get('mh_mute') === '1' ? 0 : 0.9; g.connect(c); c.connect(a.destination); OUT = g;
   NOISE = a.createBuffer(1, a.sampleRate, a.sampleRate); const d = NOISE.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random()*2 - 1; }
 // the hall: the same noise, looped, through three bands a crowd of voices fills, swelling and sinking a little by itself
 function murmur(a) { const n = a.createBufferSource(), am = a.createGain(), g = a.createGain(), f = a.createBiquadFilter(); n.buffer = NOISE; n.loop = true; f.type = 'lowpass'; f.frequency.value = 520; f.Q.value = 0.3; am.gain.value = 0.7; g.gain.value = 0.0001;
@@ -440,6 +440,10 @@ function toastOut(why) { netBye(); MODE = 'menu'; show('menu'); big('<small>' + 
 function roomDraw() { for (let i = 0; i < 2; i++) { const p = NET.pl[i], el = $('seat' + i); el.className = 'seat' + (i === NET.seat && p ? ' me' : ''); el.innerHTML = p ? '<b>' + p.name.replace(/[<>&]/g, '') + '</b><i>' + F.CHARS[p.c].name + '</i><u>' + (p.ready ? 'готов' : '') + '</u>' : '<i>ждём соперника…</i>'; }
   const me = NET.pl[NET.seat], eye = NET.seat < 0; $('ready').textContent = me && me.ready ? 'Не готов' : 'Готов'; $('ready').style.display = eye || (NET.queue && !NET.hadFight) ? 'none' : ''; $('invite').style.display = NET.queue ? 'none' : ''; $('pick2').style.display = eye ? 'none' : '';
   $('roomNote').textContent = (eye ? 'Ты зритель: бой покажут, как только бойцы будут готовы. ' : '') + (NET.eyes ? 'Зрителей: ' + NET.eyes : ''); }
+// sound on and off: remembered, in the menu and by a small button during a fight
+const sndDraw = () => { const off = store.get('mh_mute') === '1'; $('goSnd').textContent = off ? 'Звук: выкл' : 'Звук: вкл'; $('sndBtn').textContent = off ? '🔇' : '🔊'; };
+const sndFlip = () => { const off = store.get('mh_mute') !== '1'; store.set('mh_mute', off ? '1' : '0'); if (OUT && AC) OUT.gain.setValueAtTime(off ? 0 : 0.9, AC.currentTime); sndDraw(); };
+$('goSnd').onclick = sndFlip; $('sndBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); sndFlip(); }); sndDraw();
 $('goTop').onclick = () => { $('topList').textContent = 'загружаю…'; show('top'); fetch(API + '/ftop').then((r) => r.json()).then((j) => { const t = (j && j.top) || []; $('topList').innerHTML = t.length ? t.map((u, i) => '<div><b>' + (i + 1) + '</b>' + String(u.name).replace(/[<>&]/g, '') + '<i>' + u.elo + ' · ' + u.w + '/' + u.l + '</i></div>').join('') : 'Пока никто не дрался с человеком. Будь первым.'; }).catch(() => { $('topList').textContent = 'Не получилось загрузить.'; }); };
 $('topBack').onclick = () => show('menu');
 $('ready').onclick = () => { const me = NET.pl[NET.seat]; netSend({ t: 'ready', v: !(me && me.ready) }); };
