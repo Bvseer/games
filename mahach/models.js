@@ -6,7 +6,7 @@
 import * as THREE from '../glubina/lib/three.module.js';
 import { GLTFLoader } from './lib/loaders/GLTFLoader.js';
 import { clone as cloneRig } from './lib/utils/SkeletonUtils.js';
-import * as F from './sim.js?v=0.25';
+import * as F from './sim.js?v=0.26';
 
 export const M = { ready: false, failed: false };
 const BASE = {}, HAIR = {}, CLIPS = { male: {}, female: {} }; let HEAD = null, FIST = null;
@@ -55,11 +55,17 @@ export async function load(path) {
       const up = (b) => !LOWER.has(b), low = (b) => LOWER.has(b);
       make('guard', 'Punch_Jab', null, 0); make('guardUp', 'Punch_Jab', up, 0); make('walkLow', 'Walk_Loop', low); make('crouchLow', 'Crouch_Idle_Loop', low); make('jumpLow', 'Jump_Loop', low); make('down', 'Death01', null, 999); make('pushUp', 'Push_Loop', up, 0);
       // kicks recorded from a living karateka (the CMU motion capture database): everything but the arms, which keep the guard
-      if (HEAD.clips.mc_frontkick && HEAD.clips.mc_roundhouse) { const arms = (b) => ARMS.has(b), rest = (b) => !ARMS.has(b); make('mcFront', 'mc_frontkick', rest); make('mcRound', 'mc_roundhouse', rest); make('guardArms', 'Punch_Jab', arms, 0); M.mocap = true;
-        // the same kicks as in a mirror, for the other leg
-        if (HEAD.clips.mc_frontkick_l && HEAD.clips.mc_roundhouse_l) { make('mcFrontL', 'mc_frontkick_l', rest); make('mcRoundL', 'mc_roundhouse_l', rest); M.left = true; } }
+      if (HEAD.clips.mc_frontkick && HEAD.clips.mc_roundhouse) { const arms = (b) => ARMS.has(b), rest = (b) => !ARMS.has(b); make('mcFront', 'mc_frontkick', rest); make('mcRound', 'mc_roundhouse', rest); make('guardArms', 'Punch_Jab', arms, 0); M.mocap = true; }
       // and blows of the hands from a boxer of the same database, the whole body
-      if (HEAD.clips.mc_cross && HEAD.clips.mc_hook && HEAD.clips.mc_upper) { make('mcCross', 'mc_cross'); make('mcHook', 'mc_hook'); make('mcUpper', 'mc_upper'); M.box = true; } }
+      // And blows of the hands from a boxer of the same database — from the waist up only. The legs and the hips stay in the
+      // fighter's own stance all through (a fighter does not change stance from blow to blow), and the chest is set on them
+      // turned exactly as the boxer's was, so the fist still goes where his went.
+      if (HEAD.clips.mc_cross && HEAD.clips.mc_hook && HEAD.clips.mc_upper) { const bi = (n) => HEAD.bones.indexOf(n), Q = (c, i, b) => { const a = ((c.at + i)*nb + bi(b))*4; return new THREE.Quaternion(quat[a]/32767, quat[a + 1]/32767, quat[a + 2]/32767, quat[a + 3]/32767).normalize(); };
+        const g = HEAD.clips.Punch_Jab, hips = Q(g, 0, 'pelvis').multiply(Q(g, 0, 'spine_01')).invert();
+        const top = (name, src) => { const c = HEAD.clips[src], n = c.keys, times = new Float32Array(n), tracks = []; for (let i = 0; i < n; i++) times[i] = i/HEAD.fps;
+          HEAD.bones.forEach((b, k) => { if (LOWER.has(b)) return; const v = new Float32Array(n*4); for (let i = 0; i < n; i++) { const q = b === 'spine_02' ? hips.clone().multiply(Q(c, i, 'pelvis').multiply(Q(c, i, 'spine_01')).multiply(Q(c, i, 'spine_02'))) : Q(c, i, b); v[i*4] = q.x; v[i*4 + 1] = q.y; v[i*4 + 2] = q.z; v[i*4 + 3] = q.w; } tracks.push(new THREE.QuaternionKeyframeTrack(b + '.quaternion', times, v)); });
+          CLIPS[kind][name] = new THREE.AnimationClip(name, -1, tracks); };
+        top('mcCross', 'mc_cross'); top('mcHook', 'mc_hook'); top('mcUpper', 'mc_upper'); make('guardLow', 'Punch_Jab', low, 0); M.box = true; } }
     M.ready = true;
   } catch (e) { M.failed = true; console.warn('models', e); }
   return M.ready;
@@ -99,11 +105,13 @@ function plan(fig, f, tt) {
     // a hook from below, and the way back from it, which the library keeps as a movement of its own
     // (the arm is drawn back in the first half of the wind-up and swung in the rest: the clip itself swings within one of its frames, faster than an arm can)
     // the kick to the body and the kick to the head, as a karateka throws them: the knee comes up, the hip turns over, the leg comes back before it is set down
-    const lf = M.left && f.lh === 4;
-    if (M.mocap && f.mv === F.KICK) { const c = lf ? 'mcFrontL' : 'mcFront'; return [[c, strike(m, C[c], tt, 0.2, 0.45, 0.47, 0.9, null, 0.7)], ['guardArms', 0]]; }
-    if (M.mocap && f.mv === F.HIGHK) { const c = lf ? 'mcRoundL' : 'mcRound'; return [[c, strike(m, C[c], tt, 0.12, 0.5, 0.52, 0.9, null, 0.78)], ['guardArms', 0]]; }
+    // (The recorded kicks are thrown with the rear leg. A kick with the front leg is led by hand over the stance instead — see
+    // pose — so that the stance stays what it is: a fighter does not turn into a left-hander for one kick.)
+    const rear = f.lh !== 4;
+    if (M.mocap && rear && f.mv === F.KICK) return [['mcFront', strike(m, C.mcFront, tt, 0.2, 0.45, 0.47, 0.9, null, 0.7)], ['guardArms', 0]];
+    if (M.mocap && rear && f.mv === F.HIGHK) return [['mcRound', strike(m, C.mcRound, tt, 0.12, 0.5, 0.52, 0.9, null, 0.78)], ['guardArms', 0]];
     if (M.mocap && f.mv === F.LOHI && ahead(tt) >= 10) return [['mcRound', strike(F.MOVES[F.HIGHK], C.mcRound, tt - 9, 0.12, 0.5, 0.52, 0.9, null, 0.78)], ['guardArms', 0]];
-    if (M.box && (f.mv === F.CROSS || f.mv === F.HOOKH || f.mv === F.UPPER)) { const c = f.mv === F.CROSS ? 'mcCross' : f.mv === F.HOOKH ? 'mcHook' : 'mcUpper'; return [[c, strike(m, C[c], tt, 0.15, 0.47, 0.5, 1, null, 0.92)]]; }
+    if (M.box && (f.mv === F.CROSS || f.mv === F.HOOKH || f.mv === F.UPPER)) { const c = f.mv === F.CROSS ? 'mcCross' : f.mv === F.HOOKH ? 'mcHook' : 'mcUpper'; return [[c, strike(m, C[c], tt, 0.15, 0.47, 0.5, 1, null, 0.92)], ['guardLow', 0]]; }
     if (f.mv === F.CROSS || f.mv === F.UPPER) return [['Punch_Cross', strike(m, C.Punch_Cross, tt, 0.14, 0.3, 0.5)]];
     if (f.mv === F.HOOKH) return [['Punch_Jab', strike(m, C.Punch_Jab, tt, 0.13, 0.25, 0.42)]];
     if (f.mv === F.HOOK) { const at = strike(m, C.Melee_Hook, tt, 0, 0.6, 0.6, 1, (u) => u < 0.45 ? u/0.45*0.833 : 0.833 + (u - 0.45)/0.55*0.167), over = (ahead(tt) - m.su - m.ac*0.6)/F.TPS - C.Melee_Hook.duration*0.38; return over > 0 ? [['Melee_Hook_Rec', Math.min(C.Melee_Hook_Rec.duration*0.98, over)]] : [['Melee_Hook', at]]; }
@@ -186,7 +194,7 @@ export function pose(fig, f, x, y, tt, dt, time, idx) {
   const moved = fig.lastX == null || Math.abs(x - fig.lastX) > 0.6 ? 0 : (x - fig.lastX)*f.f; fig.lastX = x; fig.walk += moved/STRIDE;
   // where it stands, which way it looks: side on, the chest opened a little to the viewer while it is not striking
   const loose = f.st === F.IDLE || f.st === F.JUMP || f.st === F.BLK || f.st === F.WIN || f.st === F.DIZZY; fig.yaw += ((f.st === F.WIN ? 28 : loose ? 62 : f.st === F.LIE || f.st === F.KO || f.st === F.FALL || f.st === F.UP ? 90 : 78) - fig.yaw)*Math.min(1, dt*9);
-  const m = f.st === F.ATK ? F.MOVES[f.mv] : null, sup = !!m && f.mv === F.SUPER && ahead(tt) >= m.su + 11, kicking = sup || (!!m && ((f.mv === F.KICK && !M.mocap) || f.mv === F.AIRK || f.mv === F.SPIN || f.mv === F.LOWK || (f.mv === F.HIGHK && !M.mocap) || (f.mv === F.LOHI && !(M.mocap && ahead(tt) >= 10)))); if (sup) kickAt(F.SPIN, (ahead(tt) - m.su - 11)*1.3, F.MOVES[F.SPIN]); else if (kicking && f.mv === F.LOHI) { const t = ahead(tt); if (t < 10) kickAt(F.LOWK, t, F.MOVES[F.LOWK]); else kickAt(F.HIGHK, t - 9, F.MOVES[F.HIGHK]); } else if (kicking) kickAt(f.mv, ahead(tt), m); else { K.w = 0; K.turn = 0; }
+  const m = f.st === F.ATK ? F.MOVES[f.mv] : null, sup = !!m && f.mv === F.SUPER && ahead(tt) >= m.su + 11, kicking = sup || (!!m && ((f.mv === F.KICK && (!M.mocap || f.lh === 4)) || f.mv === F.AIRK || f.mv === F.SPIN || f.mv === F.LOWK || (f.mv === F.HIGHK && (!M.mocap || f.lh === 4)) || (f.mv === F.LOHI && !(M.mocap && ahead(tt) >= 10)))); if (sup) kickAt(F.SPIN, (ahead(tt) - m.su - 11)*1.3, F.MOVES[F.SPIN]); else if (kicking && f.mv === F.LOHI) { const t = ahead(tt); if (t < 10) kickAt(F.LOWK, t, F.MOVES[F.LOWK]); else kickAt(F.HIGHK, t - 9, F.MOVES[F.HIGHK]); } else if (kicking) kickAt(f.mv, ahead(tt), m); else { K.w = 0; K.turn = 0; }
   fig.turn.rotation.y = (fig.yaw - K.turn)*Math.PI/180; fig.root.position.set(x, y, idx ? -0.1 : 0.1); fig.root.scale.set(f.f, 1, 1);
   fig.root.visible = !f.gone && !(f.inv > 0 && f.st !== F.LIE && Math.floor(time*20) % 2 === 0);
   fig.flash = Math.max(0, fig.flash - dt*5); for (const mt of fig.mats) if (mt.emissive && !mt.emissiveMap) mt.emissive.setScalar(fig.flash*0.5);

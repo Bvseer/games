@@ -2,7 +2,7 @@
 // for a fight against a bot, and in the page during an online fight to show the present before the server confirms it.
 // Nothing here knows about drawing, sockets or time: a fight is a state and step(state, input of one, input of the other).
 // Everything is counted in ticks, thirty to a second, and only with plain arithmetic, so every device gets the same result.
-export const VERSION = '0.25';
+export const VERSION = '0.26';
 export const TPS = 30, TICK_MS = 1000/TPS, DT = 1/TPS, HALF = 7, MAXD = 6.2, ROUND_T = 90*TPS, WINS = 2;
 // breath: every blow spends it, it comes back while one is not swinging; WHIFF — how much longer a blow that met nothing takes to recover
 export const STA = 100, WHIFF = 4, TIRED = 25;
@@ -41,15 +41,15 @@ export const MOVES = [null,
   // the super: a dash and three blows in a row (jab, cross, a kick with a turn); the last one knocks down
   { n: 'super', su: 6, ac: 24, rc: 16, dmg: 8, rng: 0.9, lvl: 'm', hs: 18, bs: 13, push: 1, stop: 4, multi: [1, 9, 22], dm: [8, 9, 17], lv: ['h', 'h', 'm'], kn: ['p', 'p', 'k'], last: [3.6, 5.6], sta: 0 },
   // up + punch: the rear hand, slower than a jab and much harder; up + kick: a kick to the head, the hardest single blow
-  { n: 'cross', su: 8, ac: 2, rc: 13, dmg: 11, rng: 0.92, step: 1.6, lvl: 'h', hs: 17, bs: 10, push: 3, stop: 3, sta: 11, kind: 'p' },
+  { n: 'cross', su: 8, ac: 2, rc: 13, dmg: 11, rng: 0.78, step: 1.6, lvl: 'h', hs: 17, bs: 10, push: 3, stop: 3, sta: 11, kind: 'p' },
   { n: 'highk', su: 12, ac: 3, rc: 16, dmg: 16, rng: 0.86, step: 1.2, lvl: 'h', hs: 20, bs: 12, push: 3, stop: 5, sta: 17, kind: 'k' },
   // the signatures: the wrestler's shot at the legs (a grab at the end of a low dash), the boxer's three, the kickboxer's low-high
   { n: 'take', su: 10, ac: 3, rc: 16, dmg: 12, rng: 0.6, lvl: 't', hs: 0, bs: 0, push: 0, stop: 4, kd: [2.6, 4.5], sta: 16 },
   { n: 'trio', su: 5, ac: 21, rc: 14, dmg: 8, rng: 0.85, lvl: 'h', hs: 16, bs: 11, push: 1, stop: 2, multi: [1, 9, 20], dm: [5, 9, 11], lv: ['h', 'h', 'm'], sta: 22, kind: 'p' },
   // toward + punch: the lead hand round the side of a guard, short and heavy; back + punch: a blow from below with the rear hand,
   // short too — and the one blow a duck does not go under: one who ducks into it takes half as much again
-  { n: 'hookh', su: 7, ac: 2, rc: 13, dmg: 10, rng: 0.56, step: 1.0, lvl: 'h', hs: 17, bs: 10, push: 2.4, stop: 3, sta: 11, kind: 'p' },
-  { n: 'upper', su: 8, ac: 2, rc: 15, dmg: 13, rng: 0.55, step: 1.0, lvl: 'h', hs: 18, bs: 10, push: 2, stop: 4, sta: 13, kind: 'p' },
+  { n: 'hookh', su: 7, ac: 2, rc: 13, dmg: 10, rng: 0.52, step: 1.0, lvl: 'h', hs: 17, bs: 10, push: 2.4, stop: 3, sta: 11, kind: 'p' },
+  { n: 'upper', su: 8, ac: 2, rc: 15, dmg: 13, rng: 0.5, step: 1.0, lvl: 'h', hs: 18, bs: 10, push: 2, stop: 4, sta: 13, kind: 'p' },
   { n: 'lohi', su: 7, ac: 15, rc: 16, dmg: 8, rng: 0.8, lvl: 'l', hs: 16, bs: 11, push: 1.5, stop: 3, multi: [1, 14], dm: [6, 14], lv: ['l', 'h'], sta: 22, kind: 'k' },
 ];
 export const JAB = 1, KICK = 2, HOOK = 3, LOWK = 4, AIRK = 5, THROW = 6, STEP = 7, SPIN = 8, SUPER = 9, CROSS = 10, HIGHK = 11, TAKE = 12, TRIO = 13, HOOKH = 14, UPPER = 15, LOHI = 16;
@@ -305,7 +305,7 @@ export function bot(S, i, m) {
   m.wait = Math.floor(r()*calm) + 2;
   // where to aim: under or over the guard that is up, at the head that is already shaken, at the legs that are nearly gone;
   // and what reaches: the hands only from close in, the short hooks from closer still
-  const q = r(), think = r() < 0.2 + lv*0.15, hands = d < 0.84, tight = d < 0.7, low = d < 0.8;
+  const q = r(), think = r() < 0.2 + lv*0.15, hands = d < 0.84, tight = d < 0.66, low = d < 0.8;
   if (!hands && d > 0.98) return toward;
   if (think && o.blk) { if (o.cr) return hands ? (q < 0.5 ? P : U | P) : U | K; return tight && q > 0.6 ? B | P : low ? D | K : toward; }
   if (think && (o.cr || (o.st === DODGE && o.dk === 2)) && tight) return away | P;
