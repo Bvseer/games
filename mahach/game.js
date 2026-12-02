@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.6';
+import * as F from './sim.js?v=0.7';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.6';
-import * as MD from './models.js?v=0.6';
+import { sculpt, figure, bend, R } from './body.js?v=0.7';
+import * as MD from './models.js?v=0.7';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -156,10 +156,46 @@ const shot = (() => { const sc = new THREE.Scene(), cm = new THREE.PerspectiveCa
     x.putImageData(im, 0, 0); }; })();
 
 // ---- sound: a few bursts made on the spot ----------------------------------------
-let AC = null; const audio = () => { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (AC && AC.state === 'suspended') AC.resume(); return AC; };
-function thud(freq, dur, vol, noise) { const a = audio(); if (!a) return; const t = a.currentTime, gn = a.createGain(); gn.gain.setValueAtTime(vol, t); gn.gain.exponentialRampToValueAtTime(0.001, t + dur); gn.connect(a.destination);
-  if (noise) { const b = a.createBuffer(1, Math.floor(a.sampleRate*dur), a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random()*2 - 1)*(1 - i/d.length); const s = a.createBufferSource(), f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = freq; s.buffer = b; s.connect(f); f.connect(gn); s.start(t); }
-  else { const o = a.createOscillator(); o.type = 'square'; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(Math.max(30, freq*0.35), t + dur); o.connect(gn); o.start(t); o.stop(t + dur); } }
+// ---- sound ----------------------------------------------------------------------
+// Nothing here is a recording and nothing is a tone that slides ("pew"): a blow in life is a dull knock of the body, a
+// slap of skin or glove on top, and air moved. So every sound is put together from short bursts of noise through a
+// filter (the slap, the swish, the breath out) and a low thump that dies at once; the only thing that rings is the bell.
+let AC = null, OUT = null, NOISE = null;
+function wire(a) { const c = a.createDynamicsCompressor(), g = a.createGain(); c.threshold.value = -14; c.knee.value = 10; c.ratio.value = 6; c.attack.value = 0.002; c.release.value = 0.12; g.gain.value = 0.9; g.connect(c); c.connect(a.destination); OUT = g;
+  NOISE = a.createBuffer(1, a.sampleRate, a.sampleRate); const d = NOISE.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random()*2 - 1; }
+const audio = () => { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); wire(AC); } catch (e) {} } if (AC && AC.state === 'suspended' && AC.destination.maxChannelCount && !AC.startRendering) AC.resume(); return AC; };
+// noise through a filter that slides from f0 to f1: kind of filter, how narrow, how long, how loud, when, how slowly it swells
+function hiss(kind, f0, f1, q, dur, vol, at, rise) { const a = audio(); if (!a) return; const t = a.currentTime + (at || 0), n = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+  n.buffer = NOISE; f.type = kind; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + (rise || 0.003)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); n.connect(f); f.connect(g); g.connect(OUT); n.start(t, Math.random()*(1 - Math.min(0.95, dur)), dur + 0.02); }
+// the thump under a blow: a low, round push that drops and is gone
+function boom(f0, f1, dur, vol, at) { const a = audio(); if (!a) return; const t = a.currentTime + (at || 0), o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur*0.7);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(OUT); o.start(t); o.stop(t + dur + 0.02); }
+// the bell of the ring
+function bell(vol, at) { const a = audio(); if (!a) return; const t = a.currentTime + (at || 0); hiss('bandpass', 3200, 2400, 1, 0.02, vol*0.5, at);
+  [[1, 1, 1.3], [2.0, 0.45, 0.9], [2.76, 0.55, 0.7], [4.07, 0.25, 0.45], [5.4, 0.15, 0.3]].forEach(([k, v, d]) => { const o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.value = 830*k; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol*v*0.4, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g); g.connect(OUT); o.start(t); o.stop(t + d + 0.02); }); }
+const SND = {
+  // a blow that landed: where (to the head — a sharp smack, to the body — a deep knock, to the legs — a slap), heavy or not, at the right moment or not
+  // (A phone's speaker gives almost nothing below three hundred hertz, so the knock is carried by the middle: a short dull
+  // knock and a wide slap of noise there, with the deep thump under them for headphones and bigger speakers.)
+  hit(y, heavy, bonus) { const v = heavy ? 1.25 : 1;
+    if (y > 1.25) { boom(190, 60, 0.13, 0.45*v); boom(430, 190, 0.055, 0.5*v); hiss('bandpass', 750, 380, 0.9, 0.09, 3*v); hiss('bandpass', 2600, 1200, 0.8, 0.04, 1.6*v); }
+    else if (y > 0.6) { boom(140, 45, 0.18, 0.4*v); boom(320, 130, 0.075, 0.7*v); hiss('bandpass', 700, 300, 0.7, 0.12, 4*v); hiss('bandpass', 1800, 800, 0.8, 0.03, 1.2*v); }
+    else { boom(160, 70, 0.1, 0.3*v); hiss('bandpass', 1500, 600, 1, 0.06, 2.4*v); hiss('bandpass', 500, 300, 1, 0.05, 1.5*v); }
+    if (heavy) { boom(90, 35, 0.32, 0.4); hiss('bandpass', 600, 220, 0.6, 0.25, 3); }
+    if (bonus) hiss('bandpass', 3800, 2200, 0.7, 0.05, 1.6); },
+  block() { hiss('lowpass', 950, 320, 0.7, 0.07, 1.9); boom(270, 140, 0.05, 0.3); },
+  // a limb through the air, and the sharp breath out that goes with it
+  swing(big) { if (big) hiss('bandpass', 350, 1100, 1.4, 0.26, 0.5, 0, 0.14); else hiss('bandpass', 500, 1500, 1.4, 0.16, 0.36, 0, 0.09); hiss('highpass', 3000, 3000, 0.5, 0.07, 0.07, big ? 0.1 : 0.04); },
+  fall() { boom(100, 38, 0.28, 0.4); boom(250, 95, 0.1, 0.55); hiss('bandpass', 600, 200, 0.6, 0.2, 3.6); hiss('lowpass', 500, 150, 0.7, 0.1, 0.9, 0.13); },
+  ice() { hiss('bandpass', 5200, 3500, 4, 0.35, 0.3); for (let i = 0; i < 4; i++) hiss('highpass', 6000, 6000, 1, 0.012, 0.3, i*0.04 + Math.random()*0.02); },
+  cast() { hiss('bandpass', 300, 1900, 1.2, 0.3, 0.3, 0, 0.15); boom(120, 60, 0.15, 0.3); },
+  blink() { hiss('bandpass', 2400, 300, 1.5, 0.22, 0.3, 0, 0.02); },
+  slip() { hiss('bandpass', 1500, 3200, 1.5, 0.11, 0.4, 0, 0.05); },
+  rumble() { boom(70, 40, 0.8, 0.5); hiss('lowpass', 500, 120, 0.7, 0.8, 1.2, 0, 0.1); },
+  sup() { boom(80, 35, 0.7, 0.55); hiss('lowpass', 600, 150, 0.7, 0.5, 1.2); hiss('bandpass', 200, 2600, 1.2, 0.5, 0.9, 0, 0.4); },
+  bell(n) { for (let i = 0; i < n; i++) bell(0.8, i*0.24); },
+};
 
 // ---- big words across the screen ----------------------------------------------
 let bigT = 0; function big(html, ms) { const el = $('big'); el.innerHTML = html; el.classList.add('on'); clearTimeout(bigT); bigT = setTimeout(() => el.classList.remove('on'), ms || 1100); }
@@ -189,22 +225,28 @@ let MODE = 'menu', MY = +(store.get('mh_char') || 0) % F.CHARS.length;
 const VIEW = { a: null, b: null, k: 0, me: 0, names: ['', ''] }, SEEN = new Set();
 let lastPh = -1, lastRound = 0, combo = { t: 0, text: '', who: 0 }, flashT = 0;
 // what happened in a tick is shown and heard once, even if that tick is worked out again later
+const SWUNG = [{ mv: 0, t: 0, at: -99 }, { mv: 0, t: 0, at: -99 }];
 function events(S) {
+  // the swish of a blow on its way, a little before it arrives (once for each blow, whatever the rules replay)
+  for (let i = 0; i < 2; i++) { const f = S.f[i]; if (f.st !== F.ATK) continue; const m = F.MOVES[f.mv]; if (!m.dmg) continue;
+    const due = m.multi ? m.multi.some((n) => f.t === m.su + n - 4) : f.t === Math.max(1, m.su - 4); if (!due) continue;
+    const w = SWUNG[i], key = S.tick*64 + 60 + i; if (SEEN.has(key) || (w.mv === f.mv && w.t === f.t && Math.abs(S.tick - w.at) < 20)) continue; SEEN.add(key); w.mv = f.mv; w.t = f.t; w.at = S.tick;
+    if (MODE !== 'menu') SND.swing(f.mv === F.SPIN || f.mv === F.KICK || f.mv === F.UPPER || f.mv === F.SWEEP); }
   for (const e of S.ev) { const key = S.tick*64 + e[0]*4 + e[3]; if (SEEN.has(key)) continue; SEEN.add(key); if (SEEN.size > 600) SEEN.clear();
     const at = toScreen(e[1], e[2]), x = at[0], y = at[1], mine = e[3] === VIEW.me; if ((e[0] === 1 || e[0] === 3) && FIG[1 - e[3]]) FIG[1 - e[3]].flash = e[0] === 3 ? 1 : 0.6;
-    if (e[0] === 1 || e[0] === 3) { spark(x, y, e[0] === 3 ? '#ffcf3f' : '#ffffff', e[0] === 3 ? 26 : 12, e[0] === 3 ? 520 : 340); thud(e[0] === 3 ? 240 : 420, 0.16, 0.35, true); thud(e[0] === 3 ? 90 : 140, 0.12, 0.25); SHAKE.t = e[0] === 3 ? 0.28 : 0.12; SHAKE.a = e[0] === 3 ? 10 : 4; haptic(mine ? 'light' : 'heavy'); if (e[5]) { combo = { t: 1.5, text: e[5] === 2 ? 'КОНТРАТАКА!' : 'КОНТРУДАР!', who: e[3] }; spark(x, y, '#ff7a1a', 16, 420); thud(660, 0.14, 0.2); } else if (e[4] >= 2) combo = { t: 1.4, text: e[4] + ' подряд!', who: e[3] }; }
-    else if (e[0] === 2) { spark(x, y, '#7fd0ff', 8, 260); thud(900, 0.07, 0.2, true); }
-    else if (e[0] === 4) { spark(x, y, '#bfeaff', 22, 300); thud(1600, 0.3, 0.18); }
-    else if (e[0] === 5) { thud(160, 0.2, 0.3, true); SHAKE.t = 0.15; SHAKE.a = 5; }
-    else if (e[0] === 6) thud(520, 0.25, 0.14);
-    else if (e[0] === 7) { spark(x, y, '#9b6bff', 18, 260); thud(700, 0.2, 0.12); }
-    else if (e[0] === 8) { spark(x, y, '#ffcf3f', 70, 620); spark(x, y, '#ffffff', 40, 480); thud(70, 0.6, 0.5); thud(300, 0.5, 0.4, true); SHAKE.t = 0.5; SHAKE.a = 16; haptic('heavy'); big(mine ? 'ДОБИЛ!' : 'ДОБИТ…', 1600); }
+    if (e[0] === 1 || e[0] === 3) { spark(x, y, e[0] === 3 ? '#ffcf3f' : '#ffffff', e[0] === 3 ? 26 : 12, e[0] === 3 ? 520 : 340); SND.hit(e[2], e[0] === 3, e[5]); SHAKE.t = e[0] === 3 ? 0.28 : 0.12; SHAKE.a = e[0] === 3 ? 10 : 4; haptic(mine ? 'light' : 'heavy'); if (e[5]) { combo = { t: 1.5, text: e[5] === 2 ? 'КОНТРАТАКА!' : 'КОНТРУДАР!', who: e[3] }; spark(x, y, '#ff7a1a', 16, 420); } else if (e[4] >= 2) combo = { t: 1.4, text: e[4] + ' подряд!', who: e[3] }; }
+    else if (e[0] === 2) { spark(x, y, '#7fd0ff', 8, 260); SND.block(); }
+    else if (e[0] === 4) { spark(x, y, '#bfeaff', 22, 300); SND.ice(); }
+    else if (e[0] === 5) { SND.fall(); SHAKE.t = 0.15; SHAKE.a = 5; }
+    else if (e[0] === 6) SND.cast();
+    else if (e[0] === 7) { spark(x, y, '#9b6bff', 18, 260); SND.blink(); }
+    else if (e[0] === 8) { spark(x, y, '#ffcf3f', 70, 620); spark(x, y, '#ffffff', 40, 480); SND.hit(1.4, true, 1); SND.rumble(); SND.bell(3); SHAKE.t = 0.5; SHAKE.a = 16; haptic('heavy'); big(mine ? 'ДОБИЛ!' : 'ДОБИТ…', 1600); }
     else if (e[0] === 9) { if (S.ph !== F.PH_KO || S.f.some((f) => f.gone)) continue; big(e[3] < 0 ? 'НИЧЬЯ' : mine ? 'РАУНД ТВОЙ' : 'РАУНД ПРОИГРАН', 1500); }
-    else if (e[0] === 10) { big('БОЙ!', 700); thud(660, 0.3, 0.2); }
-    else if (e[0] === 11) { big(mine ? 'ДОБЕЙ!' : 'ДЕРЖИСЬ…', 1500); thud(110, 0.7, 0.35); }
-    else if (e[0] === 12) { combo = { t: 1, text: 'УКЛОН!', who: e[3] }; thud(1200, 0.12, 0.12, true); if (mine) haptic('light'); }
-    else if (e[0] === 14) { combo = { t: 1.3, text: 'БЛОК ПРОБИТ!', who: e[3] }; spark(x, y, '#7fd0ff', 22, 420); thud(200, 0.2, 0.3, true); }
-    else if (e[0] === 13) { big('СУПЕР!', 900); flashT = 0.45; thud(90, 0.8, 0.4); thud(880, 0.5, 0.25); haptic('heavy'); } }
+    else if (e[0] === 10) { big('БОЙ!', 700); SND.bell(1); }
+    else if (e[0] === 11) { big(mine ? 'ДОБЕЙ!' : 'ДЕРЖИСЬ…', 1500); SND.rumble(); }
+    else if (e[0] === 12) { combo = { t: 1, text: 'УКЛОН!', who: e[3] }; SND.slip(); if (mine) haptic('light'); }
+    else if (e[0] === 14) { combo = { t: 1.3, text: 'БЛОК ПРОБИТ!', who: e[3] }; spark(x, y, '#7fd0ff', 22, 420); SND.block(); hiss('bandpass', 3000, 1500, 0.8, 0.06, 1.6); }
+    else if (e[0] === 13) { big('СУПЕР!', 900); flashT = 0.45; SND.sup(); haptic('heavy'); } }
 }
 let supShown = false, wkShown = false;
 const DRAWN = [{ p: POSE.stand.slice(), hp: 1, turn: 0 }, { p: POSE.stand.slice(), hp: 1, turn: 0 }];
@@ -283,7 +325,7 @@ function soloFrame(dt) { const S = SOLO.S; SOLO.acc += Math.min(0.1, dt)*1000;
   VIEW.b = S; VIEW.k = SOLO.acc/F.TICK_MS;
   if (S.ph === F.PH_END && !SOLO.done) { SOLO.done = true; const won = S.won === 0; if (won) store.set('mh_stage', String(SOLO.stage >= 4 ? 0 : SOLO.stage + 1));
     setTimeout(() => result(won, won ? (SOLO.stage >= 4 ? 'Башня пройдена! Все пятеро побеждены.' : 'Этаж ' + (SOLO.stage + 1) + ' из 5 пройден.') : 'Этаж ' + (SOLO.stage + 1) + ' из 5. Попробуй ещё раз.', won ? (SOLO.stage >= 4 ? 'Сначала' : 'Дальше') : 'Ещё раз', soloStart), 900); } }
-function result(won, sub, go, act) { $('resT').textContent = won ? 'ПОБЕДА' : 'ПОРАЖЕНИЕ'; $('resS').textContent = sub; $('resGo').textContent = go; $('resGo').onclick = act; show('res'); thud(won ? 520 : 140, 0.5, 0.25); }
+function result(won, sub, go, act) { $('resT').textContent = won ? 'ПОБЕДА' : 'ПОРАЖЕНИЕ'; $('resS').textContent = sub; $('resGo').textContent = go; $('resGo').onclick = act; show('res'); if (won) SND.bell(3); else boom(90, 40, 0.6, 0.7); }
 $('goSolo').onclick = soloStart; $('resMenu').onclick = () => { netBye(); MODE = 'menu'; show('menu'); };
 
 // ---- a fight against a person ------------------------------------------------------
@@ -358,4 +400,5 @@ function loop(now) { requestAnimationFrame(loop); if (window.__mh && window.__mh
   if (MODE === 'solo') soloFrame(dt); else if (MODE === 'net') netFrame(); else if (MODE !== 'hold') demoFrame(dt);
   draw(dt, now/1000); }
 requestAnimationFrame(loop);
-window.__mh = { F, VIEW, NET, SOLO, soloStart, press, release, manual: false, frame(dt) { fakeT += dt; if (MODE === 'solo') soloFrame(dt); draw(dt, fakeT); }, get MODE() { return MODE; }, set MODE(v) { MODE = v; }, MD, THREE, REN, scene, cam, FIG, POSE, look: null };
+async function soundProbe(name, args) { const ac = AC, out = OUT, nz = NOISE, off = new OfflineAudioContext(1, 44100*1.6, 44100); AC = off; wire(off); try { if (name === 'boom') boom(90, 40, 0.6, 0.7); else SND[name](...(args || [])); } finally { AC = ac; OUT = out; NOISE = nz; } return Array.from((await off.startRendering()).getChannelData(0)); }
+window.__mh = { F, VIEW, NET, SOLO, soloStart, press, release, manual: false, soundProbe, frame(dt) { fakeT += dt; if (MODE === 'solo') soloFrame(dt); draw(dt, fakeT); }, get MODE() { return MODE; }, set MODE(v) { MODE = v; }, MD, THREE, REN, scene, cam, FIG, POSE, look: null };
