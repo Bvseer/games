@@ -6,7 +6,7 @@
 import * as THREE from '../glubina/lib/three.module.js';
 import { GLTFLoader } from './lib/loaders/GLTFLoader.js';
 import { clone as cloneRig } from './lib/utils/SkeletonUtils.js';
-import * as F from './sim.js?v=0.5';
+import * as F from './sim.js?v=0.6';
 
 export const M = { ready: false, failed: false };
 const BASE = {}, HAIR = {}, CLIPS = { male: {}, female: {} }; let HEAD = null, FIST = null;
@@ -68,37 +68,47 @@ export function spawn(c) {
   for (const [name, colour] of look.hair) HAIR[name].scene.traverse((o) => { if (!o.isMesh) return; const m = o.material.clone(); m.color.set(colour); m.side = THREE.DoubleSide; const h = new THREE.Mesh(o.geometry, m); h.castShadow = true; o.updateWorldMatrix(true, false); h.applyMatrix4(o.matrixWorld); model.add(h); bones.Head.attach(h); mats.push(m); });
   for (const b in FIST) if (bones[b]) bones[b].quaternion.fromArray(FIST[b]);
   model.scale.set(look.scale[0], look.scale[1], look.scale[2]); turn.add(model); root.add(turn);
-  return { real: true, c, root, turn, model, bones, mats, mixer: new THREE.AnimationMixer(model), acts: {}, keep: {}, kind: look.base, key: '', since: 0, yaw: 65, leg: 0, flash: 0 };
+  return { real: true, c, root, turn, model, bones, mats, mixer: new THREE.AnimationMixer(model), acts: {}, raw: null, spr: null, kind: look.base, key: '', since: 0, yaw: 65, leg: 0, flash: 0, walk: 0, lastX: null, calm: 1, beat: c*1.7, air: c*0.9, tired: 0 };
 }
 
 // ---- which movement, and how far into it -------------------------------------------
 // A layer is [clip, time in it, how fast it loops (0: the time is given)]. Legs and upper body can take different clips.
 const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), tmpP = new THREE.Quaternion(), mA = new THREE.Matrix4(), mB = new THREE.Matrix4(), one = new THREE.Vector3();
-// a blow: the wind-up of the rules is stretched over the clip up to its moment of impact (a share of the clip), the rest over what follows
-const strike = (f, m, clip, hitAt, k) => { const t = f.t + k, d = clip.duration; return t <= m.su ? t/m.su*hitAt*d : Math.min(d*0.98, (hitAt + (t - m.su)/(m.ac + m.rc)*(1 - hitAt))*d); };
-function plan(fig, f, k) {
+// A blow. Its wind-up in the rules is laid over the clip up to its moment of impact (a share of the clip); the arm stays
+// out while the blow can land; after that the clip runs on at its own pace — and goes on running while it fades out once
+// the fighter is free again, so the arm comes home by itself instead of being pulled there. Everything is drawn through
+// springs (see pose) which trail what they follow by about LEAD ticks, so a blow is asked for that much ahead.
+// (The lead is taken up over the first ticks of the blow, not all at its start.)
+const LEAD = 1.5, TAIL = 1.15, ahead = (tt) => tt + LEAD*Math.min(1, tt/4);
+// from, hit, back — shares of the clip: where its movement really begins, where the fist is furthest out (measured on the
+// clips themselves), and where the way home begins; warp — how the wind-up is paced.
+const strike = (m, clip, tt, from, hit, back, tail, warp) => { const t = ahead(tt), d = clip.duration, out = m.ac*0.6, u = Math.max(0, t)/m.su; return t <= m.su ? (from + (hit - from)*(warp ? warp(u) : u))*d : t <= m.su + out ? hit*d : Math.min(d*0.98, back*d + (t - m.su - out)/F.TPS*(tail || TAIL)); };
+function plan(fig, f, tt) {
   const C = CLIPS[fig.kind], s = f.st, since = fig.since;
   if (s === F.ATK) { const m = F.MOVES[f.mv];
-    if (f.mv === F.JAB) return [['Punch_Jab', strike(f, m, C.Punch_Jab, 0.3, k)]];
-    // the super: a jab, a cross, then the kick with a turn (led by hand over the stance)
-    if (f.mv === F.SUPER) { const t = f.t + k, s1 = m.su + 2, s2 = m.su + 9; if (t < s1) return [['Punch_Jab', Math.min(1, t/(m.su + 1))*0.3*C.Punch_Jab.duration]]; if (t < s2) return [['Punch_Cross', (0.12 + Math.min(1, (t - s1)/4)*0.3 + Math.max(0, t - s1 - 4)*0.04)*C.Punch_Cross.duration]]; return [['guard', 0]]; }
-    if (f.mv === F.UPPER) return [['Melee_Hook', strike(f, m, C.Melee_Hook, 0.42, k)]];
-    if (f.mv === F.THROW) return [['Push_Loop', strike(f, m, C.Push_Loop, 0.4, k)]];
-    if (f.mv === F.CAST) return [['Spell_Simple_Shoot', strike(f, m, C.Spell_Simple_Shoot, 0.35, k)]];
+    if (f.mv === F.JAB) return [['Punch_Jab', strike(m, C.Punch_Jab, tt, 0.13, 0.25, 0.42)]];
+    // the super: a jab on the run, a cross, then the kick with a turn (led by hand over the stance)
+    if (f.mv === F.SUPER) { const t = ahead(tt), s1 = m.su + 3, s2 = m.su + 12; if (t < s1) return [['Punch_Jab', (0.13 + 0.12*Math.min(1, Math.max(0, t)/m.su))*C.Punch_Jab.duration]]; if (t < s2) return [['Punch_Cross', Math.min(0.98, 0.14 + Math.min(1, (t - s1)/5)*0.16 + Math.max(0, t - s1 - 6)/F.TPS*TAIL/C.Punch_Cross.duration)*C.Punch_Cross.duration]]; return [['guard', 0]]; }
+    // a hook from below, and the way back from it, which the library keeps as a movement of its own
+    // (the arm is drawn back in the first half of the wind-up and swung in the rest: the clip itself swings within one of its frames, faster than an arm can)
+    if (f.mv === F.UPPER) { const at = strike(m, C.Melee_Hook, tt, 0, 0.6, 0.6, 1, (u) => u < 0.45 ? u/0.45*0.833 : 0.833 + (u - 0.45)/0.55*0.167), over = (ahead(tt) - m.su - m.ac*0.6)/F.TPS - C.Melee_Hook.duration*0.38; return over > 0 ? [['Melee_Hook_Rec', Math.min(C.Melee_Hook_Rec.duration*0.98, over)]] : [['Melee_Hook', at]]; }
+    if (f.mv === F.THROW) return [['Push_Loop', since]];
+    if (f.mv === F.CAST) return [['Spell_Simple_Shoot', since]];
     if (f.mv === F.SWEEP) return [['Slide_Loop', C.Slide_Loop.duration*0.5]];
     if (f.mv === F.AIRK) return [['jumpLow', since, 1], ['guardUp', 0]];
     return [['guard', 0]]; }
   if (s === F.JUMP) return [['jumpLow', since, 1], ['guardUp', 0]];
   if (s === F.DODGE) return f.dk === 2 ? [['crouchLow', since, 1], ['guardUp', 0]] : [['guard', 0]];
-  if (s === F.HIT) return [[fig.alt ? 'Hit_Head' : 'Hit_Chest', Math.min(since*1.3, C.Hit_Chest.duration*0.95)]];
+  if (s === F.HIT) return [[fig.alt ? 'Hit_Head' : 'Hit_Chest', Math.min(since*1.1, C.Hit_Chest.duration*0.95)]];
   if (s === F.BLK) return f.cr ? [['crouchLow', since, 1], ['guardUp', 0]] : [['guard', 0]];
   if (s === F.FALL) return [['Death01', Math.min(since*1.25, C.Death01.duration*0.99)]];
   if (s === F.LIE || s === F.KO) return [['down', 0]];
-  if (s === F.UP) return [['LayToIdle', Math.min((f.t + k)/8, 1)*C.LayToIdle.duration*0.98]];
+  if (s === F.UP) return [['LayToIdle', Math.min(tt/8, 1)*C.LayToIdle.duration*0.98]];
   if (s === F.DIZZY) return [['Zombie_Idle_Loop', since, 1]];
   if (s === F.WIN) return [['Dance_Loop', since, 1]];
   if (f.cr) return [['crouchLow', since, 1], ['guardUp', 0]];
-  if (Math.abs(f.vx) > 0.2) return [['walkLow', since*(f.vx*f.f > 0 ? 1.25 : -1.1), 1], ['guardUp', 0]];
+  // steps follow the ground covered, not the clock: the feet do not slide, and a walk starts and stops with the body
+  if (Math.abs(f.vx) > 0.2) return [['walkLow', fig.walk*C.walkLow.duration, 1], ['guardUp', 0]];
   return [['guard', 0]];
 }
 // turn a bone so that the next joint lies in the given direction (in the model's own space: z forward, y up), by a share w
@@ -115,8 +125,9 @@ function kickAt(mv, t, m) {
   const end = m.su + m.ac, dir = (v, a, out) => v.set(-out, -Math.cos(a*DEG), Math.sin(a*DEG)).normalize(); K.back = K.side = K.turn = 0;
   if (mv === F.KICK) {
     // a front kick: the knee comes up with the shin folded under it, the shin snaps out, the foot comes back the same way
+    // (the thigh rises in one go, quick at first and easing as it arrives; only the shin turns back on itself)
     const c = m.su*0.55; let a, s;
-    if (t < c) { const p = ease(t/c); a = mixn(25, 84, p); s = mixn(5, -35, p); } else if (t < m.su) { const p = ease((t - c)/(m.su - c)); a = mixn(84, 96, p); s = mixn(-35, 96, p); }
+    if (t < m.su) { const u = Math.max(0, t)/m.su; a = mixn(25, 96, 1 - Math.pow(1 - u, 2.2)); s = t < c ? mixn(5, -35, ease(t/c)) : mixn(-35, 96, ease((t - c)/(m.su - c))); }
     else if (t <= end) { a = 96; s = 96; } else { const p = ease((t - end)/(m.rc*0.55)); a = mixn(96, 62, p); s = mixn(96, -25, p); }
     dir(K.th, a, 0.1); dir(K.sh, s, 0.1); K.w = ease(t/1.6)*(1 - ease((t - end - m.rc*0.35)/(m.rc*0.5))); K.back = 0.24*ease((s - 15)/80);
   } else if (mv === F.SPIN) {
@@ -125,38 +136,72 @@ function kickAt(mv, t, m) {
     K.w = t > end ? 1 - ease((t - end)/(m.rc*0.45)) : up; K.side = 0.42*K.w; K.turn = t <= m.su ? 258*ease(t/m.su) : 258 + 102*ease((t - m.su)/((m.ac + m.rc)*0.75));
   } else { dir(K.th, 58, 0.1); K.sh.copy(K.th); K.w = ease(t/Math.max(1, m.su)); }
 }
-const SIDE = -1, HAND = ['spine_01', 'thigh_r', 'calf_r', 'upperarm_l', 'lowerarm_l', 'upperarm_r', 'lowerarm_r'], legDir = new THREE.Vector3(), armU = new THREE.Vector3(), armF = new THREE.Vector3();
-export function pose(fig, f, x, y, k, dt, time, idx) {
+const SIDE = -1, STRIDE = 2.0, legDir = new THREE.Vector3(), armU = new THREE.Vector3(), armF = new THREE.Vector3(), eQ = new THREE.Quaternion(), eV = new THREE.Vector3(), tV = new THREE.Vector3();
+// A spring between the pose asked for and the pose shown: the shown one chases the asked one and keeps its own speed,
+// so nothing ever jumps — neither between two movements, nor when a blow is cut short, nor in the moves led by hand.
+// (Critically damped: it arrives without swinging past. w — how tight: the pose trails by about 2/w seconds.)
+function chase(s, target, w, dt) {
+  eQ.copy(target).invert().premultiply(s.q); if (eQ.w < 0) { eQ.x = -eQ.x; eQ.y = -eQ.y; eQ.z = -eQ.z; eQ.w = -eQ.w; }
+  const n = Math.hypot(eQ.x, eQ.y, eQ.z), ang = n > 1e-6 ? 2*Math.atan2(n, eQ.w)/n : 2; eV.set(eQ.x*ang, eQ.y*ang, eQ.z*ang);
+  const e = Math.exp(-w*dt); tV.copy(s.v).addScaledVector(eV, w).multiplyScalar(dt); s.v.addScaledVector(tV, -w).multiplyScalar(e); eV.add(tV).multiplyScalar(e);
+  const a = eV.length(); if (a > 1e-6) { const h = Math.sin(a/2)/a; eQ.set(eV.x*h, eV.y*h, eV.z*h, Math.cos(a/2)); s.q.copy(eQ).multiply(target); } else s.q.copy(target);
+}
+export function pose(fig, f, x, y, tt, dt, time, idx) {
   // how long the fighter has been doing what it does now (counted here: the rules count only what they need)
   const key = f.st + ':' + f.mv + ':' + (f.blk ? 1 : 0) + (f.cr ? 1 : 0) + (Math.abs(f.vx) > 0.2 ? 1 : 0); if (key !== fig.key) { fig.key = key; fig.since = 0; if (f.st === F.HIT) fig.alt = !fig.alt; } else fig.since += dt;
-  const frozen = f.st === F.ICE, C = CLIPS[fig.kind], want = frozen ? null : plan(fig, f, k), fast = f.st === F.ATK || f.st === F.HIT || f.st === F.BLK ? 26 : 12, r = Math.min(1, dt*fast);
-  if (want) { const on = {}, first = !fig.key0; fig.key0 = true; for (const l of want) on[l[0]] = l;
-    for (const l of want) if (!fig.acts[l[0]]) { const a = fig.mixer.clipAction(C[l[0]]); a.play(); a.setEffectiveWeight(0); fig.acts[l[0]] = { a, w: 0 }; }
-    for (const name in fig.acts) { const s = fig.acts[name], l = on[name]; s.w += ((l ? 1 : 0) - s.w)*(first ? 1 : r); if (s.w < 0.002 && !l) s.w = 0; s.a.setEffectiveWeight(s.w);
-      if (l) { const d = C[name].duration; s.a.time = l[2] ? (((l[1]*l[2]) % d) + d) % d : Math.max(0, Math.min(d, l[1])); } }
-    fig.mixer.update(0); }
+  const frozen = f.st === F.ICE, C = CLIPS[fig.kind], B = fig.bones, first = !fig.raw;
+  if (first) { fig.raw = {}; fig.spr = {}; for (const n of HEAD.bones) { fig.raw[n] = B[n].quaternion.clone(); fig.spr[n] = { q: B[n].quaternion.clone(), v: new THREE.Vector3() }; } fig.rawP = B.pelvis.position.clone(); fig.sprP = { p: B.pelvis.position.clone(), v: new THREE.Vector3() }; }
+  // the ground covered since the last picture, in strides (a jump in place — a blink, a new round — is not a walk)
+  const moved = fig.lastX == null || Math.abs(x - fig.lastX) > 0.6 ? 0 : (x - fig.lastX)*f.f; fig.lastX = x; fig.walk += moved/STRIDE;
   // where it stands, which way it looks: side on, the chest opened a little to the viewer while it is not striking
   const loose = f.st === F.IDLE || f.st === F.JUMP || f.st === F.BLK || f.st === F.WIN || f.st === F.DIZZY; fig.yaw += ((loose ? 62 : f.st === F.LIE || f.st === F.KO || f.st === F.FALL || f.st === F.UP ? 90 : 78) - fig.yaw)*Math.min(1, dt*9);
-  // (the library writes a bone only when its own value changes, so a bone turned by hand below would keep that turn: put back what the clip gave first)
-  if (!frozen) for (const n of HAND) { const b = fig.bones[n], s = fig.keep[n] || (fig.keep[n] = { clip: b.quaternion.clone(), mine: new THREE.Quaternion(9, 9, 9, 9) }); if (b.quaternion.equals(s.mine)) b.quaternion.copy(s.clip); else s.clip.copy(b.quaternion); }
-  const m = f.st === F.ATK ? F.MOVES[f.mv] : null, sup = !!m && f.mv === F.SUPER && f.t + k >= m.su + 6, kicking = sup || (!!m && (f.mv === F.KICK || f.mv === F.AIRK || f.mv === F.SPIN)); if (sup) kickAt(F.SPIN, f.t + k - m.su - 6, F.MOVES[F.SPIN]); else if (kicking) kickAt(f.mv, f.t + k, m); else { K.w = 0; K.turn = 0; }
-  fig.turn.rotation.y = (fig.yaw - K.turn)*Math.PI/180; fig.root.position.set(x, y, idx ? -0.1 : 0.1); fig.root.scale.set(f.f, 1, 1); fig.root.updateMatrixWorld(true);
-  // kicks are not in the library: the leg nearer the viewer is led by hand, beat by beat, over the fighting stance
-  if (!frozen) { if (kicking) { fig.leg = K.w; fig.kth = (fig.kth || new THREE.Vector3()).copy(K.th); fig.ksh = (fig.ksh || new THREE.Vector3()).copy(K.sh); fig.kback = K.back; fig.kside = K.side; } else fig.leg += (0 - fig.leg)*Math.min(1, dt*14); }
-  if (fig.leg > 0.02 && fig.kth && !frozen) { const b = fig.bones; aim(fig, b.thigh_r, b.calf_r, fig.kth, fig.leg); aim(fig, b.calf_r, b.foot_r, fig.ksh, fig.leg);
-    if (fig.kback || fig.kside) { b.spine_01.rotateX(-fig.kback*fig.leg); b.spine_01.rotateZ(SIDE*fig.kside*fig.leg); b.spine_01.updateMatrixWorld(true); } }
-  // a dodge: leaning far back out of reach, or weaving down and to the side under the blow
-  const slip = f.st === F.DODGE ? (f.dk === 2 ? 2 : 1) : 0; if (!frozen) { fig.slip = (fig.slip || 0) + ((slip ? 1 : 0) - (fig.slip || 0))*Math.min(1, dt*20); if (slip) fig.slipK = slip; }
-  if (fig.slip > 0.02 && !frozen) { const b = fig.bones; if (fig.slipK === 1) b.spine_01.rotateX(-0.6*fig.slip); else { b.spine_01.rotateX(0.35*fig.slip); b.spine_01.rotateZ(-SIDE*0.45*fig.slip); } b.spine_01.updateMatrixWorld(true); }
-  // a guard: both forearms brought up in front of the face
-  const guard = (f.st === F.BLK || (f.st === F.IDLE && f.blk)) ? 1 : 0; if (!frozen) fig.arms = (fig.arms || 0) + (guard - (fig.arms || 0))*Math.min(1, dt*22);
-  if (fig.arms > 0.02 && !frozen) { const b = fig.bones; for (const [sd, sx] of [['l', 1], ['r', -1]]) { aim(fig, b['upperarm_' + sd], b['lowerarm_' + sd], armU.set(sx*0.16, -0.72, 0.68).normalize(), fig.arms); aim(fig, b['lowerarm_' + sd], b['hand_' + sd], armF.set(-sx*0.1, 0.95, 0.3).normalize(), fig.arms); } }
-  if (!frozen) for (const n of HAND) fig.keep[n].mine.copy(fig.bones[n].quaternion);
+  const m = f.st === F.ATK ? F.MOVES[f.mv] : null, sup = !!m && f.mv === F.SUPER && ahead(tt) >= m.su + 11, kicking = sup || (!!m && (f.mv === F.KICK || f.mv === F.AIRK || f.mv === F.SPIN)); if (sup) kickAt(F.SPIN, (ahead(tt) - m.su - 11)*1.3, F.MOVES[F.SPIN]); else if (kicking) kickAt(f.mv, ahead(tt), m); else { K.w = 0; K.turn = 0; }
+  fig.turn.rotation.y = (fig.yaw - K.turn)*Math.PI/180; fig.root.position.set(x, y, idx ? -0.1 : 0.1); fig.root.scale.set(f.f, 1, 1);
   fig.root.visible = !f.gone && !(f.inv > 0 && f.st !== F.LIE && Math.floor(time*20) % 2 === 0);
   fig.flash = Math.max(0, fig.flash - dt*5); for (const mt of fig.mats) if (mt.emissive && !mt.emissiveMap) mt.emissive.setScalar(fig.flash*0.5);
+  if (frozen) return;
+  // 1. the movements of the library, mixed. (It writes a bone only when its own answer changes, so the bones are first
+  //    put back to what it gave last time: otherwise it would take the pose shown, which is not its own, for its answer.)
+  const want = plan(fig, f, tt), quick = f.st === F.ATK || f.st === F.HIT || f.st === F.BLK || f.st === F.DODGE, r = Math.min(1, dt*(quick ? 34 : 13)), on = {}; for (const l of want) on[l[0]] = l;
+  for (const l of want) if (!fig.acts[l[0]]) { const a = fig.mixer.clipAction(C[l[0]]); a.play(); a.setEffectiveWeight(0); fig.acts[l[0]] = { a, w: 0, rate: 0, loop: false }; }
+  for (const name in fig.acts) { const s = fig.acts[name], l = on[name], d = C[name].duration; s.w += ((l ? 1 : 0) - s.w)*(first ? 1 : r); if (s.w < 0.002 && !l) s.w = 0; s.a.setEffectiveWeight(s.w);
+    if (l) { const at = l[2] ? (((l[1]*l[2]) % d) + d) % d : Math.max(0, Math.min(d, l[1])); s.loop = !!l[2]; if (dt > 0 && !s.loop) s.rate = Math.max(0, Math.min(1.3, (at - s.a.time)/dt)); s.a.time = at; }
+    else if (!s.loop && s.w > 0) s.a.time = Math.min(d*0.98, s.a.time + s.rate*dt); }
+  for (const n of HEAD.bones) B[n].quaternion.copy(fig.raw[n]); B.pelvis.position.copy(fig.rawP);
+  fig.mixer.update(0);
+  for (const n of HEAD.bones) fig.raw[n].copy(B[n].quaternion); fig.rawP.copy(B.pelvis.position);
+  fig.root.updateMatrixWorld(true);
+  // 2. what the library does not have, led by hand over it.
+  // Kicks: the leg nearer the viewer, beat by beat, over the fighting stance
+  if (kicking) { fig.leg = K.w; fig.kth = (fig.kth || new THREE.Vector3()).copy(K.th); fig.ksh = (fig.ksh || new THREE.Vector3()).copy(K.sh); fig.kback = K.back; fig.kside = K.side; } else fig.leg += (0 - fig.leg)*Math.min(1, dt*10);
+  if (fig.leg > 0.02 && fig.kth) { aim(fig, B.thigh_r, B.calf_r, fig.kth, fig.leg); aim(fig, B.calf_r, B.foot_r, fig.ksh, fig.leg);
+    if (fig.kback || fig.kside) { B.spine_01.rotateX(-fig.kback*fig.leg); B.spine_01.rotateZ(SIDE*fig.kside*fig.leg); B.spine_01.updateMatrixWorld(true); } }
+  // a dodge: leaning far back out of reach, or weaving down and to the side under the blow
+  const slip = f.st === F.DODGE ? (f.dk === 2 ? 2 : 1) : 0; fig.slip = (fig.slip || 0) + ((slip ? 1 : 0) - (fig.slip || 0))*Math.min(1, dt*16); if (slip) fig.slipK = slip;
+  if (fig.slip > 0.02) { if (fig.slipK === 1) B.spine_01.rotateX(-0.6*fig.slip); else { B.spine_01.rotateX(0.35*fig.slip); B.spine_01.rotateZ(-SIDE*0.45*fig.slip); } B.spine_01.updateMatrixWorld(true); }
+  // the stance is alive: weight shifting from foot to foot, the shoulders rolling, the chest breathing — deeper and
+  // faster the less breath is left, with the body sagging forward. All of it dies down while a blow is thrown or taken.
+  const still = f.st === F.IDLE || f.st === F.BLK, tired = 1 - Math.min(1, f.sta/60); fig.tired += (tired - fig.tired)*Math.min(1, dt*2); fig.calm += ((still ? 1 : f.st === F.ATK || f.st === F.DODGE ? 0.25 : 0) - fig.calm)*Math.min(1, dt*(still ? 4 : 12));
+  fig.beat += dt*(9.6 - 2.5*fig.tired); fig.air += dt*(2.2 + 5.5*fig.tired);
+  if (fig.calm > 0.01 && f.y <= 0) { const c = fig.calm, sw = Math.sin(fig.beat*0.5), bob = Math.sin(fig.beat), br = Math.sin(fig.air), deep = 0.022 + 0.07*fig.tired;
+    B.pelvis.position.z -= c*(0.011 + 0.009*bob + 0.03*fig.tired);
+    B.spine_01.rotateZ(c*0.035*sw); B.spine_01.rotateY(c*0.05*Math.sin(fig.beat*0.5 + 0.9)); B.spine_01.rotateX(c*(0.05*fig.tired + 0.012*bob));
+    B.spine_03.rotateX(c*deep*br); B.clavicle_l.rotateZ(c*deep*0.5*br); B.clavicle_r.rotateZ(-c*deep*0.5*br);
+    B.upperarm_l.rotateX(c*0.05*Math.sin(fig.beat + 1.3)); B.upperarm_r.rotateX(c*0.05*Math.sin(fig.beat + 2.6)); B.Head.rotateZ(-c*0.03*sw); B.Head.rotateX(c*(0.06*fig.tired - deep*0.6*br));
+    B.pelvis.updateMatrixWorld(true); }
+  // a guard: both forearms brought up in front of the face
+  const guard = (f.st === F.BLK || (f.st === F.IDLE && f.blk)) ? 1 : 0; fig.arms = (fig.arms || 0) + (guard - (fig.arms || 0))*Math.min(1, dt*18);
+  if (fig.arms > 0.02) for (const [sd, sx] of [['l', 1], ['r', -1]]) { aim(fig, B['upperarm_' + sd], B['lowerarm_' + sd], armU.set(sx*0.16, -0.72, 0.68).normalize(), fig.arms); aim(fig, B['lowerarm_' + sd], B['hand_' + sd], armF.set(-sx*0.1, 0.95, 0.3).normalize(), fig.arms); }
+  // 3. the pose shown chases the pose asked for: tighter when a blow lands or is thrown, looser between
+  const w = first ? 0 : f.st === F.HIT || f.st === F.FALL ? 55 : f.st === F.ATK ? (f.mv === F.UPPER ? 28 : 38) : f.st === F.BLK || f.st === F.DODGE ? 36 : f.st === F.LIE || f.st === F.KO ? 16 : 22;
+  // (the legs and hips, unless they kick or are knocked about, take their time: getting up out of a duck is not as quick as a hand)
+  const wl = f.st === F.HIT || f.st === F.FALL || fig.leg > 0.02 ? w : Math.min(w, 20);
+  for (const n of HEAD.bones) { const s = fig.spr[n], b = B[n]; if (first) { s.q.copy(b.quaternion); s.v.set(0, 0, 0); } else { chase(s, b.quaternion, LOWER.has(n) ? wl : w, dt); b.quaternion.copy(s.q); } }
+  { const s = fig.sprP, p = B.pelvis.position; if (first) { s.p.copy(p); s.v.set(0, 0, 0); } else { const e = Math.exp(-wl*dt); eV.copy(s.p).sub(p); tV.copy(s.v).addScaledVector(eV, wl).multiplyScalar(dt); s.v.addScaledVector(tV, -wl).multiplyScalar(e); s.p.copy(p).add(eV.add(tV).multiplyScalar(e)); p.copy(s.p); } }
 }
 // a still pose for a portrait
 export function still(fig) { const a = fig.mixer.clipAction(CLIPS[fig.kind].guard); a.play(); a.setEffectiveWeight(1); fig.mixer.update(0); fig.turn.rotation.y = 50*Math.PI/180; }
 export function dispose(fig) { fig.mixer.stopAllAction(); for (const m of fig.mats) m.dispose(); }
 export const clipNames = () => Object.keys(CLIPS.male);
+export const clipLen = () => Object.fromEntries(Object.keys(CLIPS.male).map((n) => [n, +CLIPS.male[n].duration.toFixed(3)]));
 export function debugPose(fig, name, share) { for (const n in fig.acts) fig.acts[n].a.setEffectiveWeight(0); fig.mixer.stopAllAction(); fig.acts = {}; const c = CLIPS[fig.kind][name], a = fig.mixer.clipAction(c); a.play(); a.setEffectiveWeight(1); a.time = c.duration*share; fig.mixer.update(0); }

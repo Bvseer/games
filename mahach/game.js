@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.5';
+import * as F from './sim.js?v=0.6';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.5';
-import * as MD from './models.js?v=0.5';
+import { sculpt, figure, bend, R } from './body.js?v=0.6';
+import * as MD from './models.js?v=0.6';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -113,8 +113,10 @@ const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, 1, 0.5, 3
 const hemi = new THREE.HemisphereLight(0xbcd0ff, 0x2a1d18, 1), key = new THREE.DirectionalLight(0xffe2c0, 2.8), rim = new THREE.DirectionalLight(0x7fa8ff, 2.2), glow = new THREE.PointLight(0xff8a2a, 0, 7, 1.6);
 key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0006; key.shadow.normalBias = 0.02; { const c = key.shadow.camera; c.left = -6.5; c.right = 6.5; c.top = 5; c.bottom = -1.5; c.near = 1; c.far = 30; }
 scene.add(hemi, key, key.target, rim, rim.target, glow);
+// How sharp the picture is drawn. A phone that cannot keep up gets a softer picture rather than a jerky one (see loop).
+const QUAL = [1.75, 1.35, 1.05, 0.85]; let qual = 0, slowT = 0, seenT = 0;
 function resize() { DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = Math.round(W*DPR); cv.height = Math.round(H*DPR); VH = H > W ? Math.round(H*0.6) : H;
-  glc.style.height = VH + 'px'; REN.setPixelRatio(Math.min(DPR, 1.75)); REN.setSize(W, VH, false); cam.aspect = W/VH; cam.updateProjectionMatrix(); }
+  glc.style.height = VH + 'px'; REN.setPixelRatio(Math.min(DPR, QUAL[qual])); REN.setSize(W, VH, false); cam.aspect = W/VH; cam.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 // the floor: stone slabs, painted once
 const floorTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'); x.fillStyle = '#8a8480'; x.fillRect(0, 0, 512, 512);
@@ -190,7 +192,7 @@ let lastPh = -1, lastRound = 0, combo = { t: 0, text: '', who: 0 }, flashT = 0;
 function events(S) {
   for (const e of S.ev) { const key = S.tick*64 + e[0]*4 + e[3]; if (SEEN.has(key)) continue; SEEN.add(key); if (SEEN.size > 600) SEEN.clear();
     const at = toScreen(e[1], e[2]), x = at[0], y = at[1], mine = e[3] === VIEW.me; if ((e[0] === 1 || e[0] === 3) && FIG[1 - e[3]]) FIG[1 - e[3]].flash = e[0] === 3 ? 1 : 0.6;
-    if (e[0] === 1 || e[0] === 3) { spark(x, y, e[0] === 3 ? '#ffcf3f' : '#ffffff', e[0] === 3 ? 26 : 12, e[0] === 3 ? 520 : 340); thud(e[0] === 3 ? 240 : 420, 0.16, 0.35, true); thud(e[0] === 3 ? 90 : 140, 0.12, 0.25); SHAKE.t = e[0] === 3 ? 0.28 : 0.12; SHAKE.a = e[0] === 3 ? 10 : 4; haptic(mine ? 'light' : 'heavy'); if (e[4] >= 2) combo = { t: 1.4, text: e[4] + ' подряд!', who: e[3] }; }
+    if (e[0] === 1 || e[0] === 3) { spark(x, y, e[0] === 3 ? '#ffcf3f' : '#ffffff', e[0] === 3 ? 26 : 12, e[0] === 3 ? 520 : 340); thud(e[0] === 3 ? 240 : 420, 0.16, 0.35, true); thud(e[0] === 3 ? 90 : 140, 0.12, 0.25); SHAKE.t = e[0] === 3 ? 0.28 : 0.12; SHAKE.a = e[0] === 3 ? 10 : 4; haptic(mine ? 'light' : 'heavy'); if (e[5]) { combo = { t: 1.5, text: e[5] === 2 ? 'КОНТРАТАКА!' : 'КОНТРУДАР!', who: e[3] }; spark(x, y, '#ff7a1a', 16, 420); thud(660, 0.14, 0.2); } else if (e[4] >= 2) combo = { t: 1.4, text: e[4] + ' подряд!', who: e[3] }; }
     else if (e[0] === 2) { spark(x, y, '#7fd0ff', 8, 260); thud(900, 0.07, 0.2, true); }
     else if (e[0] === 4) { spark(x, y, '#bfeaff', 22, 300); thud(1600, 0.3, 0.18); }
     else if (e[0] === 5) { thud(160, 0.2, 0.3, true); SHAKE.t = 0.15; SHAKE.a = 5; }
@@ -201,9 +203,10 @@ function events(S) {
     else if (e[0] === 10) { big('БОЙ!', 700); thud(660, 0.3, 0.2); }
     else if (e[0] === 11) { big(mine ? 'ДОБЕЙ!' : 'ДЕРЖИСЬ…', 1500); thud(110, 0.7, 0.35); }
     else if (e[0] === 12) { combo = { t: 1, text: 'УКЛОН!', who: e[3] }; thud(1200, 0.12, 0.12, true); if (mine) haptic('light'); }
+    else if (e[0] === 14) { combo = { t: 1.3, text: 'БЛОК ПРОБИТ!', who: e[3] }; spark(x, y, '#7fd0ff', 22, 420); thud(200, 0.2, 0.3, true); }
     else if (e[0] === 13) { big('СУПЕР!', 900); flashT = 0.45; thud(90, 0.8, 0.4); thud(880, 0.5, 0.25); haptic('heavy'); } }
 }
-let supShown = false;
+let supShown = false, wkShown = false;
 const DRAWN = [{ p: POSE.stand.slice(), hp: 1, turn: 0 }, { p: POSE.stand.slice(), hp: 1, turn: 0 }];
 function draw(dt, time) {
   g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, W, H);
@@ -217,7 +220,9 @@ function draw(dt, time) {
   // the two fighters: each eases into the pose its state calls for, and is set down so that its lowest point touches the floor
   for (let i = 0; i < 2; i++) { if (!MD.M.ready && !MD.M.failed) { if (FIG[i]) FIG[i].root.visible = false; continue; }   // still loading: an empty arena for a moment
     const f = S.f[i], d = DRAWN[i], look = LOOK[f.c], fig = stand(i, f.c);
-    if (fig.real) { MD.pose(fig, f, xs[i], ys[i], k, dt, time, i); fig.ice.visible = f.st === F.ICE; continue; }
+    // how far into its state the fighter is, between the two ticks (it stands still while a blow that landed holds both for a moment)
+    const fa = A.f[i], tt = fa.st === f.st && fa.mv === f.mv && f.t >= fa.t ? fa.t + (f.t - fa.t)*k : f.t*k;
+    if (fig.real) { MD.pose(fig, f, xs[i], ys[i], tt, dt, time, i); fig.ice.visible = f.st === F.ICE; continue; }
     const want = poseOf(f, time), quick = f.st === F.ATK || f.st === F.HIT || f.st === F.BLK, rate = Math.min(1, dt*(quick ? 38 : 16)); if (f.st !== F.ICE) for (let n = 0; n < 10; n++) d.p[n] += (want[n] - d.p[n])*rate;
     const loose = f.st === F.IDLE || f.st === F.WIN || f.st === F.JUMP || f.st === F.DIZZY, sway = f.st === F.DIZZY ? Math.sin(time*4)*9 : f.st === F.IDLE && !f.cr ? Math.sin(time*2.2 + i*2)*1.2 : 0; d.turn += ((loose ? -24 : f.st === F.BLK ? -12 : 0) - d.turn)*Math.min(1, dt*10);
     const b = bones(d.p, sway); fig.root.visible = !f.gone && !(f.inv > 0 && f.st !== F.LIE && Math.floor(time*20) % 2 === 0); fig.root.position.set(xs[i], (-b.low*look.size + ys[i])*0.985, i ? -0.08 : 0.08); fig.root.scale.set(look.size*f.f, look.size, look.size);
@@ -241,12 +246,15 @@ function draw(dt, time) {
   for (let i = 0; i < 2; i++) { const f = S.f[i], d = DRAWN[i], full = F.CHARS[f.c].hp, r = clamp(f.hp/full, 0, 1), x0 = i ? W/2 + 28 : 12; d.hp = d.hp > r ? Math.max(r, d.hp - dt*0.35) : r;
     g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x0 - 2, top - 2, bw + 4, bh + 4); g.fillStyle = '#5a1512'; g.fillRect(x0, top, bw, bh);
     const fill = (rr, col) => { g.fillStyle = col; if (i) g.fillRect(x0, top, bw*rr, bh); else g.fillRect(x0 + bw*(1 - rr), top, bw*rr, bh); }; fill(d.hp, '#ffe7b0'); fill(r, r > 0.5 ? '#3ddc6a' : r > 0.25 ? '#ffcf3f' : '#ff4d3d');
-    g.font = '800 13px system-ui'; g.textAlign = i ? 'right' : 'left'; g.fillStyle = '#07080d'; const nm = VIEW.names[i] + (i === VIEW.me && MODE === 'net' && VIEW.names[i] !== 'Ты' ? ' (ты)' : ''), nx = i ? x0 + bw : x0; g.fillText(nm, nx + 1, top + bh + 17); g.fillStyle = i === VIEW.me ? '#ffcf3f' : '#f2f4fa'; g.fillText(nm, nx, top + bh + 16);
-    const en = clamp(f.en/100, 0, 1), ready = en >= 1, ey = top + bh + 24; g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(x0 - 1, ey - 1, bw*0.6 + 2, 7); g.fillStyle = ready ? (Math.floor(time*6) % 2 ? '#fff2b0' : '#ffcf3f') : '#b98a1e'; if (i) g.fillRect(x0 + bw*0.4 + bw*0.6*(1 - en), ey, bw*0.6*en, 5); else g.fillRect(x0, ey, bw*0.6*en, 5);
-    for (let n = 0; n < F.WINS; n++) { g.beginPath(); g.arc(i ? x0 + 8 + n*16 : x0 + bw - 8 - n*16, top + bh + 12, 5, 0, 7); g.fillStyle = n < f.wins ? '#ffcf3f' : 'rgba(255,255,255,.18)'; g.fill(); } }
+    // breath: a thin bar right under health; it blinks red when there is too little left to hit hard
+    const sr = clamp(f.sta/F.STA, 0, 1), sy = top + bh + 3; g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x0 - 2, sy, bw + 4, 7); g.fillStyle = f.sta < F.TIRED ? (Math.floor(time*8) % 2 ? '#ff4d3d' : '#ff9a3d') : '#59c7ff'; if (i) g.fillRect(x0, sy + 1, bw*sr, 4); else g.fillRect(x0 + bw*(1 - sr), sy + 1, bw*sr, 4);
+    g.font = '800 13px system-ui'; g.textAlign = i ? 'right' : 'left'; g.fillStyle = '#07080d'; const nm = VIEW.names[i] + (i === VIEW.me && MODE === 'net' && VIEW.names[i] !== 'Ты' ? ' (ты)' : ''), nx = i ? x0 + bw : x0; g.fillText(nm, nx + 1, top + bh + 25); g.fillStyle = i === VIEW.me ? '#ffcf3f' : '#f2f4fa'; g.fillText(nm, nx, top + bh + 24);
+    const en = clamp(f.en/100, 0, 1), ready = en >= 1, ey = top + bh + 32; g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(x0 - 1, ey - 1, bw*0.6 + 2, 7); g.fillStyle = ready ? (Math.floor(time*6) % 2 ? '#fff2b0' : '#ffcf3f') : '#b98a1e'; if (i) g.fillRect(x0 + bw*0.4 + bw*0.6*(1 - en), ey, bw*0.6*en, 5); else g.fillRect(x0, ey, bw*0.6*en, 5);
+    for (let n = 0; n < F.WINS; n++) { g.beginPath(); g.arc(i ? x0 + 8 + n*16 : x0 + bw - 8 - n*16, top + bh + 20, 5, 0, 7); g.fillStyle = n < f.wins ? '#ffcf3f' : 'rgba(255,255,255,.18)'; g.fill(); } }
   g.font = '900 24px system-ui'; g.textAlign = 'center'; g.fillStyle = '#07080d'; const sec = String(Math.max(0, Math.ceil(S.time/F.TPS))); g.fillText(sec, W/2 + 1, top + 18); g.fillStyle = S.time < 10*F.TPS ? '#ff4d3d' : '#f2f4fa'; g.fillText(sec, W/2, top + 17);
   // the special's pause, on its button
-  const me = S.f[VIEW.me], sup = me.en >= 100; if (sup !== supShown) { supShown = sup; $('bX').classList.toggle('sup', sup); $('bX').firstChild.textContent = sup ? 'СУПЕР' : 'СПЕЦ'; }
+  const me = S.f[VIEW.me], sup = me.en >= 100; if (!!me.wk !== wkShown) { wkShown = !!me.wk; if (wkShown && MODE !== 'menu') combo = { t: 1.2, text: 'НЕТ ДЫХАЛКИ', who: VIEW.me }; }
+  if (sup !== supShown) { supShown = sup; $('bX').classList.toggle('sup', sup); $('bX').firstChild.textContent = sup ? 'СУПЕР' : 'СПЕЦ'; }
   $('bX').querySelector('u').style.height = sup ? '0%' : Math.round(clamp(me.cd/(F.CHARS[me.c].cd*F.TPS), 0, 1)*100) + '%';
   if (S.ph !== lastPh || S.round !== lastRound) { if (S.ph === F.PH_INTRO) { if (MODE !== 'menu') big('РАУНД ' + S.round, 1200); DRAWN[0].hp = DRAWN[1].hp = 1; } lastPh = S.ph; lastRound = S.round; }
 }
@@ -343,8 +351,11 @@ function demoFrame(dt) { if (!DEMO.S || DEMO.S.ph === F.PH_END) { DEMO.S = F.new
   VIEW.b = S; VIEW.k = DEMO.acc/F.TICK_MS; VIEW.me = 0; VIEW.names = S.f.map((f) => F.CHARS[f.c].name); }
 
 let lastT = performance.now();
-function loop(now) { requestAnimationFrame(loop); const dt = Math.min(0.1, (now - lastT)/1000); lastT = now;
+let fakeT = 0;
+function loop(now) { requestAnimationFrame(loop); if (window.__mh && window.__mh.manual) return; const dt = Math.min(0.1, (now - lastT)/1000); lastT = now;
+  // smoothness first: if frames keep taking longer than a forty-fifth of a second, draw fewer pixels (and at the last step, no shadows)
+  if (dt < 0.1 && MD.M.ready && (seenT += dt) > 3) { slowT = dt > 0.022 ? slowT + dt : Math.max(0, slowT - dt*2); if (slowT > 1.2 && qual < QUAL.length - 1) { qual++; slowT = 0; seenT = 1.5; if (qual === QUAL.length - 1) key.castShadow = false; resize(); } }
   if (MODE === 'solo') soloFrame(dt); else if (MODE === 'net') netFrame(); else if (MODE !== 'hold') demoFrame(dt);
   draw(dt, now/1000); }
 requestAnimationFrame(loop);
-window.__mh = { F, VIEW, NET, SOLO, soloStart, press, release, get MODE() { return MODE; }, set MODE(v) { MODE = v; }, MD, THREE, REN, scene, cam, FIG, POSE, look: null };
+window.__mh = { F, VIEW, NET, SOLO, soloStart, press, release, manual: false, frame(dt) { fakeT += dt; if (MODE === 'solo') soloFrame(dt); draw(dt, fakeT); }, get MODE() { return MODE; }, set MODE(v) { MODE = v; }, MD, THREE, REN, scene, cam, FIG, POSE, look: null };
