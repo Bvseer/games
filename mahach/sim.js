@@ -2,8 +2,8 @@
 // for a fight against a bot, and in the page during an online fight to show the present before the server confirms it.
 // Nothing here knows about drawing, sockets or time: a fight is a state and step(state, input of one, input of the other).
 // Everything is counted in ticks, thirty to a second, and only with plain arithmetic, so every device gets the same result.
-export const VERSION = '0.22';
-export const TPS = 30, TICK_MS = 1000/TPS, DT = 1/TPS, HALF = 7, MAXD = 6.2, ROUND_T = 60*TPS, WINS = 2;
+export const VERSION = '0.23';
+export const TPS = 30, TICK_MS = 1000/TPS, DT = 1/TPS, HALF = 7, MAXD = 6.2, ROUND_T = 90*TPS, WINS = 2;
 // breath: every blow spends it, it comes back while one is not swinging; WHIFF — how much longer a blow that met nothing takes to recover
 export const STA = 100, WHIFF = 4, TIRED = 25;
 // what a player holds down
@@ -12,10 +12,10 @@ export const L = 1, R = 2, U = 4, D = 8, P = 16, K = 32, B = 64, X = 128;
 // throws (thr) hit, how much a blow at the right moment adds (ctrb), and the signature move on the special button
 // (The signature moves that once sat on the special button were taken out at the owner's word; sig and cd are what is left of them.)
 export const CHARS = [
-  { id: 'grom', name: 'Polvon', style: 'Борец', spd: 2.3, hp: 110, pow: 1.03, pun: 1, kik: 1, thr: 1.4, ctrb: 1, sig: 12, cd: 5, about: 'Борец. Тяжёлый и крепкий, бросок (БЛОК + УДАР) у него больнее.' },
-  { id: 'iskra', name: 'Uchqun', style: 'Кикбоксер', spd: 2.9, hp: 100, pow: 1, pun: 0.97, kik: 1.16, thr: 1, ctrb: 1, sig: 16, cd: 4.5, about: 'Кикбоксер. Самая быстрая, удары ногами сильнее.' },
-  { id: 'moroz', name: 'Ayoz', style: 'Боксёр', spd: 2.45, hp: 98, pow: 1, pun: 1.08, kik: 0.92, thr: 1, ctrb: 1, sig: 13, cd: 4.5, about: 'Боксёр. Удары руками сильнее и быстрее «трясут» голову.' },
-  { id: 'ten', name: 'Soya', style: 'Контрудар', spd: 2.7, hp: 95, pow: 1, pun: 1, kik: 1, thr: 1, ctrb: 1.3, sig: 7, cd: 3.5, about: 'Мастер контрудара: удар «в момент» и ответ после уклона у него ещё больнее.' },
+  { id: 'grom', name: 'Polvon', style: 'Борец', spd: 2.3, hp: 185, pow: 1.03, pun: 1, kik: 1, thr: 1.4, ctrb: 1, sig: 12, cd: 5, about: 'Борец. Тяжёлый и крепкий, бросок (БЛОК + УДАР) у него больнее.' },
+  { id: 'iskra', name: 'Uchqun', style: 'Кикбоксер', spd: 2.9, hp: 170, pow: 1, pun: 0.97, kik: 1.16, thr: 1, ctrb: 1, sig: 16, cd: 4.5, about: 'Кикбоксер. Самая быстрая, удары ногами сильнее.' },
+  { id: 'moroz', name: 'Ayoz', style: 'Боксёр', spd: 2.45, hp: 168, pow: 1, pun: 1.08, kik: 0.92, thr: 1, ctrb: 1, sig: 13, cd: 4.5, about: 'Боксёр. Удары руками сильнее и быстрее «трясут» голову.' },
+  { id: 'ten', name: 'Soya', style: 'Контрудар', spd: 2.7, hp: 162, pow: 1, pun: 1, kik: 1, thr: 1, ctrb: 1.3, sig: 7, cd: 3.5, about: 'Мастер контрудара: удар «в момент» и ответ после уклона у него ещё больнее.' },
 ];
 // states of a fighter
 export const IDLE = 0, JUMP = 1, ATK = 2, HIT = 3, BLK = 4, FALL = 5, LIE = 6, UP = 7, ICE = 8, DIZZY = 9, KO = 10, WIN = 11, DODGE = 12, ROCK = 13;
@@ -114,8 +114,7 @@ function act(S, i, k) {
       // the other is left open longer, some breath comes back, and the answer that follows is the hardest blow in the game.
       const perfect = blow && nh - o.t <= 2 ? 1 : 0; if (perfect) { f.pf = 1; f.ctr = 40; f.dg -= 3; o.xr = 7; f.sta = Math.min(STA - (f.bd >> 1), f.sta + 12); f.en = Math.min(100, f.en + 12); }
       S.ev.push([12, f.x, 1.2, i, f.dk, perfect]); }
-    // the super, when its bar is full: a pause for effect, then the dash
-    else if (press & X && f.en >= 100) { start(f, SUPER); f.en = 0; f.inv = 8; f.hs = 12; o.hs = Math.max(o.hs, 12); S.ev.push([13, f.x, 1.2, i]); }
+    // (the fourth button, once the special and the super, was taken out at the owner's word: X does nothing now)
     // hands: a jab; with "up" — the rear hand; with "down" — a hook to the body; forward — a hook to the head; back — from below;
     // with the guard held — a grab.
     // legs: a kick to the body; with "up" — to the head; with "down" — to the legs; with "back" — the kick with a turn.
@@ -128,10 +127,15 @@ function act(S, i, k) {
   } else if (f.st === ATK) {
     const m = MOVES[f.mv]; f.t++; if (f.mv === SUPER) f.vx = f.t <= m.su ? f.f*9*Math.min(1, f.t/3) : f.t < m.su + 24 ? f.f*Math.max(1.2, Math.abs(f.vx)*0.55) : 0;
     if (f.mv === TAKE) { if (f.t <= m.su) f.vx = f.f*6.5*Math.min(1, f.t/3); } else if (m.multi && f.mv !== SUPER && f.t < m.su + m.ac) f.vx = f.f*1.1;
-    // a chain: a button pressed while recovering from a blow that landed starts the next blow at once (three in a row at most)
-    if (f.y <= 0 && f.hit === 1 && f.t > m.su + m.ac && f.ch < 2 && (f.mv === JAB || f.mv === KICK)) {
-      if (press & P && f.mv === JAB) { f.ch++; start(f, punchOf(k & ~B, toward)); } else if (press & K) { f.ch++; start(f, k & D ? LOWK : k & U ? HIGHK : KICK); }
-    }
+    // A series. The punch button pressed again while a blow of the hand is on its way is remembered, and as soon as that blow
+    // has landed or gone past the next starts straight out of it, without the way home: the other hand each time — left,
+    // right, left, right — or the blow the pad asks for; a kick can close the series. It goes on for as long as the button
+    // is pressed and there is breath for the next blow. After a kick that landed, one more kick may follow the same way.
+    const hand = m.kind === 'p' && !m.multi, leg = m.kind === 'k' && !m.multi && f.mv !== SPIN && f.hit === 1;
+    if (hand && press & P) f.ch = 1; else if ((hand || leg) && press & K) f.ch = 2;
+    if (f.y <= 0 && f.ch && (hand || leg) && f.t >= m.su + m.ac + 2 + f.xr) {
+      const next = f.ch === 2 ? (k & D ? LOWK : k & U ? HIGHK : KICK) : k & (U | D | L | R) ? punchOf(k & ~B, toward) : f.mv === JAB || f.mv === HOOKH ? CROSS : JAB;
+      f.ch = 0; if (f.sta >= MOVES[next].sta) { start(f, next); return move(S, f, i); } }
     // a blow that met nothing: more breath gone, and longer before one is ready again
     const missed = m.dmg > 0 && !f.hit && f.mv !== AIRK; if (missed && f.t === m.su + m.ac + 1) f.sta = Math.max(0, f.sta - (m.sta >> 1));
     if (f.mv !== AIRK && f.t >= m.su + m.ac + m.rc + (missed ? WHIFF : 0) + f.xr) { f.st = IDLE; f.t = 0; f.mv = 0; f.wk = 0; }
@@ -143,7 +147,10 @@ function act(S, i, k) {
   // holds the guard while rising stands up behind it, whole again; one who holds "back" rises with a step away.
   } else if (f.st === UP) { if (++f.t >= 8) { f.st = IDLE; f.t = 0; f.inv = 12; f.bk = 100; f.bq = 0; f.blk = k & B ? 1 : 0; f.cr = k & D ? 1 : 0; if (k & (toward === R ? L : R)) f.vx = -f.f*3; }
   } else if (f.st === DIZZY || f.st === WIN || f.st === KO || f.st === FALL) f.t++;
-  // moving: gravity in the air, friction for one who was shoved
+  move(S, f, i);
+}
+// moving: gravity in the air, friction for one who was shoved
+function move(S, f, i) {
   if (f.y > 0 || f.vy > 0) { f.vy -= GRAV*DT; f.y += f.vy*DT;
     if (f.y <= 0) { f.y = 0; f.vy = 0; f.vx = 0;
       if (f.st === FALL) { f.st = f.hp <= 0 && S.ph !== PH_FINISH ? KO : LIE; f.t = 0; S.ev.push([5, f.x, 0, i]); } else if (f.st === JUMP || (f.st === ATK && f.mv === AIRK)) { f.st = IDLE; f.t = 0; f.mv = 0; f.wk = 0; } } }
@@ -287,7 +294,6 @@ export function bot(S, i, m) {
   if (m.wait > 0) { m.wait--; return d > 1.35 ? toward : d < 0.62 ? away : 0; }
   // attack: by distance
   const calm = 16 - lv*2;
-  if (f.en >= 100 && f.st === IDLE) { if (d < 2.0 && r() < 0.2) { m.wait = 3; return X; } if (d >= 2.0) return toward; }
   if (d > 2.4) return toward;
   if (d > 1.0) return toward;
   m.wait = Math.floor(r()*calm) + 2;

@@ -35,12 +35,8 @@ const tap = (k) => (i) => i === 0 ? k : 0, hold = (k) => () => k;
   let r = side(F.P, 2, 12); ok(r[0] === 0 && r[1], 'a slip to the side lets a jab past'); r = side(F.D | F.P, 6, 18); ok(r[0] === 0 && r[1], 'and a hook to the body'); r = side(F.K, 6, 18); ok(r[0] > 0, 'but not a kick: ' + r[0]);
   S = ring(1, 2, 0.9); for (let i = 0; i < 20; i++) F.step(S, i === 0 ? F.D | F.K : F.D, i === 6 ? F.D : 0); ok(S.f[1].hp < hp, 'but a duck does not slip a sweep');
   S = ring(1, 2, 0.9); for (let i = 0; i < 6; i++) F.step(S, 0, i === 1 ? F.R : 0); ok(S.f[1].st === F.IDLE && S.f[1].en === 0, 'with nothing coming there is no dodge'); }
-// the super: fills from fighting, then three blows in a row
-{ let S = ring(1, 2, 0.75); for (let n = 0; n < 60 && S.f[0].en < 100; n++) { run(S, 16, tap(F.K), 0); run(S, 40, 0, 0); S.f[1].hp = 90; S.f[1].x = S.f[0].x + 0.75; } ok(S.f[0].en >= 100, 'the bar fills from landing blows');
-  S = ring(1, 2, 2.2); S.f[0].en = 100; const hp = S.f[1].hp; let hits = 0, sup = false, fell = false; for (let i = 0; i < 70; i++) { F.step(S, i === 0 ? F.X : 0, 0); fell = fell || S.f[1].st === F.FALL; for (const e of S.ev) { if (e[0] === 13) sup = true; if (e[0] === 1 || e[0] === 3) hits++; } }
-  ok(sup && S.f[0].en < 100, 'the special button spends a full bar on the super'); ok(hits === 3 && hp - S.f[1].hp >= 20, 'three blows land from mid range for ' + (hp - S.f[1].hp)); ok(fell, 'and the last one knocks down');
-  S = ring(1, 2, 2.2); S.f[0].en = 100; for (let i = 0; i < 70; i++) F.step(S, i === 0 ? F.X : 0, F.B); ok(hp - S.f[1].hp <= 16, 'a guard takes most of it: ' + (hp - S.f[1].hp));
-  S = ring(1, 2, 2.2); S.f[0].en = 40; F.step(S, F.X, 0); ok(S.f[0].st === F.IDLE, 'without a full bar the button does nothing'); }
+// the fourth button is gone: its bit does nothing, whatever has been gathered
+{ const S = ring(1, 2, 0.75); S.f[0].en = 100; F.step(S, F.X, 0); F.step(S, 0, 0); ok(S.f[0].st === F.IDLE && S.f[1].hp === F.CHARS[2].hp, 'the special button does nothing any more'); }
 // breath: blows cost it, rest brings it back, a blow thrown without it is weak, and one that meets nothing costs more and recovers later
 { let S = ring(1, 2, 0.75); run(S, 3, tap(F.P), 0); ok(S.f[0].sta === F.STA - F.MOVES[F.JAB].sta, 'a jab costs breath: ' + S.f[0].sta); run(S, 90, 0, 0); ok(S.f[0].sta === F.STA, 'and rest brings it back');
   S = ring(1, 2, 4); let n = 0; for (let i = 0; i < 400 && S.f[0].sta > 0; i++) { F.step(S, i % 2 ? 0 : F.K, 0); n++; } ok(S.f[0].sta === 0 && n > 60, 'hammering the kick into the air empties it in ' + (n/30).toFixed(1) + ' s');
@@ -61,6 +57,12 @@ const tap = (k) => (i) => i === 0 ? k : 0, hold = (k) => () => k;
   const up = (duck) => { const T = ring(1, 2, 0.7), h = T.f[1].hp; let e = []; for (let i = 0; i < 20; i++) { F.step(T, i === 0 ? F.L | F.P : 0, duck && i === 5 ? F.D : 0); e = e.concat(T.ev); } return [h - T.f[1].hp, e.some((v) => v[0] === 12)]; };
   const plainUp = up(false), ducked = up(true); ok(ducked[1] && ducked[0] > plainUp[0], 'a duck does not go under it — it meets it: ' + ducked[0] + ' against ' + plainUp[0]);
   S = ring(1, 2, 0.7); const hp = S.f[1].hp; let ev = []; for (let i = 0; i < 20; i++) { F.step(S, i === 0 ? F.R | F.P : 0, i === 4 ? F.D : 0); ev = ev.concat(S.ev); } ok(S.f[1].hp === hp && ev.some((v) => v[0] === 12), 'the hook to the head is ducked like any blow to the head'); }
+// a series: the punch button pressed again and again gives left, right, left, right — until the pressing stops or the breath is gone
+{ const series = (d, stopAt) => { const T = ring(1, 2, d), seq = []; let last = -1; for (let i = 0; i < 400; i++) { const f = T.f[0]; T.f[1].hp = 150; if (d < 1) T.f[1].x = f.x + d; F.step(T, i % 2 === 0 && i < stopAt ? F.P : 0, 0); if (f.st === F.ATK && (f.t === 0 || seq.length === 0) && f.t !== last) { if (f.t === 0) seq.push(f.mv); } last = f.st === F.ATK ? f.t : -1; if (f.st === F.IDLE && seq.length) break; } return { seq, sta: T.f[0].sta }; };
+  const air = series(4, 400), alt = air.seq.every((mv, n) => mv === (n % 2 ? F.CROSS : F.JAB)); ok(air.seq.length >= 6 && alt, 'into the air: ' + air.seq.length + ' blows, left and right in turn');
+  ok(air.sta < F.MOVES[F.CROSS].sta + 12, 'and it stops when there is no breath for the next: ' + air.sta + ' left');
+  const short = series(4, 30); ok(short.seq.length >= 2 && short.seq.length <= 4 && short.sta > 40, 'it stops as soon as the pressing stops: ' + short.seq.length + ' blows');
+  const T = ring(1, 2, 0.75); let combo = 0; for (let i = 0; i < 70; i++) { T.f[1].x = T.f[0].x + 0.75; F.step(T, i % 2 === 0 ? F.P : 0, 0); for (const e of T.ev) if (e[0] === 1 || e[0] === 3) combo = Math.max(combo, e[4]); } ok(combo >= 4, 'landing, it is one combination: ' + combo + ' in a row'); }
 // the perfect slip: pressed in the very last moment it leaves the other open longer and makes the answer the hardest blow there is
 { const slip = (at) => { const T = ring(1, 2, 0.9); let e = [], open = 0; for (let i = 0; i < 60; i++) { F.step(T, i === 0 ? F.K : 0, i === at ? F.R : 0); e = e.concat(T.ev); if (T.f[0].st === F.ATK) open = i; } return { perfect: e.some((v) => v[0] === 12 && v[5] === 1), slipped: e.some((v) => v[0] === 12), early: e.some((v) => v[0] === 17 && v[4] === 0), open, hp: T.f[1].hp }; };
   const good = slip(6), best = slip(9), early = slip(1); ok(good.slipped && !good.perfect && best.perfect && best.open > good.open + 4, 'a slip in the very last moment is perfect and leaves the kicker open longer: until tick ' + best.open + ' against ' + good.open);

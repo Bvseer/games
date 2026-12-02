@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.22';
+import * as F from './sim.js?v=0.23';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.22';
-import * as MD from './models.js?v=0.22';
+import { sculpt, figure, bend, R } from './body.js?v=0.23';
+import * as MD from './models.js?v=0.23';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -270,12 +270,12 @@ const sample = () => { const k = HELD | TAPPED; TAPPED = 0; return k; };
   const end = (e) => { if (e.pointerId !== id) return; id = null; HELD &= ~(F.L | F.R | F.U | F.D); knob.style.transform = ''; };
   pad.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; try { pad.setPointerCapture(id); } catch (x) {} read(e); });
   pad.addEventListener('pointermove', (e) => { if (e.pointerId === id) read(e); }); pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end);
-  for (const [el, bit] of [['bP', F.P], ['bK', F.K], ['bB', F.B], ['bX', F.X]]) { const b = $(el); const up = (e) => { release(bit); b.classList.remove('dn'); };
+  for (const [el, bit] of [['bP', F.P], ['bK', F.K], ['bB', F.B]]) { const b = $(el); const up = (e) => { release(bit); b.classList.remove('dn'); };
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) {} press(bit); b.classList.add('dn'); haptic('light'); }); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); }
-  const KEY = { KeyA: F.L, ArrowLeft: F.L, KeyD: F.R, ArrowRight: F.R, KeyW: F.U, ArrowUp: F.U, KeyS: F.D, ArrowDown: F.D, KeyJ: F.P, KeyF: F.P, KeyZ: F.P, KeyK: F.K, KeyG: F.K, KeyX: F.K, KeyL: F.B, KeyH: F.B, KeyC: F.B, KeyI: F.X, KeyV: F.X, Space: F.X };
+  const KEY = { KeyA: F.L, ArrowLeft: F.L, KeyD: F.R, ArrowRight: F.R, KeyW: F.U, ArrowUp: F.U, KeyS: F.D, ArrowDown: F.D, KeyJ: F.P, KeyF: F.P, KeyZ: F.P, KeyK: F.K, KeyG: F.K, KeyX: F.K, KeyL: F.B, KeyH: F.B, KeyC: F.B };
   // on a computer the keys are written on the buttons, and a pressed key lights its button up
-  const BTN = { [F.P]: 'bP', [F.K]: 'bK', [F.B]: 'bB', [F.X]: 'bX' }, lit = (b, on) => { if (BTN[b]) $(BTN[b]).classList.toggle('dn', on); };
-  if (!TOUCH) { for (const [id, k] of [['bP', 'J'], ['bK', 'K'], ['bB', 'L'], ['bX', 'I']]) $(id).insertAdjacentHTML('beforeend', '<small>' + k + '</small>'); const map = { u: 'W', d: 'S', l: 'A', r: 'D' }; for (const i of $('pad').querySelectorAll('i')) i.textContent = map[i.className]; }
+  const BTN = { [F.P]: 'bP', [F.K]: 'bK', [F.B]: 'bB' }, lit = (b, on) => { if (BTN[b]) $(BTN[b]).classList.toggle('dn', on); };
+  if (!TOUCH) { for (const [id, k] of [['bP', 'J'], ['bK', 'K'], ['bB', 'L']]) $(id).insertAdjacentHTML('beforeend', '<small>' + k + '</small>'); const map = { u: 'W', d: 'S', l: 'A', r: 'D' }; for (const i of $('pad').querySelectorAll('i')) i.textContent = map[i.className]; }
   addEventListener('keydown', (e) => { const b = KEY[e.code]; if (b) { if (!e.repeat) { press(b); lit(b, true); } e.preventDefault(); } }); addEventListener('keyup', (e) => { const b = KEY[e.code]; if (b) { release(b); lit(b, false); } });
   addEventListener('blur', () => { HELD = 0; }); }
 
@@ -355,7 +355,6 @@ function draw(dt, time) {
     // breath: a thin bar right under health; it blinks red when there is too little left to hit hard
     const sr = clamp(f.sta/F.STA, 0, 1), sy = top + bh + 3; g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x0 - 2, sy, bw + 4, 7); g.fillStyle = f.sta < F.TIRED ? (Math.floor(time*8) % 2 ? '#ff4d3d' : '#ff9a3d') : '#59c7ff'; if (i) g.fillRect(x0, sy + 1, bw*sr, 4); else g.fillRect(x0 + bw*(1 - sr), sy + 1, bw*sr, 4);
     g.font = '800 13px system-ui'; g.textAlign = i ? 'right' : 'left'; g.fillStyle = '#07080d'; const nm = VIEW.names[i] + (i === VIEW.me && MODE === 'net' && VIEW.names[i] !== 'Ты' ? ' (ты)' : ''), nx = i ? x0 + bw : x0; g.fillText(nm, nx + 1, top + bh + 25); g.fillStyle = i === VIEW.me ? '#ffcf3f' : '#f2f4fa'; g.fillText(nm, nx, top + bh + 24);
-    const en = clamp(f.en/100, 0, 1), ready = en >= 1, ey = top + bh + 32; g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(x0 - 1, ey - 1, bw*0.6 + 2, 7); g.fillStyle = ready ? (Math.floor(time*6) % 2 ? '#fff2b0' : '#ffcf3f') : '#b98a1e'; if (i) g.fillRect(x0 + bw*0.4 + bw*0.6*(1 - en), ey, bw*0.6*en, 5); else g.fillRect(x0, ey, bw*0.6*en, 5);
     // how much the guard can still take: a short bar over the head while it is worn
     if (f.bk < 100 && !f.gone && S.ph !== F.PH_KO && S.ph !== F.PH_END) { const at = toScreen(xs[i], ys[i] + 2.02), bx = at[0] - 22, by = Math.max(at[1], top + bh + 64); g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(bx - 1, by - 1, 46, 7); g.fillStyle = f.bk < 30 ? '#ff4d3d' : '#7fd0ff'; g.fillRect(bx, by, 44*clamp(f.bk/100, 0, 1), 5); }
     // where the fighter has been hurt: head, body, legs — from green to red; the head blinks while it swims
@@ -369,8 +368,6 @@ function draw(dt, time) {
   // the ring of the pad lights up while a blow can be slipped, and turns white in the last moment, when the slip would be perfect
   { const o = S.f[1 - VIEW.me], om = o.st === F.ATK ? F.MOVES[o.mv] : null, nh = om ? F.nextHit(om, o.t) : -1, can = MODE !== 'menu' && nh >= 0 && me.st === F.IDLE && o.t <= nh && Math.abs(o.x - me.x) < om.rng + (o.mv === F.TAKE ? 1.77 : 0.67), cue = can ? (nh - o.t <= 2 ? 2 : 1) : 0;
     if (cue !== padCue) { padCue = cue; $('pad').classList.toggle('dw', cue === 1); $('pad').classList.toggle('pf', cue === 2); } } if (!!me.wk !== wkShown) { wkShown = !!me.wk; if (wkShown && MODE !== 'menu') combo = { t: 1.2, text: 'НЕТ ДЫХАЛКИ', who: VIEW.me }; }
-  if (sup !== supShown) { supShown = sup; $('bX').classList.toggle('sup', sup); }
-  $('bX').querySelector('u').style.height = Math.round((1 - clamp(me.en/100, 0, 1))*100) + '%';
   if (S.ph !== lastPh || S.round !== lastRound) { if (S.ph === F.PH_INTRO) { if (MODE !== 'menu') big('РАУНД ' + S.round, 1200); DRAWN[0].hp = DRAWN[1].hp = 1; } lastPh = S.ph; lastRound = S.round; }
 }
 
