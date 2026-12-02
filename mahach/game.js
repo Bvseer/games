@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.34';
+import * as F from './sim.js?v=0.35';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.34';
-import * as MD from './models.js?v=0.34';
+import { sculpt, figure, bend, R } from './body.js?v=0.35';
+import * as MD from './models.js?v=0.35';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -398,7 +398,7 @@ $('goHelp').onclick = () => show('help'); $('helpBack').onclick = () => show('me
 const SOLO = { S: null, mind: null, acc: 0, stage: 0, done: false };
 // the opponent: any of the four, drawn at random (a rematch keeps the same one)
 function soloStart(again) { const stage = again === true ? SOLO.stage : clamp(+(store.get('mh_stage') || 0), 0, 4), opp = again === true && SOLO.opp != null ? SOLO.opp : Math.floor(Math.random()*F.CHARS.length); SOLO.opp = opp;
-  SOLO.S = F.newFight(MY, opp); SOLO.mind = F.botMind(stage + 1, (Math.random()*1e9) | 0); SOLO.acc = 0; SOLO.stage = stage; SOLO.done = false;
+  SOLO.S = F.newFight(MY, opp); SOLO.S.f[1].ds = [62, 66, 72, 82, 92][stage]; SOLO.mind = F.botMind(stage + 1, (Math.random()*1e9) | 0); SOLO.acc = 0; SOLO.stage = stage; SOLO.done = false;
   setArena(ARENAS[stage % ARENAS.length]); VIEW.a = VIEW.b = SOLO.S; VIEW.me = 0; VIEW.names = [NAME, F.CHARS[opp].name]; HELD = TAPPED = 0; SEEN.clear(); lastPh = -1; MODE = 'solo'; show(null); audio(); }
 let SLOWT = 0;
 function soloFrame(dt) { const S = SOLO.S; if (SLOWT > 0) SLOWT -= dt; SOLO.acc += Math.min(0.1, dt)*1000*(SLOWT > 0 ? 0.3 : 1);

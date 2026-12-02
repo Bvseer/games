@@ -2,7 +2,7 @@
 // for a fight against a bot, and in the page during an online fight to show the present before the server confirms it.
 // Nothing here knows about drawing, sockets or time: a fight is a state and step(state, input of one, input of the other).
 // Everything is counted in ticks, thirty to a second, and only with plain arithmetic, so every device gets the same result.
-export const VERSION = '0.34';
+export const VERSION = '0.35';
 export const TPS = 30, TICK_MS = 1000/TPS, DT = 1/TPS, HALF = 7, MAXD = 6.2, ROUND_T = 90*TPS, WINS = 2;
 // breath: every blow spends it, it comes back while one is not swinging; WHIFF — how much longer a blow that met nothing takes to recover
 export const STA = 100, WHIFF = 4, TIRED = 25, CHARGE = 15, SPRING = 8;   // (SPRING: a hold shorter than this — an ordinary tap — winds up nothing)
@@ -72,12 +72,12 @@ const SHOTK = [null, SHOTS.wave, SHOTS.fire, SHOTS.snow];
 const GRAV = 26, JUMPV = 9.6, BODY = 0.28, TORSO = 0.17, PUSH = 0.45, r4 = (v) => Math.round(v*10000)/10000;
 export const PH_INTRO = 0, PH_FIGHT = 1, PH_FINISH = 2, PH_KO = 3, PH_END = 4;
 
-function fighter(c, x, f) { const ch = CHARS[c]; return { c, x, y: 0, vx: 0, vy: 0, f, hp: ch.hp, st: IDLE, t: 0, mv: 0, hit: 0, stun: 0, cd: 0, cr: 0, blk: 0, pin: 0, wins: 0, jc: 0, inv: 0, hs: 0, combo: 0, air: 0, ch: 0, gone: 0, en: 0, dg: 0, dk: 0, sta: STA, sd: 0, ctr: 0, wk: 0, dl: 0, hd: 0, bd: 0, lg: 0, hq: 0, bk: 100, bq: 0, xr: 0, pf: 0, lh: 0, lt: 99, cg: 0 }; }
+function fighter(c, x, f) { const ch = CHARS[c]; return { c, x, y: 0, vx: 0, vy: 0, f, hp: ch.hp, st: IDLE, t: 0, mv: 0, hit: 0, stun: 0, cd: 0, cr: 0, blk: 0, pin: 0, wins: 0, jc: 0, inv: 0, hs: 0, combo: 0, air: 0, ch: 0, gone: 0, en: 0, dg: 0, dk: 0, sta: STA, sd: 0, ctr: 0, wk: 0, dl: 0, hd: 0, bd: 0, lg: 0, hq: 0, bk: 100, bq: 0, xr: 0, pf: 0, lh: 0, lt: 99, cg: 0, ds: 100 }; }
 export function newFight(c0, c1) { return { tick: 0, ph: PH_INTRO, pt: 60, time: ROUND_T, round: 1, last: -1, won: -1, f: [fighter(c0, -2, 1), fighter(c1, 2, -1)], pr: [], pid: 1, ev: [] }; }
-function reset(S) { for (let i = 0; i < 2; i++) { const o = S.f[i], n = fighter(o.c, i ? 2 : -2, i ? -1 : 1); n.wins = o.wins; n.en = o.en; n.bd = o.bd >> 1; n.lg = o.lg >> 1; S.f[i] = n; } S.pr = []; S.time = ROUND_T; S.ph = PH_INTRO; S.pt = 60; }
+function reset(S) { for (let i = 0; i < 2; i++) { const o = S.f[i], n = fighter(o.c, i ? 2 : -2, i ? -1 : 1); n.wins = o.wins; n.en = o.en; n.ds = o.ds; n.bd = o.bd >> 1; n.lg = o.lg >> 1; S.f[i] = n; } S.pr = []; S.time = ROUND_T; S.ph = PH_INTRO; S.pt = 60; }
 
 // ---- sending a fight over the wire, and copying it ------------------------------
-const FK = ['c', 'x', 'y', 'vx', 'vy', 'f', 'hp', 'st', 't', 'mv', 'hit', 'stun', 'cd', 'cr', 'blk', 'pin', 'wins', 'jc', 'inv', 'hs', 'combo', 'air', 'ch', 'gone', 'en', 'dg', 'dk', 'sta', 'sd', 'ctr', 'wk', 'dl', 'hd', 'bd', 'lg', 'hq', 'bk', 'bq', 'xr', 'pf', 'lh', 'lt', 'cg'];
+const FK = ['c', 'x', 'y', 'vx', 'vy', 'f', 'hp', 'st', 't', 'mv', 'hit', 'stun', 'cd', 'cr', 'blk', 'pin', 'wins', 'jc', 'inv', 'hs', 'combo', 'air', 'ch', 'gone', 'en', 'dg', 'dk', 'sta', 'sd', 'ctr', 'wk', 'dl', 'hd', 'bd', 'lg', 'hq', 'bk', 'bq', 'xr', 'pf', 'lh', 'lt', 'cg', 'ds'];
 export function pack(S) { const a = [S.tick, S.ph, S.pt, S.time, S.round, S.last, S.won, S.pid]; for (const f of S.f) for (const k of FK) a.push(f[k]); for (const p of S.pr) a.push(p.id, p.o, p.x, p.k, p.d); return a; }
 export function unpack(a) { const S = { tick: a[0], ph: a[1], pt: a[2], time: a[3], round: a[4], last: a[5], won: a[6], pid: a[7], f: [], pr: [], ev: [] }; let n = 8;
   for (let i = 0; i < 2; i++) { const f = {}; for (const k of FK) f[k] = a[n++]; S.f.push(f); }
@@ -215,7 +215,8 @@ function land(S, ai, lvl, dmg, hs, bs, push, kd, stop, x, y, ice, melee) {
   // one who is already swimming and takes another to the head goes down
   const swims = d.st === ROCK && lvl === 'h' && melee; if (swims) { dmg *= 1.4; kd = kd || [2.4, 4.6]; }
   const chained = d.st === HIT || d.st === FALL || d.st === ICE; a.combo = chained ? a.combo + 1 : 1;
-  const hurt = Math.max(1, Math.round(dmg*CHARS[a.c].pow*CHARS[d.c].arm*Math.max(0.4, 1 - 0.12*(a.combo - 1))));
+  // (ds — a handicap in percent: a bot on the first floors of the tower hits softer)
+  const hurt = Math.max(1, Math.round(dmg*a.ds/100*CHARS[a.c].pow*CHARS[d.c].arm*Math.max(0.4, 1 - 0.12*(a.combo - 1))));
   // Where it landed matters. The body: breath goes, and less of it comes back for the rest of the fight. The legs: they
   // carry slower and slower, and beaten enough they give way. The head: it is shaken, and shaken enough — the fighter swims.
   let down = 0;
@@ -297,9 +298,11 @@ function bot0(S, i, m) {
   m.hold = 0;
   // a slip it has made up its mind to try: pressed late, the sharper ones in the very last moment
   if (m.slip) { const due = S.tick >= m.slip, kk = m.slipK; if (due) m.slip = 0; if (due && o.st === ATK && f.st === IDLE && f.dl === 0) return kk; }
-  const sharp = 0.12 + lv*0.16, om = o.st === ATK ? MOVES[o.mv] : null, nh = om ? nextHit(om, o.t) : -1;
+  // A bot sees a blow only after the time a person needs to see it — a quarter of a second for the first floors, a tenth
+  // for the last — so a quick jab simply gets through to a slow one. And it does not always see it even then.
+  const react = [0, 9, 7, 6, 4, 3][lv], sharp = 0.02 + lv*0.15, om = o.st === ATK ? MOVES[o.mv] : null, nh = om ? nextHit(om, o.t) : -1;
   // defence: a blow on its way — slip it the right way, step off the line, or put the right guard up (high for head and body, low for legs)
-  if (nh >= 0 && d < om.rng + TORSO + (o.mv === TAKE ? 1.6 : 0.35) && f.st === IDLE && r() < sharp) {
+  if (nh >= 0 && o.t >= react && d < om.rng + TORSO + (o.mv === TAKE ? 1.6 : 0.35) && f.st === IDLE && r() < sharp) {
     const lvl = levelAt(om, o.t), wait = nh - 3 - o.t;
     if (lvl === 't' && o.mv !== TAKE) { m.hold = away; m.until = S.tick + 4; return m.hold; }
     if (!m.slip && !(f.pin & (L | R | D | U)) && f.dl === 0 && wait >= 0 && f.sta > 15 && r() < (lv === 1 ? 0.05 : (lvl === 't' ? 0.2 : f.bk < 35 ? 0.2 : 0.03) + lv*0.14)) { const hand = kindAt(om, o.t) === 'p', q = r(); m.slip = S.tick + Math.max(1, wait + (r() < (lv - 3)*0.3 ? 1 : 0)); m.slipK = lvl === 'l' || lvl === 't' ? away : hand ? (o.mv === UPPER ? (q < 0.7 ? U : away) : q < 0.6 ? U : lvl === 'h' && q < 0.8 ? D : away) : lvl === 'h' ? (q < 0.65 ? D : away) : away; m.until = m.slip; return 0; }
@@ -309,7 +312,7 @@ function bot0(S, i, m) {
   if (f.st === ATK) return f.hit === 1 && f.sta > 20 && r() < 0.25 + lv*0.12 ? (f.mv === JAB ? (r() < 0.45 ? P : r() < 0.6 ? U | P : K) : r() < 0.5 ? D | K : K) : 0;
   // the right moment: straight after its own slip, or while the other is still recovering from a blow that met nothing, or swimming
   if (f.ctr > 0 && f.ctr < 26 && r() < 0.3 + lv*0.14) return d < 0.84 ? P : d < 1.0 ? (r() < 0.5 ? U | P : K) : toward;
-  if (o.st === ATK && nh < 0 && !o.hit && d < 1.0 && r() < sharp*0.9) return d < 0.84 ? P : lv > 2 && r() < 0.5 ? U | P : K;
+  if (o.st === ATK && nh < 0 && !o.hit && o.t >= om.su + om.ac + react && d < 1.0 && r() < sharp*0.9) return d < 0.84 ? P : lv > 2 && r() < 0.5 ? U | P : K;
   if (o.st === ROCK && r() < 0.4 + lv*0.1) return d < 1.0 ? U | P : toward;
   // out of breath: a careless one swings on regardless, a sharper one steps off and gets it back
   if (f.sta < 8 + lv*3 && lv > 1) { m.wait = 4; return d < 1.3 ? away | (r() < 0.3 ? B : 0) : 0; }
@@ -322,7 +325,7 @@ function bot0(S, i, m) {
   // where to aim: under or over the guard that is up, at the head that is already shaken, at the legs that are nearly gone;
   // and what reaches: the hands only from close in, the short hooks from closer still
   const q = r(), think = r() < 0.05 + lv*0.19, hands = d < 0.84, tight = d < 0.66, low = d < 0.8;
-  if (!hands && d > 0.98) return toward;
+  if (!hands && d > 0.98 && !(d < 1.4 && r() < 0.5 - lv*0.1)) return toward;
   if (think && o.blk) { if (o.cr) return hands ? (q < 0.5 ? P : U | P) : U | K; return tight && q > 0.6 ? B | P : low ? D | K : toward; }
   if (think && (o.cr || (o.st === DODGE && o.dk === 2)) && tight) return away | P;
   if (think && o.hd > 60) return hands ? (q < 0.5 ? U | P : P) : U | K;
