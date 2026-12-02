@@ -23,6 +23,17 @@ const tap = (k) => (i) => i === 0 ? k : 0, hold = (k) => () => k;
 { let S = ring(1, 2, 1.5); F.step(S, F.L | F.K, 0); ok(S.f[0].mv === F.SPIN, 'back and kick starts the spinning kick'); const hp = S.f[1].hp; let ev = run(S, 14, 0, 0); ok(S.f[1].st === F.FALL && hp - S.f[1].hp >= 12 && ev.some((e) => e[0] === 3), 'it lands hard and knocks down: ' + (hp - S.f[1].hp));
   S = ring(1, 2, 1.5); F.step(S, F.R | F.K, 0); ok(S.f[0].mv === F.KICK, 'towards and kick is the plain kick'); S = ring(1, 2, 1.5); F.step(S, F.K, 0); ok(S.f[0].mv === F.KICK, 'and so is kick alone');
   S = ring(1, 2, 1.5); F.step(S, F.L | F.K, 0); run(S, 14, 0, hold(F.B)); ok(S.f[1].st === F.BLK || S.f[1].hp >= F.CHARS[2].hp - 3, 'it can be blocked'); for (let i = 0; i < 40 && S.f[0].st !== F.IDLE; i++) F.step(S, 0, 0); ok(S.f[0].st === F.IDLE, 'and the kicker is free again in the end'); }
+// dodging: back or down pressed as a blow is wound up slips it; pressed with nothing coming, it is just a step or a crouch
+{ let S = ring(1, 2, 1.3); const hp = S.f[1].hp; let ev = []; for (let i = 0; i < 14; i++) { F.step(S, i === 0 ? F.K : 0, i === 3 ? F.R : 0); ev = ev.concat(S.ev); } ok(S.f[1].hp === hp && ev.some((e) => e[0] === 12 && e[4] === 1), 'a step back in time slips a kick'); ok(S.f[1].x > 1.0 && S.f[1].en === 10, 'the dodger ends up further away and gains some super: ' + S.f[1].x);
+  S = ring(1, 2, 1.3); ev = []; for (let i = 0; i < 14; i++) { F.step(S, i === 0 ? F.K : 0, i === 3 ? F.D : 0); ev = ev.concat(S.ev); } ok(S.f[1].hp === hp && ev.some((e) => e[0] === 12 && e[4] === 2), 'a duck in time slips it too');
+  S = ring(1, 2, 1.3); for (let i = 0; i < 16; i++) F.step(S, i === 0 ? F.D | F.K : F.D, i === 4 ? F.D : 0); ok(S.f[1].hp < hp, 'but a duck does not slip a sweep');
+  S = ring(1, 2, 1.3); for (let i = 0; i < 6; i++) F.step(S, 0, i === 1 ? F.R : 0); ok(S.f[1].st === F.IDLE && S.f[1].en === 0, 'with nothing coming there is no dodge'); }
+// the super: fills from fighting, then three blows in a row
+{ let S = ring(1, 2, 1.1); for (let n = 0; n < 60 && S.f[0].en < 100; n++) { run(S, 10, tap(F.K), 0); run(S, 30, 0, 0); S.f[1].hp = 90; S.f[1].x = S.f[0].x + 1.1; } ok(S.f[0].en >= 100, 'the bar fills from landing blows');
+  S = ring(1, 2, 2.2); S.f[0].en = 100; const hp = S.f[1].hp; let hits = 0, sup = false, fell = false; for (let i = 0; i < 70; i++) { F.step(S, i === 0 ? F.X : 0, 0); fell = fell || S.f[1].st === F.FALL; for (const e of S.ev) { if (e[0] === 13) sup = true; if (e[0] === 1 || e[0] === 3) hits++; } }
+  ok(sup && S.f[0].en < 100, 'the special button spends a full bar on the super'); ok(hits === 3 && hp - S.f[1].hp >= 20, 'three blows land from mid range for ' + (hp - S.f[1].hp)); ok(fell, 'and the last one knocks down');
+  S = ring(1, 2, 2.2); S.f[0].en = 100; for (let i = 0; i < 70; i++) F.step(S, i === 0 ? F.X : 0, F.B); ok(hp - S.f[1].hp <= 8, 'it can be blocked: ' + (hp - S.f[1].hp));
+  S = ring(1, 2, 2.2); S.f[0].en = 40; F.step(S, F.X, 0); ok(S.f[0].mv === F.CAST, 'without a full bar the button is the ordinary special'); }
 // specials: the wave must be jumped or blocked low, the fireball ducked, the snowball freezes, the blink lands behind
 { let S = ring(0, 1, 5); run(S, 40, tap(F.X), 0); ok(S.f[1].hp < F.CHARS[1].hp, 'the wave hits one who stands'); ok(S.f[0].cd > 0, 'and the special rests');
   S = ring(0, 1, 5); run(S, 40, tap(F.X), hold(F.B)); ok(S.f[1].hp < F.CHARS[1].hp - 2, 'a standing guard does not stop the wave');

@@ -6,7 +6,7 @@
 import * as THREE from '../glubina/lib/three.module.js';
 import { GLTFLoader } from './lib/loaders/GLTFLoader.js';
 import { clone as cloneRig } from './lib/utils/SkeletonUtils.js';
-import * as F from './sim.js?v=0.4';
+import * as F from './sim.js?v=0.5';
 
 export const M = { ready: false, failed: false };
 const BASE = {}, HAIR = {}, CLIPS = { male: {}, female: {} }; let HEAD = null, FIST = null;
@@ -80,6 +80,8 @@ function plan(fig, f, k) {
   const C = CLIPS[fig.kind], s = f.st, since = fig.since;
   if (s === F.ATK) { const m = F.MOVES[f.mv];
     if (f.mv === F.JAB) return [['Punch_Jab', strike(f, m, C.Punch_Jab, 0.3, k)]];
+    // the super: a jab, a cross, then the kick with a turn (led by hand over the stance)
+    if (f.mv === F.SUPER) { const t = f.t + k, s1 = m.su + 2, s2 = m.su + 9; if (t < s1) return [['Punch_Jab', Math.min(1, t/(m.su + 1))*0.3*C.Punch_Jab.duration]]; if (t < s2) return [['Punch_Cross', (0.12 + Math.min(1, (t - s1)/4)*0.3 + Math.max(0, t - s1 - 4)*0.04)*C.Punch_Cross.duration]]; return [['guard', 0]]; }
     if (f.mv === F.UPPER) return [['Melee_Hook', strike(f, m, C.Melee_Hook, 0.42, k)]];
     if (f.mv === F.THROW) return [['Push_Loop', strike(f, m, C.Push_Loop, 0.4, k)]];
     if (f.mv === F.CAST) return [['Spell_Simple_Shoot', strike(f, m, C.Spell_Simple_Shoot, 0.35, k)]];
@@ -87,6 +89,7 @@ function plan(fig, f, k) {
     if (f.mv === F.AIRK) return [['jumpLow', since, 1], ['guardUp', 0]];
     return [['guard', 0]]; }
   if (s === F.JUMP) return [['jumpLow', since, 1], ['guardUp', 0]];
+  if (s === F.DODGE) return f.dk === 2 ? [['crouchLow', since, 1], ['guardUp', 0]] : [['guard', 0]];
   if (s === F.HIT) return [[fig.alt ? 'Hit_Head' : 'Hit_Chest', Math.min(since*1.3, C.Hit_Chest.duration*0.95)]];
   if (s === F.BLK) return f.cr ? [['crouchLow', since, 1], ['guardUp', 0]] : [['guard', 0]];
   if (s === F.FALL) return [['Death01', Math.min(since*1.25, C.Death01.duration*0.99)]];
@@ -136,12 +139,15 @@ export function pose(fig, f, x, y, k, dt, time, idx) {
   const loose = f.st === F.IDLE || f.st === F.JUMP || f.st === F.BLK || f.st === F.WIN || f.st === F.DIZZY; fig.yaw += ((loose ? 62 : f.st === F.LIE || f.st === F.KO || f.st === F.FALL || f.st === F.UP ? 90 : 78) - fig.yaw)*Math.min(1, dt*9);
   // (the library writes a bone only when its own value changes, so a bone turned by hand below would keep that turn: put back what the clip gave first)
   if (!frozen) for (const n of HAND) { const b = fig.bones[n], s = fig.keep[n] || (fig.keep[n] = { clip: b.quaternion.clone(), mine: new THREE.Quaternion(9, 9, 9, 9) }); if (b.quaternion.equals(s.mine)) b.quaternion.copy(s.clip); else s.clip.copy(b.quaternion); }
-  const m = f.st === F.ATK ? F.MOVES[f.mv] : null, kicking = !!m && (f.mv === F.KICK || f.mv === F.AIRK || f.mv === F.SPIN); if (kicking) kickAt(f.mv, f.t + k, m); else { K.w = 0; K.turn = 0; }
+  const m = f.st === F.ATK ? F.MOVES[f.mv] : null, sup = !!m && f.mv === F.SUPER && f.t + k >= m.su + 6, kicking = sup || (!!m && (f.mv === F.KICK || f.mv === F.AIRK || f.mv === F.SPIN)); if (sup) kickAt(F.SPIN, f.t + k - m.su - 6, F.MOVES[F.SPIN]); else if (kicking) kickAt(f.mv, f.t + k, m); else { K.w = 0; K.turn = 0; }
   fig.turn.rotation.y = (fig.yaw - K.turn)*Math.PI/180; fig.root.position.set(x, y, idx ? -0.1 : 0.1); fig.root.scale.set(f.f, 1, 1); fig.root.updateMatrixWorld(true);
   // kicks are not in the library: the leg nearer the viewer is led by hand, beat by beat, over the fighting stance
   if (!frozen) { if (kicking) { fig.leg = K.w; fig.kth = (fig.kth || new THREE.Vector3()).copy(K.th); fig.ksh = (fig.ksh || new THREE.Vector3()).copy(K.sh); fig.kback = K.back; fig.kside = K.side; } else fig.leg += (0 - fig.leg)*Math.min(1, dt*14); }
   if (fig.leg > 0.02 && fig.kth && !frozen) { const b = fig.bones; aim(fig, b.thigh_r, b.calf_r, fig.kth, fig.leg); aim(fig, b.calf_r, b.foot_r, fig.ksh, fig.leg);
     if (fig.kback || fig.kside) { b.spine_01.rotateX(-fig.kback*fig.leg); b.spine_01.rotateZ(SIDE*fig.kside*fig.leg); b.spine_01.updateMatrixWorld(true); } }
+  // a dodge: leaning far back out of reach, or weaving down and to the side under the blow
+  const slip = f.st === F.DODGE ? (f.dk === 2 ? 2 : 1) : 0; if (!frozen) { fig.slip = (fig.slip || 0) + ((slip ? 1 : 0) - (fig.slip || 0))*Math.min(1, dt*20); if (slip) fig.slipK = slip; }
+  if (fig.slip > 0.02 && !frozen) { const b = fig.bones; if (fig.slipK === 1) b.spine_01.rotateX(-0.6*fig.slip); else { b.spine_01.rotateX(0.35*fig.slip); b.spine_01.rotateZ(-SIDE*0.45*fig.slip); } b.spine_01.updateMatrixWorld(true); }
   // a guard: both forearms brought up in front of the face
   const guard = (f.st === F.BLK || (f.st === F.IDLE && f.blk)) ? 1 : 0; if (!frozen) fig.arms = (fig.arms || 0) + (guard - (fig.arms || 0))*Math.min(1, dt*22);
   if (fig.arms > 0.02 && !frozen) { const b = fig.bones; for (const [sd, sx] of [['l', 1], ['r', -1]]) { aim(fig, b['upperarm_' + sd], b['lowerarm_' + sd], armU.set(sx*0.16, -0.72, 0.68).normalize(), fig.arms); aim(fig, b['lowerarm_' + sd], b['hand_' + sd], armF.set(-sx*0.1, 0.95, 0.3).normalize(), fig.arms); } }

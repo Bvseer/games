@@ -49,6 +49,7 @@
   .act.dn { background: rgba(255,255,255,.3); transform: scale(.94); }
   #bP { left: 0; top: 54px; border-color: #ffcf3f; } #bK { left: 54px; bottom: 0; border-color: #ff6a3d; } #bB { right: 0; top: 54px; border-color: #5cc8ff; } #bX { left: 54px; top: 0; border-color: #c08bff; overflow: hidden; }
   .act small { position: absolute; right: 2px; bottom: 0; min-width: 20px; padding: 1px 5px; border-radius: 7px; background: rgba(8,9,14,.9); border: 1px solid rgba(255,255,255,.3); font: 800 11px system-ui, sans-serif; color: var(--mut); z-index: 1; }
+  #bX.sup { border-color: #ffcf3f; background: rgba(255,207,63,.28); box-shadow: 0 0 22px rgba(255,207,63,.75); color: #fff6c8; }
   #bX u { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(8,9,14,.72); text-decoration: none; }
   @media (orientation: landscape) { #ctl { height: 100%; } #pad, .act { opacity: .8; } }
   .keys { color: var(--mut); font-size: 12px; text-align: center; }
@@ -104,12 +105,14 @@
     <p><b>БЛОК</b> держи: стоя не спасает от подсечки, сидя — от удара сверху. Вплотную «вперёд + УДАР» — бросок, блок от него не спасает.</p>
     <p><b>Серия:</b> попал — сразу жми ещё: УДАР, УДАР, НОГА.</p>
     <p><b>СПЕЦ</b> — приём бойца, после него пауза (видно на кнопке).</p>
+    <p><b>Уклон.</b> Нажми «назад» или «вниз» в тот самый момент, когда соперник замахнулся, — удар пройдёт мимо. Шаг назад спасает от всего, нырок — от всего, кроме подсечки. Нажал рано — просто отошёл или присел.</p>
+    <p><b>Супер.</b> Жёлтая полоска под здоровьем копится от ударов (своих и пропущенных) и уклонов. Заполнилась — кнопка СПЕЦ становится СУПЕР: рывок и три удара подряд, последний сбивает с ног.</p>
     <p><b>ДОБЕЙ!</b> В решающем раунде соперник остаётся стоять без сил — успей ударить.</p>
     <p class="keys">Клавиатура: A D W S или стрелки — движение; J — удар, K — нога, L — блок, I — спец (или Z, X, C, V).</p>
   </div>
   <button class="btn sm" id="helpBack">Назад</button>
 </div>
 <div id="ver"></div>
-<script type="module" src="./game.js?v=0.4"></script>
+<script type="module" src="./game.js?v=0.5"></script>
 </body>
 </html>

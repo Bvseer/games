@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.4';
+import * as F from './sim.js?v=0.5';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.4';
-import * as MD from './models.js?v=0.4';
+import { sculpt, figure, bend, R } from './body.js?v=0.5';
+import * as MD from './models.js?v=0.5';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -74,12 +74,13 @@ const POSE = {
   hit: [-20, -15, -20, 30, -45, 40, 10, 10, -25, 25], fall: [-75, -10, -60, 20, -100, 20, 70, 40, 40, 60], lie: [-90, 0, -30, 10, -60, 10, 88, 6, 84, 14],
   up: [30, 0, 60, 30, 20, 60, 75, 120, 30, 115], win: [-2, -6, 172, 8, 20, 30, 8, 4, -10, 4], dizzy: [8, 22, 6, 12, -6, 12, 8, 10, -8, 12],
 };
-const ATKPOSE = [null, 'jab', 'kick', 'upper', 'sweep', 'airk', 'throw', 'cast', 'kick'];
+const ATKPOSE = [null, 'jab', 'kick', 'upper', 'sweep', 'airk', 'throw', 'cast', 'kick', 'jab'];
 // which pose a fighter is going for right now
 function poseOf(f, time) {
   const s = f.st;
   if (s === F.ATK) { const m = F.MOVES[f.mv]; return f.t <= m.su + m.ac + 1 || f.mv === F.AIRK ? POSE[ATKPOSE[f.mv]] : f.cr ? POSE.crouch : POSE.stand; }
   if (s === F.JUMP) return POSE.jump;
+  if (s === F.DODGE) return f.dk === 2 ? POSE.crouch : POSE.hit;
   if (s === F.HIT) return POSE.hit;
   if (s === F.BLK) return f.cr ? POSE.blockC : POSE.blockS;
   if (s === F.FALL) return POSE.fall;
@@ -184,12 +185,12 @@ const sample = () => { const k = HELD | TAPPED; TAPPED = 0; return k; };
 // MODE: 'menu' | 'solo' | 'net'.  VIEW.a is the tick before, VIEW.b the tick now; me — which of the two fighters is mine.
 let MODE = 'menu', MY = +(store.get('mh_char') || 0) % F.CHARS.length;
 const VIEW = { a: null, b: null, k: 0, me: 0, names: ['', ''] }, SEEN = new Set();
-let lastPh = -1, lastRound = 0, combo = { t: 0, n: 0, who: 0 };
+let lastPh = -1, lastRound = 0, combo = { t: 0, text: '', who: 0 }, flashT = 0;
 // what happened in a tick is shown and heard once, even if that tick is worked out again later
 function events(S) {
   for (const e of S.ev) { const key = S.tick*64 + e[0]*4 + e[3]; if (SEEN.has(key)) continue; SEEN.add(key); if (SEEN.size > 600) SEEN.clear();
     const at = toScreen(e[1], e[2]), x = at[0], y = at[1], mine = e[3] === VIEW.me; if ((e[0] === 1 || e[0] === 3) && FIG[1 - e[3]]) FIG[1 - e[3]].flash = e[0] === 3 ? 1 : 0.6;
-    if (e[0] === 1 || e[0] === 3) { spark(x, y, e[0] === 3 ? '#ffcf3f' : '#ffffff', e[0] === 3 ? 26 : 12, e[0] === 3 ? 520 : 340); thud(e[0] === 3 ? 240 : 420, 0.16, 0.35, true); thud(e[0] === 3 ? 90 : 140, 0.12, 0.25); SHAKE.t = e[0] === 3 ? 0.28 : 0.12; SHAKE.a = e[0] === 3 ? 10 : 4; haptic(mine ? 'light' : 'heavy'); if (e[4] >= 2) combo = { t: 1.4, n: e[4], who: e[3] }; }
+    if (e[0] === 1 || e[0] === 3) { spark(x, y, e[0] === 3 ? '#ffcf3f' : '#ffffff', e[0] === 3 ? 26 : 12, e[0] === 3 ? 520 : 340); thud(e[0] === 3 ? 240 : 420, 0.16, 0.35, true); thud(e[0] === 3 ? 90 : 140, 0.12, 0.25); SHAKE.t = e[0] === 3 ? 0.28 : 0.12; SHAKE.a = e[0] === 3 ? 10 : 4; haptic(mine ? 'light' : 'heavy'); if (e[4] >= 2) combo = { t: 1.4, text: e[4] + ' подряд!', who: e[3] }; }
     else if (e[0] === 2) { spark(x, y, '#7fd0ff', 8, 260); thud(900, 0.07, 0.2, true); }
     else if (e[0] === 4) { spark(x, y, '#bfeaff', 22, 300); thud(1600, 0.3, 0.18); }
     else if (e[0] === 5) { thud(160, 0.2, 0.3, true); SHAKE.t = 0.15; SHAKE.a = 5; }
@@ -198,8 +199,11 @@ function events(S) {
     else if (e[0] === 8) { spark(x, y, '#ffcf3f', 70, 620); spark(x, y, '#ffffff', 40, 480); thud(70, 0.6, 0.5); thud(300, 0.5, 0.4, true); SHAKE.t = 0.5; SHAKE.a = 16; haptic('heavy'); big(mine ? 'ДОБИЛ!' : 'ДОБИТ…', 1600); }
     else if (e[0] === 9) { if (S.ph !== F.PH_KO || S.f.some((f) => f.gone)) continue; big(e[3] < 0 ? 'НИЧЬЯ' : mine ? 'РАУНД ТВОЙ' : 'РАУНД ПРОИГРАН', 1500); }
     else if (e[0] === 10) { big('БОЙ!', 700); thud(660, 0.3, 0.2); }
-    else if (e[0] === 11) { big(mine ? 'ДОБЕЙ!' : 'ДЕРЖИСЬ…', 1500); thud(110, 0.7, 0.35); } }
+    else if (e[0] === 11) { big(mine ? 'ДОБЕЙ!' : 'ДЕРЖИСЬ…', 1500); thud(110, 0.7, 0.35); }
+    else if (e[0] === 12) { combo = { t: 1, text: 'УКЛОН!', who: e[3] }; thud(1200, 0.12, 0.12, true); if (mine) haptic('light'); }
+    else if (e[0] === 13) { big('СУПЕР!', 900); flashT = 0.45; thud(90, 0.8, 0.4); thud(880, 0.5, 0.25); haptic('heavy'); } }
 }
+let supShown = false;
 const DRAWN = [{ p: POSE.stand.slice(), hp: 1, turn: 0 }, { p: POSE.stand.slice(), hp: 1, turn: 0 }];
 function draw(dt, time) {
   g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, W, H);
@@ -229,7 +233,8 @@ function draw(dt, time) {
     else { const col = p.k === 2 ? '#ff8a2a' : '#eaf6ff', r = u*(p.k === 2 ? 0.2 : 0.17), gr = g.createRadialGradient(x, y, 2, x, y, r*2.2); gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.35, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r*2.2, 0, 7); g.fill(); if (Math.random() < 0.6) PART.push({ x, y, vx: -p.d*60, vy: (Math.random() - 0.5)*60, life: 0.3, t: 0, col, r: 3 }); } }
   const xsS = xs.map((x) => toScreen(x, 2.25));
   for (let n = PART.length - 1; n >= 0; n--) { const p = PART[n]; p.t += dt; if (p.t >= p.life) { PART.splice(n, 1); continue; } p.vy += 900*dt; p.x += p.vx*dt; p.y += p.vy*dt; g.globalAlpha = 1 - p.t/p.life; g.fillStyle = p.col; g.fillRect(p.x - p.r/2, p.y - p.r/2, p.r, p.r); } g.globalAlpha = 1;
-  if (combo.t > 0) { combo.t -= dt; const at = xsS[combo.who], x = clamp(at[0], 70, W - 70); g.font = '900 20px system-ui'; g.textAlign = 'center'; g.fillStyle = '#07080d'; g.fillText(combo.n + ' подряд!', x + 1, at[1] + 1); g.fillStyle = '#ffcf3f'; g.fillText(combo.n + ' подряд!', x, at[1]); }
+  if (combo.t > 0) { combo.t -= dt; const at = xsS[combo.who], x = clamp(at[0], 70, W - 70); g.font = '900 20px system-ui'; g.textAlign = 'center'; g.fillStyle = '#07080d'; g.fillText(combo.text, x + 1, at[1] + 1); g.fillStyle = '#ffcf3f'; g.fillText(combo.text, x, at[1]); }
+  if (flashT > 0) { flashT -= dt; g.fillStyle = 'rgba(255,240,200,' + Math.max(0, flashT)*1.1 + ')'; g.fillRect(0, 0, W, VH); }
   g.restore();
   // health, names, the clock, rounds won
   const top = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top')) || 0) + 8 + ($('toHub').style.display === 'block' ? 22 : 0), bw = W/2 - 40, bh = 16;
@@ -237,10 +242,12 @@ function draw(dt, time) {
     g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x0 - 2, top - 2, bw + 4, bh + 4); g.fillStyle = '#5a1512'; g.fillRect(x0, top, bw, bh);
     const fill = (rr, col) => { g.fillStyle = col; if (i) g.fillRect(x0, top, bw*rr, bh); else g.fillRect(x0 + bw*(1 - rr), top, bw*rr, bh); }; fill(d.hp, '#ffe7b0'); fill(r, r > 0.5 ? '#3ddc6a' : r > 0.25 ? '#ffcf3f' : '#ff4d3d');
     g.font = '800 13px system-ui'; g.textAlign = i ? 'right' : 'left'; g.fillStyle = '#07080d'; const nm = VIEW.names[i] + (i === VIEW.me && MODE === 'net' && VIEW.names[i] !== 'Ты' ? ' (ты)' : ''), nx = i ? x0 + bw : x0; g.fillText(nm, nx + 1, top + bh + 17); g.fillStyle = i === VIEW.me ? '#ffcf3f' : '#f2f4fa'; g.fillText(nm, nx, top + bh + 16);
+    const en = clamp(f.en/100, 0, 1), ready = en >= 1, ey = top + bh + 24; g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(x0 - 1, ey - 1, bw*0.6 + 2, 7); g.fillStyle = ready ? (Math.floor(time*6) % 2 ? '#fff2b0' : '#ffcf3f') : '#b98a1e'; if (i) g.fillRect(x0 + bw*0.4 + bw*0.6*(1 - en), ey, bw*0.6*en, 5); else g.fillRect(x0, ey, bw*0.6*en, 5);
     for (let n = 0; n < F.WINS; n++) { g.beginPath(); g.arc(i ? x0 + 8 + n*16 : x0 + bw - 8 - n*16, top + bh + 12, 5, 0, 7); g.fillStyle = n < f.wins ? '#ffcf3f' : 'rgba(255,255,255,.18)'; g.fill(); } }
   g.font = '900 24px system-ui'; g.textAlign = 'center'; g.fillStyle = '#07080d'; const sec = String(Math.max(0, Math.ceil(S.time/F.TPS))); g.fillText(sec, W/2 + 1, top + 18); g.fillStyle = S.time < 10*F.TPS ? '#ff4d3d' : '#f2f4fa'; g.fillText(sec, W/2, top + 17);
   // the special's pause, on its button
-  const me = S.f[VIEW.me]; $('bX').querySelector('u').style.height = Math.round(clamp(me.cd/(F.CHARS[me.c].cd*F.TPS), 0, 1)*100) + '%';
+  const me = S.f[VIEW.me], sup = me.en >= 100; if (sup !== supShown) { supShown = sup; $('bX').classList.toggle('sup', sup); $('bX').firstChild.textContent = sup ? 'СУПЕР' : 'СПЕЦ'; }
+  $('bX').querySelector('u').style.height = sup ? '0%' : Math.round(clamp(me.cd/(F.CHARS[me.c].cd*F.TPS), 0, 1)*100) + '%';
   if (S.ph !== lastPh || S.round !== lastRound) { if (S.ph === F.PH_INTRO) { if (MODE !== 'menu') big('РАУНД ' + S.round, 1200); DRAWN[0].hp = DRAWN[1].hp = 1; } lastPh = S.ph; lastRound = S.round; }
 }
 
