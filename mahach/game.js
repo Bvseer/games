@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.40';
+import * as F from './sim.js?v=0.41';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.40';
-import * as MD from './models.js?v=0.40';
+import { sculpt, figure, bend, R } from './body.js?v=0.41';
+import * as MD from './models.js?v=0.41';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -115,7 +115,11 @@ key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.
 scene.add(hemi, key, key.target, rim, rim.target, glow);
 // How sharp the picture is drawn. A phone that cannot keep up gets a softer picture rather than a jerky one (see loop).
 const QUAL = [1.75, 1.35, 1.05, 0.85]; let qual = 0, slowT = 0, seenT = 0;
-function resize() { DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = Math.round(W*DPR); cv.height = Math.round(H*DPR); VH = H > W ? Math.round(H*0.6) : H;
+// (A phone held upright gets the page turned a quarter round, so the game is always on its side; then the width of the
+// game is the height of the screen.)
+let ROT = false;
+function resize() { DPR = Math.min(2, window.devicePixelRatio || 1); ROT = TOUCH && innerHeight > innerWidth; const de = document.documentElement; de.classList.toggle('rot', ROT); W = ROT ? innerHeight : innerWidth; H = ROT ? innerWidth : innerHeight;
+  de.classList.toggle('wide', W > H); de.classList.toggle('land', W > H && H <= 560); document.body.style.width = ROT ? W + 'px' : ''; document.body.style.height = ROT ? H + 'px' : ''; cv.width = Math.round(W*DPR); cv.height = Math.round(H*DPR); VH = H > W ? Math.round(H*0.6) : H;
   glc.style.height = VH + 'px'; REN.setPixelRatio(Math.min(DPR, QUAL[qual])); REN.setSize(W, VH, false); cam.aspect = W/VH; cam.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 // ---- the hall -------------------------------------------------------------------
@@ -265,7 +269,7 @@ let HELD = 0, TAPPED = 0;
 const press = (b) => { HELD |= b; TAPPED |= b; audio(); }, release = (b) => { HELD &= ~b; };
 const sample = () => { const k = HELD | TAPPED; TAPPED = 0; return k; };
 { const pad = $('pad'), knob = $('knob'); let id = null;
-  const read = (e) => { const r = pad.getBoundingClientRect(), dx = e.clientX - (r.left + r.width/2), dy = e.clientY - (r.top + r.height/2), d = Math.hypot(dx, dy), lim = r.width*0.34, kx = d > lim ? dx/d*lim : dx, ky = d > lim ? dy/d*lim : dy;
+  const read = (e) => { const r = pad.getBoundingClientRect(), sx = e.clientX - (r.left + r.width/2), sy = e.clientY - (r.top + r.height/2), dx = ROT ? sy : sx, dy = ROT ? -sx : sy, d = Math.hypot(dx, dy), lim = r.width*0.34, kx = d > lim ? dx/d*lim : dx, ky = d > lim ? dy/d*lim : dy;
     knob.style.transform = 'translate(' + kx + 'px,' + ky + 'px)'; HELD &= ~(F.L | F.R | F.U | F.D); const dead = r.width*0.11; let b = 0; if (dx < -dead) b |= F.L; if (dx > dead) b |= F.R; if (dy < -dead*1.5) b |= F.U; if (dy > dead*1.5) b |= F.D; press(b); };
   const end = (e) => { if (e.pointerId !== id) return; id = null; HELD &= ~(F.L | F.R | F.U | F.D); knob.style.transform = ''; };
   pad.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; try { pad.setPointerCapture(id); } catch (x) {} read(e); });
@@ -319,8 +323,8 @@ function draw(dt, time) {
   const S = VIEW.b, A = VIEW.a || S; if (!S) { REN.render(scene, cam); return; }
   const k = VIEW.k, xs = [0, 1].map((i) => { const a = A.f[i].x, b = S.f[i].x; return Math.abs(b - a) > 1 ? b : lerp(a, b, k); }), ys = [0, 1].map((i) => lerp(A.f[i].y, S.f[i].y, k));
   // the camera stands between the two and steps back as they part
-  const mid = (xs[0] + xs[1])/2, want = clamp(Math.abs(xs[1] - xs[0]) + 2.1, 3.2, 8.4); CAM.w += (want - CAM.w)*Math.min(1, dt*5); CAM.x += (clamp(mid, -F.HALF - 0.9 + CAM.w/2, F.HALF + 0.9 - CAM.w/2) - CAM.x)*Math.min(1, dt*8);
-  const half = Math.tan(14*Math.PI/180), dist = Math.max(CAM.w/2/(half*cam.aspect), 1.35/half), up = Math.max(1.02, dist*half*0.56); let jx = 0, jy = 0; if (SHAKE.t > 0) { SHAKE.t -= dt; jx = (Math.random() - 0.5)*SHAKE.a*0.012; jy = (Math.random() - 0.5)*SHAKE.a*0.012; }
+  const mid = (xs[0] + xs[1])/2, want = clamp(Math.abs(xs[1] - xs[0]) + 2.8, 4, 9); CAM.w += (want - CAM.w)*Math.min(1, dt*5); CAM.x += (clamp(mid, -F.HALF - 0.9 + CAM.w/2, F.HALF + 0.9 - CAM.w/2) - CAM.x)*Math.min(1, dt*8);
+  const half = Math.tan(14*Math.PI/180), dist = Math.max(CAM.w/2/(half*cam.aspect), 1.75/half), up = Math.max(1.02, dist*half*0.56); let jx = 0, jy = 0; if (SHAKE.t > 0) { SHAKE.t -= dt; jx = (Math.random() - 0.5)*SHAKE.a*0.012; jy = (Math.random() - 0.5)*SHAKE.a*0.012; }
   // The camera stands low and a little behind the player's own fighter, at an angle, as a broadcast camera on the apron would —
   // not straight from the side as in the old fighting games. It swings round smoothly when the two change sides.
   const side = xs[VIEW.me] <= mid ? -1 : 1; CAM.s = (CAM.s == null ? side : CAM.s) + (side - (CAM.s == null ? side : CAM.s))*Math.min(1, dt*3); const ang = 0.4*CAM.s, dd = dist*0.92;
@@ -352,8 +356,9 @@ function draw(dt, time) {
   g.restore();
   // health, names, the clock, rounds won
   // (kept clear of the notch at the sides and of Telegram's own buttons at the top)
-  const cs = getComputedStyle($('safe')), gL = parseFloat(cs.paddingLeft) || 0, gR = parseFloat(cs.paddingRight) || 0, top = Math.max(parseFloat(cs.paddingTop) || 0, (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top')) || 0)) + 8 + ($('toHub').style.display === 'block' ? 22 : 0), bw = (W - gL - gR)/2 - 40, bh = 16;
-  for (let i = 0; i < 2; i++) { const f = S.f[i], d = DRAWN[i], full = F.CHARS[f.c].hp, r = clamp(f.hp/full, 0, 1), x0 = i ? gL + (W - gL - gR)/2 + 28 : 12 + gL; d.hp = d.hp > r ? Math.max(r, d.hp - dt*0.35) : r;
+  const cs = getComputedStyle($('safe')), gL = parseFloat(cs.paddingLeft) || 0, gR = parseFloat(cs.paddingRight) || 0, top = Math.max(parseFloat(cs.paddingTop) || 0, (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top')) || 0)) + 8 + ($('toHub').style.display === 'block' ? 22 : 0), wide = W > H, bw = wide ? Math.min(260, (W - gL - gR)*0.3) : (W - gL - gR)/2 - 40, bh = wide ? 10 : 16, cx = gL + (W - gL - gR)/2;
+  // (on a phone on its side the bars are short and thin, close to the clock, so that they do not cover the fight)
+  for (let i = 0; i < 2; i++) { const f = S.f[i], d = DRAWN[i], full = F.CHARS[f.c].hp, r = clamp(f.hp/full, 0, 1), x0 = i ? cx + 28 : cx - 28 - bw; d.hp = d.hp > r ? Math.max(r, d.hp - dt*0.35) : r;
     g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x0 - 2, top - 2, bw + 4, bh + 4); g.fillStyle = '#5a1512'; g.fillRect(x0, top, bw, bh);
     const fill = (rr, col) => { g.fillStyle = col; if (i) g.fillRect(x0, top, bw*rr, bh); else g.fillRect(x0 + bw*(1 - rr), top, bw*rr, bh); }; fill(d.hp, '#ffe7b0'); fill(r, r > 0.5 ? '#3ddc6a' : r > 0.25 ? '#ffcf3f' : '#ff4d3d');
     // breath: a thin bar right under health; it blinks red when there is too little left to hit hard
@@ -362,7 +367,7 @@ function draw(dt, time) {
     // how much the guard can still take: a short bar over the head while it is worn
     if (f.bk < 100 && !f.gone && S.ph !== F.PH_KO && S.ph !== F.PH_END) { const at = toScreen(xs[i], ys[i] + 2.02), bx = at[0] - 22, by = Math.max(at[1], top + bh + 64); g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(bx - 1, by - 1, 46, 7); g.fillStyle = f.bk < 30 ? '#ff4d3d' : '#7fd0ff'; g.fillRect(bx, by, 44*clamp(f.bk/100, 0, 1), 5); }
     // where the fighter has been hurt: head, body, legs — from green to red; the head blinks while it swims
-    { const hue = (v) => v < 50 ? 'rgb(' + Math.round(61 + 194*v/50) + ',' + Math.round(220 - 13*v/50) + ',' + Math.round(106 - 43*v/50) + ')' : 'rgb(255,' + Math.round(207 - 130*(v - 50)/50) + ',61)', zx = i ? x0 + 16 : x0 + bw - 16, zy = top + bh + 33;
+    { const hue = (v) => v < 50 ? 'rgb(' + Math.round(61 + 194*v/50) + ',' + Math.round(220 - 13*v/50) + ',' + Math.round(106 - 43*v/50) + ')' : 'rgb(255,' + Math.round(207 - 130*(v - 50)/50) + ',61)', zx = wide ? (i ? x0 + bw + 20 : x0 - 20) : i ? x0 + 16 : x0 + bw - 16, zy = wide ? top + 4 : top + bh + 33;
       const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); g.fill(); };
       // (a rounded little figure: a round head on a neck, shoulders sloping into a soft trunk, two legs with round ends)
       g.fillStyle = 'rgba(0,0,0,.45)'; rr(zx - 9, zy - 7, 18, 37, 8);
@@ -386,7 +391,7 @@ function draw(dt, time) {
 // waits meanwhile.
 let TURN = false, FULL = false, HELDO = false;
 const tgv = (v) => !!(TG && TG.isVersionAtLeast && TG.isVersionAtLeast(v));
-function orient() { const fight = TOUCH, upright = innerHeight > innerWidth && TOUCH, turn = fight && upright;
+function orient() { const fight = TOUCH, upright = innerHeight > innerWidth && TOUCH, turn = false;
   if (fight && !FULL && tgv('8.0')) { FULL = true; try { TG.requestFullscreen(); } catch (e) {} }
   if (fight && !upright && !HELDO && tgv('8.0')) { HELDO = true; try { TG.lockOrientation(); } catch (e) {} }
   if (!fight && (FULL || HELDO) && tgv('8.0')) { try { if (HELDO) TG.unlockOrientation(); if (FULL) TG.exitFullscreen(); } catch (e) {} FULL = HELDO = false; }
