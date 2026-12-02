@@ -2,7 +2,7 @@
 // for a fight against a bot, and in the page during an online fight to show the present before the server confirms it.
 // Nothing here knows about drawing, sockets or time: a fight is a state and step(state, input of one, input of the other).
 // Everything is counted in ticks, thirty to a second, and only with plain arithmetic, so every device gets the same result.
-export const VERSION = '0.12';
+export const VERSION = '0.13';
 export const TPS = 30, TICK_MS = 1000/TPS, DT = 1/TPS, HALF = 7, MAXD = 6.2, ROUND_T = 60*TPS, WINS = 2;
 // breath: every blow spends it, it comes back while one is not swinging; WHIFF — how much longer a blow that met nothing takes to recover
 export const STA = 100, WHIFF = 4, TIRED = 25;
@@ -12,10 +12,10 @@ export const L = 1, R = 2, U = 4, D = 8, P = 16, K = 32, B = 64, X = 128;
 // throws (thr) hit, how much a blow at the right moment adds (ctrb), and the signature move on the special button
 // (sig — a number in MOVES) with its pause in seconds.
 export const CHARS = [
-  { id: 'grom', name: 'Гром', style: 'Борец', spd: 2.3, hp: 110, pow: 1.03, pun: 1, kik: 1, thr: 1.4, ctrb: 1, sig: 12, cd: 5, about: 'Борец. Тяжёлый и крепкий, броски больнее. Спец — проход в ноги: блок от него не спасает, спасают шаг назад вовремя или встречный удар.' },
-  { id: 'iskra', name: 'Искра', style: 'Кикбоксер', spd: 2.9, hp: 100, pow: 1, pun: 0.97, kik: 1.16, thr: 1, ctrb: 1, sig: 14, cd: 4.5, about: 'Кикбоксер. Самая быстрая, удары ногами сильнее. Спец — двойка ногами: по ноге и сразу в голову.' },
-  { id: 'moroz', name: 'Мороз', style: 'Боксёр', spd: 2.45, hp: 98, pow: 1, pun: 1.08, kik: 0.92, thr: 1, ctrb: 1, sig: 13, cd: 4.5, about: 'Боксёр. Удары руками сильнее и быстрее «трясут» голову. Спец — тройка: джеб, кросс и хук по корпусу.' },
-  { id: 'ten', name: 'Тень', style: 'Контрудар', spd: 2.7, hp: 95, pow: 1, pun: 1, kik: 1, thr: 1, ctrb: 1.3, sig: 7, cd: 3.5, about: 'Мастер контрудара: удар «в момент» у него ещё больнее. Спец — уход с линии: на миг неуязвим, и следующий удар идёт как контратака.' },
+  { id: 'grom', name: 'Polvon', style: 'Борец', spd: 2.3, hp: 110, pow: 1.03, pun: 1, kik: 1, thr: 1.4, ctrb: 1, sig: 12, cd: 5, about: 'Борец. Тяжёлый и крепкий, броски больнее. Спец — проход в ноги: блок от него не спасает, спасают шаг назад вовремя или встречный удар.' },
+  { id: 'iskra', name: 'Uchqun', style: 'Кикбоксер', spd: 2.9, hp: 100, pow: 1, pun: 0.97, kik: 1.16, thr: 1, ctrb: 1, sig: 14, cd: 4.5, about: 'Кикбоксер. Самая быстрая, удары ногами сильнее. Спец — двойка ногами: по ноге и сразу в голову.' },
+  { id: 'moroz', name: 'Ayoz', style: 'Боксёр', spd: 2.45, hp: 98, pow: 1, pun: 1.08, kik: 0.92, thr: 1, ctrb: 1, sig: 13, cd: 4.5, about: 'Боксёр. Удары руками сильнее и быстрее «трясут» голову. Спец — тройка: джеб, кросс и хук по корпусу.' },
+  { id: 'ten', name: 'Soya', style: 'Контрудар', spd: 2.7, hp: 95, pow: 1, pun: 1, kik: 1, thr: 1, ctrb: 1.3, sig: 7, cd: 3.5, about: 'Мастер контрудара: удар «в момент» у него ещё больнее. Спец — уход с линии: на миг неуязвим, и следующий удар идёт как контратака.' },
 ];
 // states of a fighter
 export const IDLE = 0, JUMP = 1, ATK = 2, HIT = 3, BLK = 4, FALL = 5, LIE = 6, UP = 7, ICE = 8, DIZZY = 9, KO = 10, WIN = 11, DODGE = 12, ROCK = 13;

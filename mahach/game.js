@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.12';
+import * as F from './sim.js?v=0.13';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.12';
-import * as MD from './models.js?v=0.12';
+import { sculpt, figure, bend, R } from './body.js?v=0.13';
+import * as MD from './models.js?v=0.13';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -130,7 +130,7 @@ const matTex = (() => { const c = document.createElement('canvas'); c.width = c.
   // the two corners, red and blue, as panels by the side walls; a dark band along the fence; a line a step inside it
   for (const [sx, col] of [[-1, '#b3261e'], [1, '#1f5fc4']]) { x.fillStyle = col; x.beginPath(); for (const k of [sx < 0 ? 3 : 7, sx < 0 ? 4 : 8]) { const a = (22.5 + k*45)*Math.PI/180; x.lineTo(512 + 480*Math.cos(a), 512 + 480*Math.sin(a)); } for (const k of [sx < 0 ? 4 : 8, sx < 0 ? 3 : 7]) { const a = (22.5 + k*45)*Math.PI/180; x.lineTo(512 + 400*Math.cos(a) , 512 + 400*Math.sin(a)); } x.closePath(); x.globalAlpha = 0.85; x.fill(); x.globalAlpha = 1; }
   ring(500, 34, '#101115'); ring(452, 4, 'rgba(20,22,28,.6)'); x.strokeStyle = 'rgba(20,22,28,.55)'; x.lineWidth = 6; x.beginPath(); x.arc(512, 512, 150, 0, 7); x.stroke();
-  x.fillStyle = 'rgba(20,22,28,.66)'; x.font = '900 86px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('МАХАЧ', 512, 518);
+  x.fillStyle = 'rgba(20,22,28,.66)'; x.font = '900 86px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('MAYDON', 512, 518);
   // partners' marks around the centre, each facing its own side of the cage: the other games of the same bot, nobody else's names
   const marks = ['ТУРБО ДРИФТ', 'ГЛУБИНА', 'ЗАЛП', 'НЕОН ЗМЕЙКИ', 'ТУРБО ДРИФТ', 'ГЛУБИНА', 'ЗАЛП', 'НЕОН ЗМЕЙКИ']; x.font = '800 34px system-ui, sans-serif';
   marks.forEach((w, k) => { const a = k*45*Math.PI/180; x.save(); x.translate(512 + 330*Math.cos(a), 512 + 330*Math.sin(a)); x.rotate(a + Math.PI/2); x.fillStyle = k % 2 ? 'rgba(20,22,28,.5)' : 'rgba(150,30,24,.55)'; x.fillText(w, 0, 0); x.restore(); });
@@ -145,7 +145,7 @@ const padMat = new THREE.MeshStandardMaterial({ color: 0x16171c, roughness: 0.7 
 const wireTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); for (const [col, w] of [['rgba(8,9,11,.95)', 4.4], ['rgba(120,124,134,.9)', 1.5]]) { x.strokeStyle = col; x.lineWidth = w; for (const d of [-64, 0, 64]) { x.beginPath(); x.moveTo(d, 0); x.lineTo(d + 64, 64); x.stroke(); x.beginPath(); x.moveTo(d + 64, 0); x.lineTo(d, 64); x.stroke(); } }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })();
 const bandTex = (() => { const c = document.createElement('canvas'); c.width = 1024; c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#0d0e12'; x.fillRect(0, 0, 1024, 64); x.font = '900 34px system-ui, sans-serif'; x.textBaseline = 'middle'; x.textAlign = 'center';
-  ['МАХАЧ', 'ТУРБО ДРИФТ', 'МАХАЧ', 'ГЛУБИНА'].forEach((w, k) => { x.fillStyle = k % 2 ? '#c9ccd4' : '#ffffff'; x.fillText(w, 128 + k*256, 34); }); const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })();
+  ['MAYDON', 'ТУРБО ДРИФТ', 'MAYDON', 'ГЛУБИНА'].forEach((w, k) => { x.fillStyle = k % 2 ? '#c9ccd4' : '#ffffff'; x.fillText(w, 128 + k*256, 34); }); const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })();
 const bandMat = new THREE.MeshStandardMaterial({ map: bandTex, roughness: 0.55 }), wireMat = new THREE.MeshBasicMaterial({ map: wireTex, transparent: true, side: THREE.DoubleSide, depthWrite: false, color: 0xb8bcc6 });
 { const pos = [], uv = [], idx = [], FH = 1.85; let n = 0;
   const post = (px, pz, mat, r) => { const p = new THREE.Mesh(new THREE.CylinderGeometry(r, r, FH + 0.16, 14), mat); p.position.set(px, (FH + 0.16)/2, pz); p.castShadow = true; scene.add(p); const cap = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 8, 0, 7, 0, 1.6), mat); cap.position.set(px, FH + 0.16, pz); scene.add(cap); };
@@ -167,7 +167,7 @@ const bandMat = new THREE.MeshStandardMaterial({ map: bandTex, roughness: 0.55 }
     for (let st = 0; st < 3; st++) { const step = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.3, 0.5), padMat); step.position.set(sx*(OCT*0.66 + 1.0 + st*0.34), -0.15 - st*0.3, -OCT*0.66 - 1.0 - st*0.34); step.rotation.y = sx*Math.PI/4; scene.add(step); } } }
 // a ribbon of light along the foot of the stands, its words running
 const ledTex = (() => { const c = document.createElement('canvas'); c.width = 1024; c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#05060a'; x.fillRect(0, 0, 1024, 64); x.font = '900 40px system-ui, sans-serif'; x.textBaseline = 'middle'; x.textAlign = 'center';
-  ['МАХАЧ', '★', 'БОЙ ВЕЧЕРА', '★'].forEach((w, k) => { x.fillStyle = k % 2 ? '#ffcf3f' : '#ffffff'; x.fillText(w, 150 + k*250, 34); }); const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  ['MAYDON', '★', 'KATTA JANG', '★'].forEach((w, k) => { x.fillStyle = k % 2 ? '#ffcf3f' : '#ffffff'; x.fillText(w, 150 + k*250, 34); }); const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; })();
 { const mk = (w, px, pz, ry) => { const t = ledTex; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 1.1), new THREE.MeshBasicMaterial({ map: t, fog: false, color: 0xbfc4d0 })); m.geometry.attributes.uv.array.forEach((v, i, a) => { if (i % 2 === 0) a[i] = v*w/14; }); m.position.set(px, 0.35, pz); m.rotation.y = ry; scene.add(m); }; mk(60, 0, -15.2, 0); mk(40, -29.5, -6, 1.05); mk(40, 29.5, -6, -1.05); }
 // the stands: rows of heads and shoulders, painted once and laid on three slopes around the far side
 const crowdTex = (() => { const c = document.createElement('canvas'); c.width = 512; c.height = 256; const x = c.getContext('2d'); x.fillStyle = '#06070a'; x.fillRect(0, 0, 512, 256);
@@ -439,7 +439,7 @@ const newRoom = () => Array.from({ length: 6 }, () => 'abcdefghjkmnpqrstuvwxyz23
 $('goFriend').onclick = () => netJoin(newRoom(), false);
 let HUB = ''; fetch(API + '/health').then((r) => r.json()).then((j) => { HUB = j.bot || ''; }).catch(() => {});
 meAsk();
-$('invite').onclick = () => { const link = HUB ? 'https://t.me/' + HUB + '?startapp=mahach-' + NET.room : location.origin + '/mahach/?sp=' + NET.room, text = 'Выходи на махач!';
+$('invite').onclick = () => { const link = HUB ? 'https://t.me/' + HUB + '?startapp=mahach-' + NET.room : location.origin + '/mahach/?sp=' + NET.room, text = 'Maydon: выходи на бой!';
   if (TG && TG.openTelegramLink && HUB) { try { TG.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent(text)); return; } catch (e) {} }
   if (navigator.clipboard) navigator.clipboard.writeText(link).then(() => big('<small>Ссылка скопирована — отправь другу</small>', 1800), () => prompt('Ссылка для друга', link)); else prompt('Ссылка для друга', link); };
 // a stranger: the server pairs up whoever asks; the one who waits keeps saying "still here"

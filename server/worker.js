@@ -190,14 +190,14 @@ async function telegram(env, request, origin) {
     await tg(env, 'sendMessage', { chat_id: m.chat.id, text: r && r.ok ? 'Готово: в «Глубине» ты теперь — ' + r.name + (r.stage > G.GATE ? ', в Глубокой бездне.' : r.stage === G.GATE ? '. Путь на восток, в Глубокую бездну, открыт: плыви вправо до конца океана.' : '.') + '\nСообщение с ключом я удалил.' : 'Не получилось — попробуй ещё раз.', reply_markup: { inline_keyboard: [[btn(sea)]] } }); return new Response('ok'); }
   if (cmd === '/dive') await tg(env, 'sendMessage', { chat_id: m.chat.id, text: '🦈 ' + who + ' зовёт в океан! Все ныряют в одно море: начинаешь мальком, ешь тех, кто меньше, и растёшь — или садишься в лодку и ловишь остальных.', reply_markup: { inline_keyboard: [[btn(sea)]] } });
   // /fight: a room of its own for this call — the first two to tap the button fight each other
-  else if (cmd === '/fight' && ring) await tg(env, 'sendMessage', { chat_id: m.chat.id, text: '🥊 ' + who + ' зовёт на махач! Кто первый нажмёт — тот и дерётся.', reply_markup: { inline_keyboard: [[{ text: '🥊 Принять вызов', url: linkOf(ring, hub, rid()) }]] } });
+  else if (cmd === '/fight' && ring) await tg(env, 'sendMessage', { chat_id: m.chat.id, text: '🥊 ' + who + ' зовёт на бой в Maydon! Кто первый нажмёт — тот и дерётся.', reply_markup: { inline_keyboard: [[{ text: '🥊 Принять вызов', url: linkOf(ring, hub, rid()) }]] } });
   else if (cmd === '/games' || cmd === '/game' || cmd === '/play' || (cmd === '/start' && !solo)) await tg(env, 'sendMessage', { chat_id: m.chat.id, text: (solo ? 'Во что играем?' : '🎮 ' + who + ' зовёт играть! Выбирайте игру:'), reply_markup: { inline_keyboard: rows } });
   else if (cmd === '/start' || cmd === '/help') await tg(env, 'sendMessage', { chat_id: m.chat.id, text: 'Здесь все игры сразу — выбирай любую.\n\nС друзьями: добавь меня в группу и напиши /games. Сразу в океан — /dive, подраться один на один — /fight.', reply_markup: { inline_keyboard: rows } });
   return new Response('ok');
 }
 async function setup(env, origin) {
   const hook = await tg(env, 'setWebhook', { url: origin + '/tg', secret_token: env.HOOK_SECRET, allowed_updates: ['message'], drop_pending_updates: true });
-  const cmds = await tg(env, 'setMyCommands', { commands: [{ command: 'games', description: 'Все игры' }, { command: 'dive', description: 'Глубина: позвать всех в океан' }, { command: 'fight', description: 'Махач: вызвать на бой' }, { command: 'help', description: 'Что здесь есть' }] });
+  const cmds = await tg(env, 'setMyCommands', { commands: [{ command: 'games', description: 'Все игры' }, { command: 'dive', description: 'Глубина: позвать всех в океан' }, { command: 'fight', description: 'Maydon: вызвать на бой' }, { command: 'help', description: 'Что здесь есть' }] });
   const menu = await tg(env, 'setChatMenuButton', { menu_button: { type: 'web_app', text: 'Игры', web_app: { url: origin + '/' } } });
   const out = { bot: await botName(env), webhook: !!(hook && hook.ok), commands: !!(cmds && cmds.ok), button: !!(menu && menu.ok) };
   // what Telegram said when it refused (never the token or the key)
