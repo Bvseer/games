@@ -2,7 +2,7 @@
 // for a fight against a bot, and in the page during an online fight to show the present before the server confirms it.
 // Nothing here knows about drawing, sockets or time: a fight is a state and step(state, input of one, input of the other).
 // Everything is counted in ticks, thirty to a second, and only with plain arithmetic, so every device gets the same result.
-export const VERSION = '0.27';
+export const VERSION = '0.28';
 export const TPS = 30, TICK_MS = 1000/TPS, DT = 1/TPS, HALF = 7, MAXD = 6.2, ROUND_T = 90*TPS, WINS = 2;
 // breath: every blow spends it, it comes back while one is not swinging; WHIFF — how much longer a blow that met nothing takes to recover
 export const STA = 100, WHIFF = 4, TIRED = 25;
@@ -12,10 +12,10 @@ export const L = 1, R = 2, U = 4, D = 8, P = 16, K = 32, B = 64, X = 128;
 // throws (thr) hit, how much a blow at the right moment adds (ctrb), and the signature move on the special button
 // (The signature moves that once sat on the special button were taken out at the owner's word; sig and cd are what is left of them.)
 export const CHARS = [
-  { id: 'grom', name: 'Polvon', style: 'Борец', spd: 2.3, hp: 185, pow: 1.03, pun: 1, kik: 1, thr: 1.4, ctrb: 1, sig: 12, cd: 5, about: 'Борец. Тяжёлый и крепкий, бросок (БЛОК + УДАР) у него больнее.' },
-  { id: 'iskra', name: 'Uchqun', style: 'Кикбоксер', spd: 2.9, hp: 170, pow: 1, pun: 0.97, kik: 1.16, thr: 1, ctrb: 1, sig: 16, cd: 4.5, about: 'Кикбоксер. Самая быстрая, удары ногами сильнее.' },
-  { id: 'moroz', name: 'Ayoz', style: 'Боксёр', spd: 2.45, hp: 168, pow: 1, pun: 1.08, kik: 0.92, thr: 1, ctrb: 1, sig: 13, cd: 4.5, about: 'Боксёр. Удары руками сильнее и быстрее «трясут» голову.' },
-  { id: 'ten', name: 'Soya', style: 'Контрудар', spd: 2.7, hp: 162, pow: 1, pun: 1, kik: 1, thr: 1, ctrb: 1.3, sig: 7, cd: 3.5, about: 'Мастер контрудара: удар «в момент» и ответ после уклона у него ещё больнее.' },
+  { id: 'grom', name: 'Polvon', style: 'Борец', spd: 2.3, hp: 220, pow: 1.03, pun: 1, kik: 1, thr: 1.4, ctrb: 1, sig: 12, cd: 5, about: 'Борец. Тяжёлый и крепкий, бросок (БЛОК + УДАР) у него больнее.' },
+  { id: 'iskra', name: 'Uchqun', style: 'Кикбоксер', spd: 2.9, hp: 205, pow: 1, pun: 0.97, kik: 1.16, thr: 1, ctrb: 1, sig: 16, cd: 4.5, about: 'Кикбоксер. Самая быстрая, удары ногами сильнее.' },
+  { id: 'moroz', name: 'Ayoz', style: 'Боксёр', spd: 2.45, hp: 200, pow: 1, pun: 1.08, kik: 0.92, thr: 1, ctrb: 1, sig: 13, cd: 4.5, about: 'Боксёр. Удары руками сильнее и быстрее «трясут» голову.' },
+  { id: 'ten', name: 'Soya', style: 'Контрудар', spd: 2.7, hp: 195, pow: 1, pun: 1, kik: 1, thr: 1, ctrb: 1.3, sig: 7, cd: 3.5, about: 'Мастер контрудара: удар «в момент» и ответ после уклона у него ещё больнее.' },
 ];
 // states of a fighter
 export const IDLE = 0, JUMP = 1, ATK = 2, HIT = 3, BLK = 4, FALL = 5, LIE = 6, UP = 7, ICE = 8, DIZZY = 9, KO = 10, WIN = 11, DODGE = 12, ROCK = 13;
