@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.42';
+import * as F from './sim.js?v=0.43';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.42';
-import * as MD from './models.js?v=0.42';
+import { sculpt, figure, bend, R } from './body.js?v=0.43';
+import * as MD from './models.js?v=0.43';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -13,7 +13,7 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b
 const haptic = (kind) => { try { TG && TG.HapticFeedback && TG.HapticFeedback.impactOccurred(kind); } catch (e) {} };
 if (TOUCH) document.body.classList.add('touch');
 if (TG) { try { TG.ready(); TG.expand(); TG.disableVerticalSwipes && TG.disableVerticalSwipes(); TG.setHeaderColor && TG.setHeaderColor('#0b0d14'); TG.setBackgroundColor && TG.setBackgroundColor('#0b0d14');
-  const top = () => { const a = TG.safeAreaInset || {}, c = TG.contentSafeAreaInset || {}, st = document.documentElement.style; st.setProperty('--top', (c.top || 0) + (a.top || 0) + 'px'); st.setProperty('--sl', (c.left || 0) + (a.left || 0) + 'px'); st.setProperty('--sr', (c.right || 0) + (a.right || 0) + 'px'); }; top(); TG.onEvent && TG.onEvent('contentSafeAreaChanged', top); TG.onEvent && TG.onEvent('safeAreaChanged', top); } catch (e) {} }
+  const top = () => { const a = TG.safeAreaInset || {}, c = TG.contentSafeAreaInset || {}, st = document.documentElement.style; st.setProperty('--top', (c.top || 0) + (a.top || 0) + 'px'); st.setProperty('--ts', (a.top || 0) + 'px'); st.setProperty('--sl', (c.left || 0) + (a.left || 0) + 'px'); st.setProperty('--sr', (c.right || 0) + (a.right || 0) + 'px'); }; top(); TG.onEvent && TG.onEvent('contentSafeAreaChanged', top); TG.onEvent && TG.onEvent('safeAreaChanged', top); } catch (e) {} }
 if (/workers\.dev$|localhost|127\.0\.0\.1/.test(location.hostname)) $('toHub').style.display = 'block';
 $('ver').textContent = 'v' + F.VERSION;
 const NAME = (TG && TG.initDataUnsafe && TG.initDataUnsafe.user && TG.initDataUnsafe.user.first_name) || 'Ты';
@@ -356,26 +356,28 @@ function draw(dt, time) {
   g.restore();
   // health, names, the clock, rounds won
   // (kept clear of the notch at the sides and of Telegram's own buttons at the top)
-  const cs = getComputedStyle($('safe')), gL = parseFloat(cs.paddingLeft) || 0, gR = parseFloat(cs.paddingRight) || 0, top = Math.max(parseFloat(cs.paddingTop) || 0, (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top')) || 0)) + 8 + ($('toHub').style.display === 'block' ? 22 : 0), wide = W > H, bw = wide ? Math.min(260, (W - gL - gR)*0.3) : (W - gL - gR)/2 - 40, bh = wide ? 10 : 16, cx = gL + (W - gL - gR)/2;
-  // (on a phone on its side the bars are short and thin, close to the clock, so that they do not cover the fight)
+  const cs = getComputedStyle($('safe')), gL = parseFloat(cs.paddingLeft) || 0, gR = parseFloat(cs.paddingRight) || 0, top = Math.max(parseFloat(cs.paddingTop) || 0, (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top')) || 0)) + 8 + ($('toHub').style.display === 'block' ? 22 : 0), wide = W > H, bw = wide ? Math.max(120, Math.min(240, W/2 - 28 - 200)) : (W - gL - gR)/2 - 40, bh = wide ? 10 : 16, cx = gL + (W - gL - gR)/2;
+  // (on a phone on its side the bars are short and thin, close to the clock, so that they do not cover the fight; and they
+  // go right up to the top edge, between Telegram's own buttons in the corners)
+  const topW = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ts')) || 0) + 8, tp = wide ? topW : top;
   for (let i = 0; i < 2; i++) { const f = S.f[i], d = DRAWN[i], full = F.CHARS[f.c].hp, r = clamp(f.hp/full, 0, 1), x0 = i ? cx + 28 : cx - 28 - bw; d.hp = d.hp > r ? Math.max(r, d.hp - dt*0.35) : r;
-    g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x0 - 2, top - 2, bw + 4, bh + 4); g.fillStyle = '#5a1512'; g.fillRect(x0, top, bw, bh);
-    const fill = (rr, col) => { g.fillStyle = col; if (i) g.fillRect(x0, top, bw*rr, bh); else g.fillRect(x0 + bw*(1 - rr), top, bw*rr, bh); }; fill(d.hp, '#ffe7b0'); fill(r, r > 0.5 ? '#3ddc6a' : r > 0.25 ? '#ffcf3f' : '#ff4d3d');
+    g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x0 - 2, tp - 2, bw + 4, bh + 4); g.fillStyle = '#5a1512'; g.fillRect(x0, tp, bw, bh);
+    const fill = (rr, col) => { g.fillStyle = col; if (i) g.fillRect(x0, tp, bw*rr, bh); else g.fillRect(x0 + bw*(1 - rr), tp, bw*rr, bh); }; fill(d.hp, '#ffe7b0'); fill(r, r > 0.5 ? '#3ddc6a' : r > 0.25 ? '#ffcf3f' : '#ff4d3d');
     // breath: a thin bar right under health; it blinks red when there is too little left to hit hard
-    const sr = clamp(f.sta/F.STA, 0, 1), sy = top + bh + 3; g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x0 - 2, sy, bw + 4, 7); g.fillStyle = f.sta < F.TIRED ? (Math.floor(time*8) % 2 ? '#ff4d3d' : '#ff9a3d') : '#59c7ff'; if (i) g.fillRect(x0, sy + 1, bw*sr, 4); else g.fillRect(x0 + bw*(1 - sr), sy + 1, bw*sr, 4);
-    g.font = '800 13px system-ui'; g.textAlign = i ? 'right' : 'left'; g.fillStyle = '#07080d'; const nm = VIEW.names[i] + (i === VIEW.me && MODE === 'net' && VIEW.names[i] !== 'Ты' ? ' (ты)' : ''), nx = i ? x0 + bw : x0; g.fillText(nm, nx + 1, top + bh + 25); g.fillStyle = i === VIEW.me ? '#ffcf3f' : '#f2f4fa'; g.fillText(nm, nx, top + bh + 24);
+    const sr = clamp(f.sta/F.STA, 0, 1), sy = tp + bh + 3; g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x0 - 2, sy, bw + 4, 7); g.fillStyle = f.sta < F.TIRED ? (Math.floor(time*8) % 2 ? '#ff4d3d' : '#ff9a3d') : '#59c7ff'; if (i) g.fillRect(x0, sy + 1, bw*sr, 4); else g.fillRect(x0 + bw*(1 - sr), sy + 1, bw*sr, 4);
+    g.font = '800 13px system-ui'; g.textAlign = i ? 'right' : 'left'; g.fillStyle = '#07080d'; const nm = VIEW.names[i] + (i === VIEW.me && MODE === 'net' && VIEW.names[i] !== 'Ты' ? ' (ты)' : ''), nx = i ? x0 + bw : x0; g.fillText(nm, nx + 1, tp + bh + 25); g.fillStyle = i === VIEW.me ? '#ffcf3f' : '#f2f4fa'; g.fillText(nm, nx, tp + bh + 24);
     // how much the guard can still take: a short bar over the head while it is worn
-    if (f.bk < 100 && !f.gone && S.ph !== F.PH_KO && S.ph !== F.PH_END) { const at = toScreen(xs[i], ys[i] + 2.02), bx = at[0] - 22, by = Math.max(at[1], top + bh + 64); g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(bx - 1, by - 1, 46, 7); g.fillStyle = f.bk < 30 ? '#ff4d3d' : '#7fd0ff'; g.fillRect(bx, by, 44*clamp(f.bk/100, 0, 1), 5); }
+    if (f.bk < 100 && !f.gone && S.ph !== F.PH_KO && S.ph !== F.PH_END) { const at = toScreen(xs[i], ys[i] + 2.02), bx = at[0] - 22, by = Math.max(at[1], tp + bh + 64); g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(bx - 1, by - 1, 46, 7); g.fillStyle = f.bk < 30 ? '#ff4d3d' : '#7fd0ff'; g.fillRect(bx, by, 44*clamp(f.bk/100, 0, 1), 5); }
     // where the fighter has been hurt: head, body, legs — from green to red; the head blinks while it swims
-    { const hue = (v) => v < 50 ? 'rgb(' + Math.round(61 + 194*v/50) + ',' + Math.round(220 - 13*v/50) + ',' + Math.round(106 - 43*v/50) + ')' : 'rgb(255,' + Math.round(207 - 130*(v - 50)/50) + ',61)', zx = wide ? (i ? x0 + bw + 20 : x0 - 20) : i ? x0 + 16 : x0 + bw - 16, zy = wide ? top + 4 : top + bh + 33;
+    { const hue = (v) => v < 50 ? 'rgb(' + Math.round(61 + 194*v/50) + ',' + Math.round(220 - 13*v/50) + ',' + Math.round(106 - 43*v/50) + ')' : 'rgb(255,' + Math.round(207 - 130*(v - 50)/50) + ',61)', zx = wide ? (i ? x0 + bw + 20 : x0 - 20) : i ? x0 + 16 : x0 + bw - 16, zy = wide ? tp + 4 : tp + bh + 33;
       const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); g.fill(); };
       // (a rounded little figure: a round head on a neck, shoulders sloping into a soft trunk, two legs with round ends)
       g.fillStyle = 'rgba(0,0,0,.45)'; rr(zx - 9, zy - 7, 18, 37, 8);
       g.fillStyle = f.st === F.ROCK && Math.floor(time*8) % 2 ? '#ffffff' : hue(Math.min(100, f.hd)); g.beginPath(); g.arc(zx, zy, 4.6, 0, 7); g.fill();
       g.fillStyle = hue(Math.min(100, f.bd)); rr(zx - 4.6, zy + 5.4, 9.2, 13, 2.6);
       g.fillStyle = hue(Math.min(100, f.lg)); rr(zx - 4.6, zy + 18.9, 4.1, 9.5, 2); rr(zx + 0.5, zy + 18.9, 4.1, 9.5, 2); }
-    for (let n = 0; n < F.WINS; n++) { g.beginPath(); g.arc(i ? x0 + 8 + n*16 : x0 + bw - 8 - n*16, top + bh + 20, 5, 0, 7); g.fillStyle = n < f.wins ? '#ffcf3f' : 'rgba(255,255,255,.18)'; g.fill(); } }
-  g.font = '900 24px system-ui'; g.textAlign = 'center'; g.fillStyle = '#07080d'; const sec = String(Math.max(0, Math.ceil(S.time/F.TPS))); g.fillText(sec, W/2 + 1, top + 18); g.fillStyle = S.time < 10*F.TPS ? '#ff4d3d' : '#f2f4fa'; g.fillText(sec, W/2, top + 17);
+    for (let n = 0; n < F.WINS; n++) { g.beginPath(); g.arc(i ? x0 + 8 + n*16 : x0 + bw - 8 - n*16, tp + bh + 20, 5, 0, 7); g.fillStyle = n < f.wins ? '#ffcf3f' : 'rgba(255,255,255,.18)'; g.fill(); } }
+  g.font = '900 24px system-ui'; g.textAlign = 'center'; g.fillStyle = '#07080d'; const sec = String(Math.max(0, Math.ceil(S.time/F.TPS))); g.fillText(sec, W/2 + 1, tp + 18); g.fillStyle = S.time < 10*F.TPS ? '#ff4d3d' : '#f2f4fa'; g.fillText(sec, W/2, tp + 17);
   // how much of the super is still to be gathered, on its button
   const me = S.f[VIEW.me], sup = me.en >= 100;
   // the ring of the pad lights up while a blow can be slipped, and turns white in the last moment, when the slip would be perfect
