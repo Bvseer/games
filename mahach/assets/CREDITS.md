@@ -9,3 +9,7 @@
 Файлы взяты из публичного репозитория https://github.com/clintcan/3d-fighter (там же перечислены источники) и
 подготовлены скриптом `tools/mahach_assets.mjs`: уменьшены картинки, из движений оставлены только нужные.
 Загрузчик моделей в `mahach/lib` — из three.js (лицензия MIT).
+
+## Kicks recorded from life
+
+The kick to the body and the kick to the head (clips `mc_frontkick`, `mc_roundhouse` in `moves.bin`) are cut from recordings 135_04 and 135_07 of the CMU Graphics Lab Motion Capture Database, in the BVH conversion by B. Hahne, and carried over to this skeleton by `tools/mahach_mocap.mjs`. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.

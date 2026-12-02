@@ -1,0 +1,4 @@
+[
+  { "name": "mc_frontkick", "file": "135/135_04.bvh", "from": 318, "to": 438, "face": 318 },
+  { "name": "mc_roundhouse", "file": "135/135_07.bvh", "from": 66, "to": 174, "face": 66 }
+]
