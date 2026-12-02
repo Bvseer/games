@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.16';
+import * as F from './sim.js?v=0.17';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.16';
-import * as MD from './models.js?v=0.16';
+import { sculpt, figure, bend, R } from './body.js?v=0.17';
+import * as MD from './models.js?v=0.17';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -385,7 +385,7 @@ $('goHelp').onclick = () => show('help'); $('helpBack').onclick = () => show('me
 
 // ---- a fight against a bot, here in the page: a tower of five, each sharper than the last ----
 const SOLO = { S: null, mind: null, acc: 0, stage: 0, done: false };
-function soloStart() { const stage = clamp(+(store.get('mh_stage') || 0), 0, 4), opp = stage === 4 ? MY : (MY + 1 + stage) % F.CHARS.length;
+function soloStart(again) { const stage = again === true ? SOLO.stage : clamp(+(store.get('mh_stage') || 0), 0, 4), opp = stage === 4 ? MY : (MY + 1 + stage) % F.CHARS.length;
   SOLO.S = F.newFight(MY, opp); SOLO.mind = F.botMind(stage + 1, (Math.random()*1e9) | 0); SOLO.acc = 0; SOLO.stage = stage; SOLO.done = false;
   setArena(ARENAS[stage % ARENAS.length]); VIEW.a = VIEW.b = SOLO.S; VIEW.me = 0; VIEW.names = [NAME, F.CHARS[opp].name + (stage === 4 ? ' (двойник)' : '')]; HELD = TAPPED = 0; SEEN.clear(); lastPh = -1; MODE = 'solo'; show(null); audio(); }
 function soloFrame(dt) { const S = SOLO.S; SOLO.acc += Math.min(0.1, dt)*1000;
@@ -393,7 +393,11 @@ function soloFrame(dt) { const S = SOLO.S; SOLO.acc += Math.min(0.1, dt)*1000;
   VIEW.b = S; VIEW.k = SOLO.acc/F.TICK_MS;
   if (S.ph === F.PH_END && !SOLO.done) { SOLO.done = true; const won = S.won === 0; if (won) store.set('mh_stage', String(SOLO.stage >= 4 ? 0 : SOLO.stage + 1));
     setTimeout(() => result(won, won ? (SOLO.stage >= 4 ? 'Башня пройдена! Все пятеро побеждены.' : 'Этаж ' + (SOLO.stage + 1) + ' из 5 пройден.') : 'Этаж ' + (SOLO.stage + 1) + ' из 5. Попробуй ещё раз.', won ? (SOLO.stage >= 4 ? 'Сначала' : 'Дальше') : 'Ещё раз', soloStart), 900); } }
-function result(won, sub, go, act) { $('resT').textContent = won ? 'ПОБЕДА' : 'ПОРАЖЕНИЕ'; $('resS').textContent = sub; $('resGo').textContent = go; $('resGo').onclick = act; show('res'); if (won) SND.bell(3); else boom(90, 40, 0.6, 0.7); }
+// A rematch straight from the result. Against a bot: the same opponent again, won or lost. Against a person: this one
+// is ready at once, and the fight starts as soon as the other presses it too (or "ready" in the room).
+let REMATCH = null;
+$('resRe').onclick = () => { if (REMATCH) REMATCH(); };
+function result(won, sub, go, act) { REMATCH = MODE === 'solo' ? () => soloStart(true) : NET.ws && NET.seat >= 0 ? () => { netSend({ t: 'ready', v: true }); roomDraw(); show('room'); $('roomNote').textContent = 'Ждём, пока соперник согласится на реванш.'; } : null; $('resRe').style.display = REMATCH ? '' : 'none'; $('resRe').textContent = 'Реванш'; $('resT').textContent = won ? 'ПОБЕДА' : 'ПОРАЖЕНИЕ'; $('resS').textContent = sub; $('resGo').textContent = go; $('resGo').onclick = act; show('res'); if (won) SND.bell(3); else boom(90, 40, 0.6, 0.7); }
 $('goSolo').onclick = soloStart; $('resMenu').onclick = () => { netBye(); MODE = 'menu'; show('menu'); };
 
 // ---- a fight against a person ------------------------------------------------------
@@ -415,7 +419,9 @@ function netJoin(room, queue) {
   ws.onmessage = (e) => { if (NET.ws !== ws) return; let m; try { m = JSON.parse(e.data); } catch (x) { return; }
     if (m.t === 'room') { const was = NET.st; NET.seat = m.seat; NET.st = m.st; NET.pl = m.pl; NET.stake = m.stake | 0; NET.eyes = m.eyes | 0; VIEW.me = Math.max(0, m.seat); VIEW.names = m.pl.map((p) => p ? p.name : '');
       if (m.st === 'fight' && was !== 'fight') { NET.base = null; NET.t0 = null; NET.inp.clear(); NET.sampled = -1; NET.sentK = -1; NET.hadFight = true; HELD = TAPPED = 0; SEEN.clear(); lastPh = -1; setArena(ARENAS[(room.charCodeAt(1) + room.charCodeAt(2)) % ARENAS.length]); MODE = 'net'; show(null); audio(); }
-      else if (m.st === 'lobby') { if (was === 'fight') { const S = VIEW.b, won = !!S && S.won === NET.seat; MODE = 'menu'; if (NET.seat < 0) { result(true, 'Комната остаётся: можно смотреть следующий бой.', 'В комнату', () => { roomDraw(); show('room'); }); $('resT').textContent = S && S.won >= 0 && m.pl[S.won] ? 'ПОБЕДИЛ ' + m.pl[S.won].name.toUpperCase() : 'БОЙ ОКОНЧЕН'; } else result(won, 'Комната остаётся: можно сразу реванш.', 'В комнату', () => { roomDraw(); show('room'); }); } roomDraw(); } }
+      else if (m.st === 'lobby') { if (was === 'fight') { const S = VIEW.b, won = !!S && S.won === NET.seat; MODE = 'menu'; if (NET.seat < 0) { result(true, 'Комната остаётся: можно смотреть следующий бой.', 'В комнату', () => { roomDraw(); show('room'); }); $('resT').textContent = S && S.won >= 0 && m.pl[S.won] ? 'ПОБЕДИЛ ' + m.pl[S.won].name.toUpperCase() : 'БОЙ ОКОНЧЕН'; } else result(won, 'Комната остаётся: можно сразу реванш.', 'В комнату', () => { roomDraw(); show('room'); }); }
+        else if ($('res').classList.contains('on') && m.seat >= 0 && m.pl[1 - m.seat] && m.pl[1 - m.seat].ready) $('resRe').textContent = 'Реванш — соперник уже ждёт';
+        roomDraw(); } }
     // the book after the fight: how the rating moved and where the stake went
     else if (m.t === 'res') { if (NET.seat >= 0 && m.d && m.d[NET.seat]) { const d = m.d[NET.seat], sg = (v) => (v > 0 ? '+' : '') + v; ME = Object.assign(ME || { w: 0, l: 0 }, { coins: d.coins, elo: d.elo }); meLine(); meAsk(); if ($('res').classList.contains('on')) $('resS').textContent = 'Рейтинг ' + sg(d.de) + ' (теперь ' + d.elo + ')' + '. Комната остаётся: можно сразу реванш.'; } }
     else if (m.t === 'msg') big('<small>' + String(m.text).replace(/[<>&]/g, '') + '</small>', 2200);
