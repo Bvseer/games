@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.7';
+import * as F from './sim.js?v=0.8';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.7';
-import * as MD from './models.js?v=0.7';
+import { sculpt, figure, bend, R } from './body.js?v=0.8';
+import * as MD from './models.js?v=0.8';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -78,7 +78,7 @@ const ATKPOSE = [null, 'jab', 'kick', 'upper', 'sweep', 'airk', 'throw', 'cast',
 // which pose a fighter is going for right now
 function poseOf(f, time) {
   const s = f.st;
-  if (s === F.ATK) { const m = F.MOVES[f.mv]; return f.t <= m.su + m.ac + 1 || f.mv === F.AIRK ? POSE[ATKPOSE[f.mv]] : f.cr ? POSE.crouch : POSE.stand; }
+  if (s === F.ATK) { const m = F.MOVES[f.mv]; return f.t <= m.su + m.ac + 1 || f.mv === F.AIRK ? POSE[ATKPOSE[f.mv]] || POSE.stand : f.cr ? POSE.crouch : POSE.stand; }
   if (s === F.JUMP) return POSE.jump;
   if (s === F.DODGE) return f.dk === 2 ? POSE.crouch : POSE.hit;
   if (s === F.HIT) return POSE.hit;
@@ -231,7 +231,7 @@ function events(S) {
   for (let i = 0; i < 2; i++) { const f = S.f[i]; if (f.st !== F.ATK) continue; const m = F.MOVES[f.mv]; if (!m.dmg) continue;
     const due = m.multi ? m.multi.some((n) => f.t === m.su + n - 4) : f.t === Math.max(1, m.su - 4); if (!due) continue;
     const w = SWUNG[i], key = S.tick*64 + 60 + i; if (SEEN.has(key) || (w.mv === f.mv && w.t === f.t && Math.abs(S.tick - w.at) < 20)) continue; SEEN.add(key); w.mv = f.mv; w.t = f.t; w.at = S.tick;
-    if (MODE !== 'menu') SND.swing(f.mv === F.SPIN || f.mv === F.KICK || f.mv === F.UPPER || f.mv === F.SWEEP); }
+    if (MODE !== 'menu') SND.swing(F.MOVES[f.mv].kind === 'k' || f.mv === F.HOOK || f.mv === F.TAKE); }
   for (const e of S.ev) { const key = S.tick*64 + e[0]*4 + e[3]; if (SEEN.has(key)) continue; SEEN.add(key); if (SEEN.size > 600) SEEN.clear();
     const at = toScreen(e[1], e[2]), x = at[0], y = at[1], mine = e[3] === VIEW.me; if ((e[0] === 1 || e[0] === 3) && FIG[1 - e[3]]) FIG[1 - e[3]].flash = e[0] === 3 ? 1 : 0.6;
     if (e[0] === 1 || e[0] === 3) { spark(x, y, e[0] === 3 ? '#ffcf3f' : '#ffffff', e[0] === 3 ? 26 : 12, e[0] === 3 ? 520 : 340); SND.hit(e[2], e[0] === 3, e[5]); SHAKE.t = e[0] === 3 ? 0.28 : 0.12; SHAKE.a = e[0] === 3 ? 10 : 4; haptic(mine ? 'light' : 'heavy'); if (e[5]) { combo = { t: 1.5, text: e[5] === 2 ? 'КОНТРАТАКА!' : 'КОНТРУДАР!', who: e[3] }; spark(x, y, '#ff7a1a', 16, 420); } else if (e[4] >= 2) combo = { t: 1.4, text: e[4] + ' подряд!', who: e[3] }; }
@@ -244,7 +244,9 @@ function events(S) {
     else if (e[0] === 9) { if (S.ph !== F.PH_KO || S.f.some((f) => f.gone)) continue; big(e[3] < 0 ? 'НИЧЬЯ' : mine ? 'РАУНД ТВОЙ' : 'РАУНД ПРОИГРАН', 1500); }
     else if (e[0] === 10) { big('БОЙ!', 700); SND.bell(1); }
     else if (e[0] === 11) { big(mine ? 'ДОБЕЙ!' : 'ДЕРЖИСЬ…', 1500); SND.rumble(); }
-    else if (e[0] === 12) { combo = { t: 1, text: 'УКЛОН!', who: e[3] }; SND.slip(); if (mine) haptic('light'); }
+    else if (e[0] === 15) { big(mine ? 'ПОПЛЫЛ!' : 'ТЫ ПОПЛЫЛ…', 1100); SND.rumble(); SHAKE.t = 0.3; SHAKE.a = 9; haptic('heavy'); }
+    else if (e[0] === 16) { big(e[4] === 2 ? 'НОГА ОТБИТА!' : 'НОКДАУН!', 1100); SND.hit(1.05, true, 1); haptic('heavy'); }
+    else if (e[0] === 12) { combo = { t: 1, text: e[4] === 3 ? 'УХОД!' : 'УКЛОН!', who: e[3] }; SND.slip(); if (mine) haptic('light'); }
     else if (e[0] === 14) { combo = { t: 1.3, text: 'БЛОК ПРОБИТ!', who: e[3] }; spark(x, y, '#7fd0ff', 22, 420); SND.block(); hiss('bandpass', 3000, 1500, 0.8, 0.06, 1.6); }
     else if (e[0] === 13) { big('СУПЕР!', 900); flashT = 0.45; SND.sup(); haptic('heavy'); } }
 }
@@ -292,6 +294,10 @@ function draw(dt, time) {
     const sr = clamp(f.sta/F.STA, 0, 1), sy = top + bh + 3; g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x0 - 2, sy, bw + 4, 7); g.fillStyle = f.sta < F.TIRED ? (Math.floor(time*8) % 2 ? '#ff4d3d' : '#ff9a3d') : '#59c7ff'; if (i) g.fillRect(x0, sy + 1, bw*sr, 4); else g.fillRect(x0 + bw*(1 - sr), sy + 1, bw*sr, 4);
     g.font = '800 13px system-ui'; g.textAlign = i ? 'right' : 'left'; g.fillStyle = '#07080d'; const nm = VIEW.names[i] + (i === VIEW.me && MODE === 'net' && VIEW.names[i] !== 'Ты' ? ' (ты)' : ''), nx = i ? x0 + bw : x0; g.fillText(nm, nx + 1, top + bh + 25); g.fillStyle = i === VIEW.me ? '#ffcf3f' : '#f2f4fa'; g.fillText(nm, nx, top + bh + 24);
     const en = clamp(f.en/100, 0, 1), ready = en >= 1, ey = top + bh + 32; g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(x0 - 1, ey - 1, bw*0.6 + 2, 7); g.fillStyle = ready ? (Math.floor(time*6) % 2 ? '#fff2b0' : '#ffcf3f') : '#b98a1e'; if (i) g.fillRect(x0 + bw*0.4 + bw*0.6*(1 - en), ey, bw*0.6*en, 5); else g.fillRect(x0, ey, bw*0.6*en, 5);
+    // where the fighter has been hurt: head, body, legs — from green to red; the head blinks while it swims
+    { const hue = (v) => v < 50 ? 'rgb(' + Math.round(61 + 194*v/50) + ',' + Math.round(220 - 13*v/50) + ',' + Math.round(106 - 43*v/50) + ')' : 'rgb(255,' + Math.round(207 - 130*(v - 50)/50) + ',61)', zx = i ? x0 + 16 : x0 + bw - 16, zy = top + bh + 33;
+      g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(zx - 9, zy - 6, 18, 31); g.fillStyle = f.st === F.ROCK && Math.floor(time*8) % 2 ? '#ffffff' : hue(Math.min(100, f.hd)); g.beginPath(); g.arc(zx, zy, 4.5, 0, 7); g.fill();
+      g.fillStyle = hue(Math.min(100, f.bd)); g.fillRect(zx - 6, zy + 5.5, 12, 8.5); g.fillStyle = hue(Math.min(100, f.lg)); g.fillRect(zx - 5.5, zy + 15, 4.5, 9); g.fillRect(zx + 1, zy + 15, 4.5, 9); }
     for (let n = 0; n < F.WINS; n++) { g.beginPath(); g.arc(i ? x0 + 8 + n*16 : x0 + bw - 8 - n*16, top + bh + 20, 5, 0, 7); g.fillStyle = n < f.wins ? '#ffcf3f' : 'rgba(255,255,255,.18)'; g.fill(); } }
   g.font = '900 24px system-ui'; g.textAlign = 'center'; g.fillStyle = '#07080d'; const sec = String(Math.max(0, Math.ceil(S.time/F.TPS))); g.fillText(sec, W/2 + 1, top + 18); g.fillStyle = S.time < 10*F.TPS ? '#ff4d3d' : '#f2f4fa'; g.fillText(sec, W/2, top + 17);
   // the special's pause, on its button
