@@ -6,7 +6,7 @@
 import * as THREE from '../glubina/lib/three.module.js';
 import { GLTFLoader } from './lib/loaders/GLTFLoader.js';
 import { clone as cloneRig } from './lib/utils/SkeletonUtils.js';
-import * as F from './sim.js?v=0.36';
+import * as F from './sim.js?v=0.37';
 
 export const M = { ready: false, failed: false };
 const BASE = {}, HAIR = {}, CLIPS = { male: {}, female: {} }; let HEAD = null, FIST = null;
@@ -143,7 +143,8 @@ function plan(fig, f, tt) {
   if (s === F.WIN) return [['Idle_Loop', since, 1]];
   if (f.cr) return [['crouchLow', since, 1], ['guardUp', 0]];
   // steps follow the ground covered, not the clock: the feet do not slide, and a walk starts and stops with the body
-  if (Math.abs(f.vx) > 0.2) return [['walkLow', fig.walk*C.walkLow.duration, 1], ['guardUp', 0]];
+  // (moving, a fighter does not walk: it stays in its stance and shuffles on the balls of its feet — see the bounce in pose)
+  if (Math.abs(f.vx) > 0.2) return [['guard', 0]];
   return [['guard', 0]];
 }
 // turn a bone so that the next joint lies in the given direction (in the model's own space: z forward, y up), by a share w
@@ -242,9 +243,12 @@ export function pose(fig, f, x, y, tt, dt, time, idx) {
   // the stance is alive: weight shifting from foot to foot, the shoulders rolling, the chest breathing — deeper and
   // faster the less breath is left, with the body sagging forward. All of it dies down while a blow is thrown or taken.
   const still = f.st === F.IDLE || f.st === F.BLK, tired = 1 - Math.min(1, f.sta/60); fig.tired += (tired - fig.tired)*Math.min(1, dt*2); fig.calm += ((still ? 1 : f.st === F.ATK || f.st === F.DODGE ? 0.25 : 0) - fig.calm)*Math.min(1, dt*(still ? 4 : 12));
-  fig.beat += dt*(9.6 - 2.5*fig.tired); fig.air += dt*(2.2 + 5.5*fig.tired);
+  const moving = f.st === F.IDLE && Math.abs(f.vx) > 0.2; fig.mvg = (fig.mvg || 0) + ((moving ? 1 : 0) - (fig.mvg || 0))*Math.min(1, dt*8);
+  fig.beat += dt*(9.6 + 5*fig.mvg - 2.5*fig.tired); fig.air += dt*(2.2 + 5.5*fig.tired);
   if (fig.calm > 0.01 && f.y <= 0) { const c = fig.calm, sw = Math.sin(fig.beat*0.5), bob = Math.sin(fig.beat), br = Math.sin(fig.air), deep = 0.022 + 0.07*fig.tired;
-    B.pelvis.position.z -= c*(0.011 + 0.009*bob + 0.03*fig.tired);
+    // on the balls of the feet: the whole body bounces, more and quicker while it moves, and leans a little the way it goes
+    B.pelvis.position.z -= c*(0.016 + (0.014 + 0.012*fig.mvg)*bob + 0.03*fig.tired);
+    if (fig.mvg > 0.02) B.spine_01.rotateX(fig.mvg*0.08*Math.sign(f.vx*f.f));
     B.spine_01.rotateZ(c*0.035*sw); B.spine_01.rotateY(c*0.05*Math.sin(fig.beat*0.5 + 0.9)); B.spine_01.rotateX(c*(0.05*fig.tired + 0.012*bob));
     B.spine_03.rotateX(c*deep*br); B.clavicle_l.rotateZ(c*deep*0.5*br); B.clavicle_r.rotateZ(-c*deep*0.5*br);
     B.upperarm_l.rotateX(c*0.05*Math.sin(fig.beat + 1.3)); B.upperarm_r.rotateX(c*0.05*Math.sin(fig.beat + 2.6)); B.Head.rotateZ(-c*0.03*sw); B.Head.rotateX(c*(0.06*fig.tired - deep*0.6*br));
@@ -252,6 +256,9 @@ export function pose(fig, f, x, y, tt, dt, time, idx) {
   // a guard: both forearms brought up in front of the face
   const guard = (f.st === F.BLK || (f.st === F.IDLE && f.blk)) ? 1 : 0; fig.arms = (fig.arms || 0) + (guard - (fig.arms || 0))*Math.min(1, dt*18);
   if (fig.arms > 0.02) for (const [sd, sx] of [['l', 1], ['r', -1]]) { aim(fig, B['upperarm_' + sd], B['lowerarm_' + sd], armU.set(sx*0.16, -0.72, 0.68).normalize(), fig.arms); aim(fig, B['lowerarm_' + sd], B['hand_' + sd], armF.set(-sx*0.1, 0.95, 0.3).normalize(), fig.arms); }
+  // A blow that lands throws the head: it snaps back (or aside, from a hook) and the chest goes with it a little.
+  if (f.st === F.HIT && fig.since < dt*1.5) { fig.snap = 1; fig.snapK = fig.alt ? 1 : 0; } fig.snap = Math.max(0, (fig.snap || 0) - dt*4.5);
+  if (fig.snap > 0.01) { const e = fig.snap*fig.snap; if (fig.snapK) { B.Head.rotateZ(0.5*e*SIDE); B.neck_01.rotateZ(0.25*e*SIDE); } else { B.Head.rotateX(-0.55*e); B.neck_01.rotateX(-0.2*e); } B.spine_03.rotateX(-0.18*e); }
   // the winner: turned to the hall, both fists thrown up, one of them punching the air, the head back
   fig.won = (fig.won || 0) + ((f.st === F.WIN ? 1 : 0) - (fig.won || 0))*Math.min(1, dt*5);
   if (fig.won > 0.02) { const pump = Math.sin(time*7.5), wv = fig.won; for (const [sd, sx] of [['l', 1], ['r', -1]]) { const hi = sd === 'r' ? 0.16*pump : 0.04*Math.sin(time*3.1); aim(fig, B['upperarm_' + sd], B['lowerarm_' + sd], armU.set(sx*0.5, 0.82 + hi, 0.08).normalize(), wv); aim(fig, B['lowerarm_' + sd], B['hand_' + sd], armF.set(sx*0.14, 0.98, sd === 'r' ? 0.12 + 0.2*pump : 0.1).normalize(), wv); } B.Head.rotateX(-0.22*wv); B.spine_03.rotateX(-0.1*wv); }

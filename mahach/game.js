@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.36';
+import * as F from './sim.js?v=0.37';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.36';
-import * as MD from './models.js?v=0.36';
+import { sculpt, figure, bend, R } from './body.js?v=0.37';
+import * as MD from './models.js?v=0.37';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -319,9 +319,12 @@ function draw(dt, time) {
   const S = VIEW.b, A = VIEW.a || S; if (!S) { REN.render(scene, cam); return; }
   const k = VIEW.k, xs = [0, 1].map((i) => { const a = A.f[i].x, b = S.f[i].x; return Math.abs(b - a) > 1 ? b : lerp(a, b, k); }), ys = [0, 1].map((i) => lerp(A.f[i].y, S.f[i].y, k));
   // the camera stands between the two and steps back as they part
-  const mid = (xs[0] + xs[1])/2, want = clamp(Math.abs(xs[1] - xs[0]) + 1.8, 3.1, 8.4); CAM.w += (want - CAM.w)*Math.min(1, dt*5); CAM.x += (clamp(mid, -F.HALF - 0.9 + CAM.w/2, F.HALF + 0.9 - CAM.w/2) - CAM.x)*Math.min(1, dt*8);
+  const mid = (xs[0] + xs[1])/2, want = clamp(Math.abs(xs[1] - xs[0]) + 2.1, 3.2, 8.4); CAM.w += (want - CAM.w)*Math.min(1, dt*5); CAM.x += (clamp(mid, -F.HALF - 0.9 + CAM.w/2, F.HALF + 0.9 - CAM.w/2) - CAM.x)*Math.min(1, dt*8);
   const half = Math.tan(14*Math.PI/180), dist = CAM.w/2/(half*cam.aspect), up = Math.max(1.02, dist*half*0.56); let jx = 0, jy = 0; if (SHAKE.t > 0) { SHAKE.t -= dt; jx = (Math.random() - 0.5)*SHAKE.a*0.012; jy = (Math.random() - 0.5)*SHAKE.a*0.012; }
-  cam.position.set(CAM.x + jx, up + 0.45 + jy, dist); cam.lookAt(CAM.x + jx, up + jy, 0); cam.updateMatrixWorld();
+  // The camera stands low and a little behind the player's own fighter, at an angle, as a broadcast camera on the apron would —
+  // not straight from the side as in the old fighting games. It swings round smoothly when the two change sides.
+  const side = xs[VIEW.me] <= mid ? -1 : 1; CAM.s = (CAM.s == null ? side : CAM.s) + (side - (CAM.s == null ? side : CAM.s))*Math.min(1, dt*3); const ang = 0.4*CAM.s, dd = dist*0.92;
+  cam.position.set(CAM.x + Math.sin(ang)*dd + jx, up + 0.12 + jy, Math.cos(ang)*dd); cam.lookAt(CAM.x + CAM.s*0.3 + jx, up - 0.08 + jy, 0); cam.updateMatrixWorld();
   key.position.set(CAM.x + 3.5, 8, 7); key.target.position.set(CAM.x, 0.8, 0); rim.position.set(CAM.x - 5, 5, -8); rim.target.position.set(CAM.x, 1, 0);
   // the two fighters: each eases into the pose its state calls for, and is set down so that its lowest point touches the floor
   for (let i = 0; i < 2; i++) { if (!MD.M.ready && !MD.M.failed) { if (FIG[i]) FIG[i].root.visible = false; continue; }   // still loading: an empty arena for a moment
@@ -396,8 +399,8 @@ $('goHelp').onclick = () => show('help'); $('helpBack').onclick = () => show('me
 
 // ---- a fight against a bot, here in the page: a tower of five, each sharper than the last ----
 const SOLO = { S: null, mind: null, acc: 0, stage: 0, done: false };
-// the opponent: any of the four, drawn at random (a rematch keeps the same one)
-function soloStart(again) { const stage = again === true ? SOLO.stage : clamp(+(store.get('mh_stage') || 0), 0, 4), opp = again === true && SOLO.opp != null ? SOLO.opp : Math.floor(Math.random()*F.CHARS.length); SOLO.opp = opp;
+// the opponent: any of the other three, drawn at random (a rematch keeps the same one)
+function soloStart(again) { const stage = again === true ? SOLO.stage : clamp(+(store.get('mh_stage') || 0), 0, 4), opp = again === true && SOLO.opp != null ? SOLO.opp : (MY + 1 + Math.floor(Math.random()*(F.CHARS.length - 1))) % F.CHARS.length; SOLO.opp = opp;
   SOLO.S = F.newFight(MY, opp); SOLO.S.f[1].ds = [62, 66, 72, 82, 92][stage]; SOLO.mind = F.botMind(stage + 1, (Math.random()*1e9) | 0); SOLO.acc = 0; SOLO.stage = stage; SOLO.done = false;
   setArena(ARENAS[stage % ARENAS.length]); VIEW.a = VIEW.b = SOLO.S; VIEW.me = 0; VIEW.names = [NAME, F.CHARS[opp].name]; HELD = TAPPED = 0; SEEN.clear(); lastPh = -1; MODE = 'solo'; show(null); audio(); }
 let SLOWT = 0;
