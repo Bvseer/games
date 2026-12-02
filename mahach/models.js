@@ -6,7 +6,7 @@
 import * as THREE from '../glubina/lib/three.module.js';
 import { GLTFLoader } from './lib/loaders/GLTFLoader.js';
 import { clone as cloneRig } from './lib/utils/SkeletonUtils.js';
-import * as F from './sim.js?v=0.26';
+import * as F from './sim.js?v=0.27';
 
 export const M = { ready: false, failed: false };
 const BASE = {}, HAIR = {}, CLIPS = { male: {}, female: {} }; let HEAD = null, FIST = null;
@@ -65,7 +65,9 @@ export async function load(path) {
         const top = (name, src) => { const c = HEAD.clips[src], n = c.keys, times = new Float32Array(n), tracks = []; for (let i = 0; i < n; i++) times[i] = i/HEAD.fps;
           HEAD.bones.forEach((b, k) => { if (LOWER.has(b)) return; const v = new Float32Array(n*4); for (let i = 0; i < n; i++) { const q = b === 'spine_02' ? hips.clone().multiply(Q(c, i, 'pelvis').multiply(Q(c, i, 'spine_01')).multiply(Q(c, i, 'spine_02'))) : Q(c, i, b); v[i*4] = q.x; v[i*4 + 1] = q.y; v[i*4 + 2] = q.z; v[i*4 + 3] = q.w; } tracks.push(new THREE.QuaternionKeyframeTrack(b + '.quaternion', times, v)); });
           CLIPS[kind][name] = new THREE.AnimationClip(name, -1, tracks); };
-        top('mcCross', 'mc_cross'); top('mcHook', 'mc_hook'); top('mcUpper', 'mc_upper'); make('guardLow', 'Punch_Jab', low, 0); M.box = true; } }
+        top('mcCross', 'mc_cross'); top('mcHook', 'mc_hook'); top('mcUpper', 'mc_upper'); make('guardLow', 'Punch_Jab', low, 0); M.box = true;
+        // the same two as in a mirror, for the other hand
+        if (HEAD.clips.mc_hook_r && HEAD.clips.mc_upper_l) { top('mcHookR', 'mc_hook_r'); top('mcUpperL', 'mc_upper_l'); M.both = true; } } }
     M.ready = true;
   } catch (e) { M.failed = true; console.warn('models', e); }
   return M.ready;
@@ -111,7 +113,7 @@ function plan(fig, f, tt) {
     if (M.mocap && rear && f.mv === F.KICK) return [['mcFront', strike(m, C.mcFront, tt, 0.2, 0.45, 0.47, 0.9, null, 0.7)], ['guardArms', 0]];
     if (M.mocap && rear && f.mv === F.HIGHK) return [['mcRound', strike(m, C.mcRound, tt, 0.12, 0.5, 0.52, 0.9, null, 0.78)], ['guardArms', 0]];
     if (M.mocap && f.mv === F.LOHI && ahead(tt) >= 10) return [['mcRound', strike(F.MOVES[F.HIGHK], C.mcRound, tt - 9, 0.12, 0.5, 0.52, 0.9, null, 0.78)], ['guardArms', 0]];
-    if (M.box && (f.mv === F.CROSS || f.mv === F.HOOKH || f.mv === F.UPPER)) { const c = f.mv === F.CROSS ? 'mcCross' : f.mv === F.HOOKH ? 'mcHook' : 'mcUpper'; return [[c, strike(m, C[c], tt, 0.15, 0.47, 0.5, 1, null, 0.92)], ['guardLow', 0]]; }
+    if (M.box && (f.mv === F.CROSS || f.mv === F.HOOKH || f.mv === F.UPPER)) { const c = f.mv === F.CROSS ? 'mcCross' : f.mv === F.HOOKH ? (M.both && f.lh === 2 ? 'mcHookR' : 'mcHook') : M.both && f.lh === 1 ? 'mcUpperL' : 'mcUpper'; return [[c, strike(m, C[c], tt, 0.15, 0.47, 0.5, 1, null, 0.92)], ['guardLow', 0]]; }
     if (f.mv === F.CROSS || f.mv === F.UPPER) return [['Punch_Cross', strike(m, C.Punch_Cross, tt, 0.14, 0.3, 0.5)]];
     if (f.mv === F.HOOKH) return [['Punch_Jab', strike(m, C.Punch_Jab, tt, 0.13, 0.25, 0.42)]];
     if (f.mv === F.HOOK) { const at = strike(m, C.Melee_Hook, tt, 0, 0.6, 0.6, 1, (u) => u < 0.45 ? u/0.45*0.833 : 0.833 + (u - 0.45)/0.55*0.167), over = (ahead(tt) - m.su - m.ac*0.6)/F.TPS - C.Melee_Hook.duration*0.38; return over > 0 ? [['Melee_Hook_Rec', Math.min(C.Melee_Hook_Rec.duration*0.98, over)]] : [['Melee_Hook', at]]; }

@@ -3,5 +3,7 @@
   {"name": "mc_roundhouse", "file": "135/135_07.bvh", "from": 66, "to": 174, "face": 66},
   {"name": "mc_cross", "file": "014/14_01.bvh", "from": 3740, "to": 3830, "face": {"hand": "Right", "at": 3782}},
   {"name": "mc_hook", "file": "014/14_01.bvh", "from": 2874, "to": 2964, "face": {"hand": "Left", "at": 2916}},
-  {"name": "mc_upper", "file": "014/14_02.bvh", "from": 1760, "to": 1850, "face": {"hand": "Right", "at": 1802}}
+  {"name": "mc_upper", "file": "014/14_02.bvh", "from": 1760, "to": 1850, "face": {"hand": "Right", "at": 1802}},
+  {"name": "mc_hook_r", "file": "014/14_01.bvh", "from": 2874, "to": 2964, "face": {"hand": "Left", "at": 2916}, "mirror": true},
+  {"name": "mc_upper_l", "file": "014/14_02.bvh", "from": 1760, "to": 1850, "face": {"hand": "Right", "at": 1802}, "mirror": true}
 ]

@@ -2,7 +2,7 @@
 // for a fight against a bot, and in the page during an online fight to show the present before the server confirms it.
 // Nothing here knows about drawing, sockets or time: a fight is a state and step(state, input of one, input of the other).
 // Everything is counted in ticks, thirty to a second, and only with plain arithmetic, so every device gets the same result.
-export const VERSION = '0.26';
+export const VERSION = '0.27';
 export const TPS = 30, TICK_MS = 1000/TPS, DT = 1/TPS, HALF = 7, MAXD = 6.2, ROUND_T = 90*TPS, WINS = 2;
 // breath: every blow spends it, it comes back while one is not swinging; WHIFF — how much longer a blow that met nothing takes to recover
 export const STA = 100, WHIFF = 4, TIRED = 25;
@@ -85,9 +85,9 @@ const grounded = (f) => f.y <= 0 && (f.st === IDLE || f.st === ATK || f.st === H
 const helpless = (f) => f.st === LIE || f.st === UP || f.st === KO || f.inv > 0 || f.gone;
 // a blow begins: it is paid for in breath at once; thrown with less breath than it costs, it comes out weak
 // (lh — the limb of this blow: 1 the left hand, 2 the right hand, 3 the right leg, 4 the left leg; a kick that follows a kick
-// soon enough comes from the other leg. lt — ticks since a blow began.)
+// soon enough comes from the other leg, and so does a hook to the head or a blow from below that follows one from the same hand. lt — ticks since a blow began.)
 const LEFTS = new Set([1, 14]), fresh = (f) => f.lt < 50;
-function start(f, mv) { const c = MOVES[mv].sta, kd = MOVES[mv].kind; f.lh = kd === 'p' ? (LEFTS.has(mv) ? 1 : 2) : kd === 'k' && !MOVES[mv].multi && mv !== 8 ? (fresh(f) && f.lh === 3 ? 4 : 3) : 0; f.lt = 0;
+function start(f, mv) { const c = MOVES[mv].sta, kd = MOVES[mv].kind; f.lh = kd === 'p' ? ((mv === 14 || mv === 15) && fresh(f) && f.lh === (LEFTS.has(mv) ? 1 : 2) ? (LEFTS.has(mv) ? 2 : 1) : LEFTS.has(mv) ? 1 : 2) : kd === 'k' && !MOVES[mv].multi && mv !== 8 ? (fresh(f) && f.lh === 3 ? 4 : 3) : 0; f.lt = 0;
   f.st = ATK; f.mv = mv; f.t = 0; f.hit = 0; f.blk = 0; f.xr = 0; f.wk = f.sta < c ? 1 : 0; f.sta = Math.max(0, f.sta - c); if (c) f.sd = 24; f.vx += f.f*(MOVES[mv].step || 0); }
 
 // one fighter, one tick: what the buttons do in the state it is in, then where it moves
