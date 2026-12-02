@@ -6,7 +6,7 @@
 import * as THREE from '../glubina/lib/three.module.js';
 import { GLTFLoader } from './lib/loaders/GLTFLoader.js';
 import { clone as cloneRig } from './lib/utils/SkeletonUtils.js';
-import * as F from './sim.js?v=0.14';
+import * as F from './sim.js?v=0.15';
 
 export const M = { ready: false, failed: false };
 const BASE = {}, HAIR = {}, CLIPS = { male: {}, female: {} }; let HEAD = null, FIST = null;
@@ -201,8 +201,10 @@ export function pose(fig, f, x, y, tt, dt, time, idx) {
   if (fig.leg > 0.02 && fig.kth) { aim(fig, B.thigh_r, B.calf_r, fig.kth, fig.leg); aim(fig, B.calf_r, B.foot_r, fig.ksh, fig.leg);
     if (fig.kback || fig.kside) { B.spine_01.rotateX(-fig.kback*fig.leg); B.spine_01.rotateZ(SIDE*fig.kside*fig.leg); B.spine_01.updateMatrixWorld(true); } }
   // a dodge: leaning far back out of reach, or weaving down and to the side under the blow
-  const slip = f.st === F.DODGE ? (f.dk === 2 ? 2 : 1) : m && f.mv === F.STEP ? 2 : 0; fig.slip = (fig.slip || 0) + ((slip ? 1 : 0) - (fig.slip || 0))*Math.min(1, dt*16); if (slip) fig.slipK = slip;
-  if (fig.slip > 0.02) { if (fig.slipK === 1) B.spine_01.rotateX(-0.6*fig.slip); else { B.spine_01.rotateX(0.35*fig.slip); B.spine_01.rotateZ(-SIDE*0.45*fig.slip); } B.spine_01.updateMatrixWorld(true); }
+  const slip = f.st === F.DODGE ? (f.dk === 2 ? 2 : f.dk === 4 ? 4 : 1) : m && f.mv === F.STEP ? 4 : 0; if (slip && !fig.slipOn) fig.slipSide = -(fig.slipSide || 1); fig.slipOn = !!slip; fig.slip = (fig.slip || 0) + ((slip ? 1 : 0) - (fig.slip || 0))*Math.min(1, dt*16); if (slip) fig.slipK = slip;
+  // (to the side: the trunk tips over from the hips, now to one side, now to the other, the head carried off the line and kept level)
+  if (fig.slip > 0.02 && fig.slipK === 4) { const z = SIDE*fig.slipSide*fig.slip; B.spine_01.rotateZ(0.42*z); B.spine_01.rotateX(0.12*fig.slip); B.spine_02.rotateZ(0.26*z); B.Head.rotateZ(-0.34*z); B.spine_01.updateMatrixWorld(true); }
+  else if (fig.slip > 0.02) { if (fig.slipK === 1) B.spine_01.rotateX(-0.6*fig.slip); else { B.spine_01.rotateX(0.35*fig.slip); B.spine_01.rotateZ(-SIDE*0.45*fig.slip); } B.spine_01.updateMatrixWorld(true); }
   // the wrestler's shot: the back goes down flat behind the reaching arms
   fig.shoot = (fig.shoot || 0) + ((m && f.mv === F.TAKE ? 1 : 0) - (fig.shoot || 0))*Math.min(1, dt*12); if (fig.shoot > 0.02) { B.spine_01.rotateX(0.55*fig.shoot); B.spine_01.updateMatrixWorld(true); }
   // the stance is alive: weight shifting from foot to foot, the shoulders rolling, the chest breathing — deeper and

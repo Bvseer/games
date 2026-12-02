@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.14';
+import * as F from './sim.js?v=0.15';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.14';
-import * as MD from './models.js?v=0.14';
+import { sculpt, figure, bend, R } from './body.js?v=0.15';
+import * as MD from './models.js?v=0.15';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -354,6 +354,8 @@ function draw(dt, time) {
     const sr = clamp(f.sta/F.STA, 0, 1), sy = top + bh + 3; g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x0 - 2, sy, bw + 4, 7); g.fillStyle = f.sta < F.TIRED ? (Math.floor(time*8) % 2 ? '#ff4d3d' : '#ff9a3d') : '#59c7ff'; if (i) g.fillRect(x0, sy + 1, bw*sr, 4); else g.fillRect(x0 + bw*(1 - sr), sy + 1, bw*sr, 4);
     g.font = '800 13px system-ui'; g.textAlign = i ? 'right' : 'left'; g.fillStyle = '#07080d'; const nm = VIEW.names[i] + (i === VIEW.me && MODE === 'net' && VIEW.names[i] !== 'Ты' ? ' (ты)' : ''), nx = i ? x0 + bw : x0; g.fillText(nm, nx + 1, top + bh + 25); g.fillStyle = i === VIEW.me ? '#ffcf3f' : '#f2f4fa'; g.fillText(nm, nx, top + bh + 24);
     const en = clamp(f.en/100, 0, 1), ready = en >= 1, ey = top + bh + 32; g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(x0 - 1, ey - 1, bw*0.6 + 2, 7); g.fillStyle = ready ? (Math.floor(time*6) % 2 ? '#fff2b0' : '#ffcf3f') : '#b98a1e'; if (i) g.fillRect(x0 + bw*0.4 + bw*0.6*(1 - en), ey, bw*0.6*en, 5); else g.fillRect(x0, ey, bw*0.6*en, 5);
+    // how much the guard can still take: a short bar over the head while it is worn
+    if (f.bk < 100 && !f.gone && S.ph !== F.PH_KO && S.ph !== F.PH_END) { const at = toScreen(xs[i], ys[i] + 2.02), bx = at[0] - 22, by = Math.max(at[1], top + bh + 64); g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(bx - 1, by - 1, 46, 7); g.fillStyle = f.bk < 30 ? '#ff4d3d' : '#7fd0ff'; g.fillRect(bx, by, 44*clamp(f.bk/100, 0, 1), 5); }
     // where the fighter has been hurt: head, body, legs — from green to red; the head blinks while it swims
     { const hue = (v) => v < 50 ? 'rgb(' + Math.round(61 + 194*v/50) + ',' + Math.round(220 - 13*v/50) + ',' + Math.round(106 - 43*v/50) + ')' : 'rgb(255,' + Math.round(207 - 130*(v - 50)/50) + ',61)', zx = i ? x0 + 16 : x0 + bw - 16, zy = top + bh + 33;
       g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(zx - 9, zy - 6, 18, 31); g.fillStyle = f.st === F.ROCK && Math.floor(time*8) % 2 ? '#ffffff' : hue(Math.min(100, f.hd)); g.beginPath(); g.arc(zx, zy, 4.5, 0, 7); g.fill();
