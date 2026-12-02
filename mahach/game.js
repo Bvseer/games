@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.9';
+import * as F from './sim.js?v=0.10';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.9';
-import * as MD from './models.js?v=0.9';
+import { sculpt, figure, bend, R } from './body.js?v=0.10';
+import * as MD from './models.js?v=0.10';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -127,24 +127,48 @@ const matTex = (() => { const c = document.createElement('canvas'); c.width = c.
   for (let n = 0; n < 16000; n++) { const v = 150 + Math.random()*80; x.fillStyle = 'rgba(' + v + ',' + v + ',' + (v + 4) + ',.16)'; x.fillRect(Math.random()*1024, Math.random()*1024, 1 + Math.random()*3, 1 + Math.random()*2); }
   for (let n = 0; n < 60; n++) { x.fillStyle = 'rgba(60,50,50,' + (0.02 + Math.random()*0.05) + ')'; x.beginPath(); x.ellipse(Math.random()*1024, Math.random()*1024, 10 + Math.random()*40, 6 + Math.random()*20, Math.random()*3, 0, 7); x.fill(); }
   const ring = (r, w, col) => { x.strokeStyle = col; x.lineWidth = w; x.beginPath(); for (let k = 0; k <= 8; k++) { const a = (22.5 + k*45)*Math.PI/180, px = 512 + r*Math.cos(a), py = 512 + r*Math.sin(a); if (k) x.lineTo(px, py); else x.moveTo(px, py); } x.stroke(); };
-  ring(498, 30, '#15161a'); ring(440, 5, 'rgba(20,22,28,.55)'); x.strokeStyle = 'rgba(20,22,28,.5)'; x.lineWidth = 6; x.beginPath(); x.arc(512, 512, 150, 0, 7); x.stroke();
-  x.fillStyle = 'rgba(20,22,28,.6)'; x.font = '900 86px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('МАХАЧ', 512, 518);
+  // the two corners, red and blue, as panels by the side walls; a dark band along the fence; a line a step inside it
+  for (const [sx, col] of [[-1, '#b3261e'], [1, '#1f5fc4']]) { x.fillStyle = col; x.beginPath(); for (const k of [sx < 0 ? 3 : 7, sx < 0 ? 4 : 8]) { const a = (22.5 + k*45)*Math.PI/180; x.lineTo(512 + 480*Math.cos(a), 512 + 480*Math.sin(a)); } for (const k of [sx < 0 ? 4 : 8, sx < 0 ? 3 : 7]) { const a = (22.5 + k*45)*Math.PI/180; x.lineTo(512 + 400*Math.cos(a) , 512 + 400*Math.sin(a)); } x.closePath(); x.globalAlpha = 0.85; x.fill(); x.globalAlpha = 1; }
+  ring(500, 34, '#101115'); ring(452, 4, 'rgba(20,22,28,.6)'); x.strokeStyle = 'rgba(20,22,28,.55)'; x.lineWidth = 6; x.beginPath(); x.arc(512, 512, 150, 0, 7); x.stroke();
+  x.fillStyle = 'rgba(20,22,28,.66)'; x.font = '900 86px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('МАХАЧ', 512, 518);
+  // partners' marks around the centre, each facing its own side of the cage: the other games of the same bot, nobody else's names
+  const marks = ['ТУРБО ДРИФТ', 'ГЛУБИНА', 'ЗАЛП', 'НЕОН ЗМЕЙКИ', 'ТУРБО ДРИФТ', 'ГЛУБИНА', 'ЗАЛП', 'НЕОН ЗМЕЙКИ']; x.font = '800 34px system-ui, sans-serif';
+  marks.forEach((w, k) => { const a = k*45*Math.PI/180; x.save(); x.translate(512 + 330*Math.cos(a), 512 + 330*Math.sin(a)); x.rotate(a + Math.PI/2); x.fillStyle = k % 2 ? 'rgba(20,22,28,.5)' : 'rgba(150,30,24,.55)'; x.fillText(w, 0, 0); x.restore(); });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })();
 const floorMat = new THREE.MeshStandardMaterial({ map: matTex, roughness: 0.86, metalness: 0 }), floor = new THREE.Mesh(new THREE.CircleGeometry(OCT, 8, 22.5*Math.PI/180), floorMat); floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);
 const padMat = new THREE.MeshStandardMaterial({ color: 0x16171c, roughness: 0.7 }), accMat = new THREE.MeshStandardMaterial({ color: 0x2a6fd6, roughness: 0.6 }), hallMat = new THREE.MeshStandardMaterial({ color: 0x0b0c10, roughness: 1 });
-{ const skirt = new THREE.Mesh(new THREE.CylinderGeometry(OCT + 0.5, OCT + 0.7, 0.9, 8, 1, true, -22.5*Math.PI/180 + Math.PI/2), padMat); skirt.position.y = -0.45; scene.add(skirt);
-  const apron = new THREE.Mesh(new THREE.RingGeometry(OCT - 0.02, OCT + 0.52, 8, 1, 22.5*Math.PI/180), padMat); apron.rotation.x = -Math.PI/2; apron.position.y = 0.004; scene.add(apron);
+{ const skirt = new THREE.Mesh(new THREE.CylinderGeometry(OCT + 0.95, OCT + 1.1, 0.9, 8, 1, true, -22.5*Math.PI/180 + Math.PI/2), padMat); skirt.position.y = -0.45; scene.add(skirt);
+  const apron = new THREE.Mesh(new THREE.RingGeometry(OCT - 0.02, OCT + 0.95, 8, 1, 22.5*Math.PI/180), padMat); apron.rotation.x = -Math.PI/2; apron.position.y = 0.004; scene.add(apron);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(160, 90), hallMat); ground.rotation.x = -Math.PI/2; ground.position.set(0, -0.9, -20); scene.add(ground); }
-// the fence: one sheet of wire for all the far sides, posts at their corners, a padded rail along the top
-const wireTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.strokeStyle = 'rgba(12,13,16,.9)'; x.lineWidth = 3.2; for (const d of [-64, 0, 64]) { x.beginPath(); x.moveTo(d, 0); x.lineTo(d + 64, 64); x.stroke(); x.beginPath(); x.moveTo(d + 64, 0); x.lineTo(d, 64); x.stroke(); }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; })();
+// The fence: black wire in diamonds, one sheet for all the far sides; thick padded posts with caps at the corners;
+// a flat padded band along the top with the game's marks on it and a low one along the canvas; a gate in each far slanted side.
+const wireTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); for (const [col, w] of [['rgba(8,9,11,.95)', 4.4], ['rgba(120,124,134,.9)', 1.5]]) { x.strokeStyle = col; x.lineWidth = w; for (const d of [-64, 0, 64]) { x.beginPath(); x.moveTo(d, 0); x.lineTo(d + 64, 64); x.stroke(); x.beginPath(); x.moveTo(d + 64, 0); x.lineTo(d, 64); x.stroke(); } }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })();
+const bandTex = (() => { const c = document.createElement('canvas'); c.width = 1024; c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#0d0e12'; x.fillRect(0, 0, 1024, 64); x.font = '900 34px system-ui, sans-serif'; x.textBaseline = 'middle'; x.textAlign = 'center';
+  ['МАХАЧ', 'ТУРБО ДРИФТ', 'МАХАЧ', 'ГЛУБИНА'].forEach((w, k) => { x.fillStyle = k % 2 ? '#c9ccd4' : '#ffffff'; x.fillText(w, 128 + k*256, 34); }); const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })();
+const bandMat = new THREE.MeshStandardMaterial({ map: bandTex, roughness: 0.55 }), wireMat = new THREE.MeshBasicMaterial({ map: wireTex, transparent: true, side: THREE.DoubleSide, depthWrite: false, color: 0xb8bcc6 });
 { const pos = [], uv = [], idx = [], FH = 1.85; let n = 0;
-  for (let k = 0; k < 8; k++) { const a = octAt(k), b = octAt(k + 1), mz = (a[1] + b[1])/2; if (mz > 2) continue; const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    pos.push(a[0], 0, a[1], b[0], 0, b[1], b[0], FH, b[1], a[0], FH, a[1]); uv.push(0, 0, len*5, 0, len*5, FH*5, 0, FH*5); idx.push(n, n + 1, n + 2, n, n + 2, n + 3); n += 4;
-    for (const y of [FH, 0.06]) { const rail = new THREE.Mesh(new THREE.CylinderGeometry(y > 1 ? 0.085 : 0.05, y > 1 ? 0.085 : 0.05, len, 8), y > 1 ? accMat : padMat); rail.position.set((a[0] + b[0])/2, y, mz); rail.rotation.z = Math.PI/2; rail.rotation.y = -Math.atan2(b[1] - a[1], b[0] - a[0]); scene.add(rail); } }
+  const post = (px, pz, mat, r) => { const p = new THREE.Mesh(new THREE.CylinderGeometry(r, r, FH + 0.16, 14), mat); p.position.set(px, (FH + 0.16)/2, pz); p.castShadow = true; scene.add(p); const cap = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 8, 0, 7, 0, 1.6), mat); cap.position.set(px, FH + 0.16, pz); scene.add(cap); };
+  for (let k = 0; k < 8; k++) { const a = octAt(k), b = octAt(k + 1), mx = (a[0] + b[0])/2, mz = (a[1] + b[1])/2; if (mz > 2) continue; const len = Math.hypot(b[0] - a[0], b[1] - a[1]), ry = -Math.atan2(b[1] - a[1], b[0] - a[0]), ux = (b[0] - a[0])/len, uz = (b[1] - a[1])/len;
+    pos.push(a[0], 0, a[1], b[0], 0, b[1], b[0], FH, b[1], a[0], FH, a[1]); uv.push(0, 0, len*9, 0, len*9, FH*9, 0, FH*9); idx.push(n, n + 1, n + 2, n, n + 2, n + 3); n += 4;
+    const top = new THREE.Mesh(new THREE.BoxGeometry(len - 0.3, 0.24, 0.22), bandMat); top.position.set(mx, FH + 0.02, mz); top.rotation.y = ry; scene.add(top);
+    const low = new THREE.Mesh(new THREE.BoxGeometry(len - 0.3, 0.3, 0.1), padMat); low.position.set(mx, 0.15, mz); low.rotation.y = ry; scene.add(low);
+    // a gate in the slanted far sides: two inner posts and a bar over them
+    if (Math.abs(mx) > 2 && mz < -2) { for (const q of [-0.62, 0.62]) post(mx + ux*q, mz + uz*q, padMat, 0.085); const bar = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.14, 0.16), accMat); bar.position.set(mx, 1.3, mz); bar.rotation.y = ry; scene.add(bar); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
-  const fence = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: wireTex, transparent: true, side: THREE.DoubleSide, depthWrite: false })); fence.renderOrder = -1; scene.add(fence);
-  for (let k = 0; k < 8; k++) { const a = octAt(k); if (a[1] > 0.5) continue; const post = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, FH + 0.12, 12), k % 2 ? padMat : accMat); post.position.set(a[0], (FH + 0.12)/2, a[1]); post.castShadow = true; scene.add(post); } }
+  const fence = new THREE.Mesh(g, wireMat); fence.renderOrder = -1; scene.add(fence);
+  for (let k = 0; k < 8; k++) { const a = octAt(k); if (a[1] > 0.5) continue; post(a[0], a[1], k % 2 ? padMat : accMat, 0.21); } }
+// around the cage: the judges' tables with their screens, people seated at them, two cameramen on the apron, steps up to the gates
+{ const dark = new THREE.MeshStandardMaterial({ color: 0x0c0d11, roughness: 0.9 }), scr = new THREE.MeshBasicMaterial({ color: 0x9fd0ff }), cloth = new THREE.MeshStandardMaterial({ color: 0x14161c, roughness: 0.95 });
+  const person = (px, py, pz, h) => { const b = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, h, 4, 8), dark); b.position.set(px, py + h/2 + 0.2, pz); scene.add(b); const hd = new THREE.Mesh(new THREE.SphereGeometry(0.115, 10, 8), dark); hd.position.set(px, py + h + 0.52, pz); scene.add(hd); };
+  for (const tx of [-5.2, 0, 5.2]) { const tz = -OCT - 1.9 + Math.abs(tx)*0.33, table = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.75, 0.8), cloth); table.position.set(tx, -0.52, tz); scene.add(table);
+    for (const q of [-1.1, 0, 1.1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.3, 0.04), scr); m.position.set(tx + q, 0.02, tz + 0.1); m.rotation.x = -0.25; scene.add(m); person(tx + q, -0.9, tz - 0.6, 0.62); } }
+  for (const sx of [-1, 1]) { const cx = sx*5.6, cz = -OCT + 1.05; person(cx, 0, cz - 2.1, 0.95); const cam3 = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.22, 0.5), dark); cam3.position.set(cx - sx*0.1, 1.5, cz - 1.82); cam3.rotation.y = sx*0.5; scene.add(cam3);
+    for (let st = 0; st < 3; st++) { const step = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.3, 0.5), padMat); step.position.set(sx*(OCT*0.66 + 1.0 + st*0.34), -0.15 - st*0.3, -OCT*0.66 - 1.0 - st*0.34); step.rotation.y = sx*Math.PI/4; scene.add(step); } } }
+// a ribbon of light along the foot of the stands, its words running
+const ledTex = (() => { const c = document.createElement('canvas'); c.width = 1024; c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#05060a'; x.fillRect(0, 0, 1024, 64); x.font = '900 40px system-ui, sans-serif'; x.textBaseline = 'middle'; x.textAlign = 'center';
+  ['МАХАЧ', '★', 'БОЙ ВЕЧЕРА', '★'].forEach((w, k) => { x.fillStyle = k % 2 ? '#ffcf3f' : '#ffffff'; x.fillText(w, 150 + k*250, 34); }); const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; })();
+{ const mk = (w, px, pz, ry) => { const t = ledTex; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 1.1), new THREE.MeshBasicMaterial({ map: t, fog: false, color: 0xbfc4d0 })); m.geometry.attributes.uv.array.forEach((v, i, a) => { if (i % 2 === 0) a[i] = v*w/14; }); m.position.set(px, 0.35, pz); m.rotation.y = ry; scene.add(m); }; mk(60, 0, -15.2, 0); mk(40, -29.5, -6, 1.05); mk(40, 29.5, -6, -1.05); }
 // the stands: rows of heads and shoulders, painted once and laid on three slopes around the far side
 const crowdTex = (() => { const c = document.createElement('canvas'); c.width = 512; c.height = 256; const x = c.getContext('2d'); x.fillStyle = '#06070a'; x.fillRect(0, 0, 512, 256);
   for (let r = 0; r < 16; r++) for (let q = 0; q < 46; q++) { const px = q*11.2 + (r % 2)*5.6 + Math.random()*3, py = r*16 + 5, sk = 70 + Math.random()*80, h = Math.random()*360; x.fillStyle = 'hsl(' + h + ',' + (10 + Math.random()*30) + '%,' + (10 + Math.random()*16) + '%)'; x.fillRect(px - 4.5, py + 3, 9, 12); x.fillStyle = 'rgb(' + sk + ',' + (sk*0.8) + ',' + (sk*0.68) + ')'; x.beginPath(); x.arc(px, py, 3.1, 0, 7); x.fill(); }
@@ -160,11 +184,11 @@ const coneMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true
 const FLASH = { n: 16, life: new Float32Array(16), geo: new THREE.BufferGeometry(), hype: 0 }; FLASH.geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(16*3).fill(-999), 3));
 { const p = new THREE.Points(FLASH.geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.75, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); p.frustumCulled = false; scene.add(p); }
 // the hall answers what happens in the cage: a blow that lands lifts it for a moment (cameras, and the noise of the crowd)
-function hall(dt) { FLASH.hype = Math.max(0, FLASH.hype - dt*0.55); const a = FLASH.geo.attributes.position;
+function hall(dt) { ledTex.offset.x = (ledTex.offset.x + dt*0.035) % 1; FLASH.hype = Math.max(0, FLASH.hype - dt*0.55); const a = FLASH.geo.attributes.position;
   for (let i = 0; i < FLASH.n; i++) { if (FLASH.life[i] > 0) { FLASH.life[i] -= dt; if (FLASH.life[i] <= 0) a.setY(i, -999); } else if (Math.random() < dt*(0.25 + FLASH.hype*2.2)) { const side = Math.random(), up = Math.random()*9; FLASH.life[i] = 0.07; if (side < 0.6) a.setXYZ(i, (Math.random() - 0.5)*56, 1.5 + up*0.75, -16.5 - up*0.66); else { const sg = side < 0.8 ? -1 : 1, al = (Math.random() - 0.5)*36; a.setXYZ(i, sg*(27 + up*0.55) - sg*al*0.5*0, 1.5 + up*0.75, -8 + al*0.5); } } }
   a.needsUpdate = true; if (CROWD && AC) { const live = MODE === 'solo' || MODE === 'net', h = Math.min(1.4, FLASH.hype); CROWD.g.gain.setTargetAtTime(live ? 0.07 + 0.3*h : 0.02, AC.currentTime, 0.18); CROWD.f.frequency.setTargetAtTime(520 + 520*h, AC.currentTime, 0.25); } }
 // three evenings in the same hall: the colour of the corner pads and of the light
-const ARENAS = [{ acc: 0x2a6fd6, key: 0xfff4e6, rim: 0x7fa8ff, air: 0xaab8d8, mat: 0x9aa0ac, hall: 0x424857, sky: ['#020308', '#070a14', '#0c1020'] }, { acc: 0xd6a22a, key: 0xfff0d8, rim: 0xffc070, air: 0xd8c8a8, mat: 0xa39c8e, hall: 0x4a443a, sky: ['#040302', '#0e0a06', '#16100a'] }, { acc: 0xc8322a, key: 0xffece6, rim: 0xff7a6a, air: 0xd8b0aa, mat: 0xa39896, hall: 0x4a3c3e, sky: ['#060203', '#12070a', '#1a0a0e'] }];
+const ARENAS = [{ acc: 0x2a6fd6, key: 0xfff4e6, rim: 0x7fa8ff, air: 0xaab8d8, mat: 0x9aa0ac, hall: 0x6a7184, sky: ['#020308', '#070a14', '#0c1020'] }, { acc: 0xd6a22a, key: 0xfff0d8, rim: 0xffc070, air: 0xd8c8a8, mat: 0xa39c8e, hall: 0x766c5c, sky: ['#040302', '#0e0a06', '#16100a'] }, { acc: 0xc8322a, key: 0xffece6, rim: 0xff7a6a, air: 0xd8b0aa, mat: 0xa39896, hall: 0x766064, sky: ['#060203', '#12070a', '#1a0a0e'] }];
 let ARENA = null;
 function setArena(a) { if (ARENA === a) return; ARENA = a; const c = document.createElement('canvas'); c.width = 4; c.height = 256; const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, a.sky[0]); gr.addColorStop(0.6, a.sky[1]); gr.addColorStop(1, a.sky[2]); x.fillStyle = gr; x.fillRect(0, 0, 4, 256);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; if (scene.background) scene.background.dispose(); scene.background = t; scene.fog = new THREE.Fog(new THREE.Color(a.sky[1]), 26, 85);
