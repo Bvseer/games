@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.19';
+import * as F from './sim.js?v=0.20';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.19';
-import * as MD from './models.js?v=0.19';
+import { sculpt, figure, bend, R } from './body.js?v=0.20';
+import * as MD from './models.js?v=0.20';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -399,11 +399,12 @@ function soloFrame(dt) { const S = SOLO.S; if (SLOWT > 0) SLOWT -= dt; SOLO.acc 
   VIEW.b = S; VIEW.k = SOLO.acc/F.TICK_MS;
   if (S.ph === F.PH_END && !SOLO.done) { SOLO.done = true; const won = S.won === 0; if (won) store.set('mh_stage', String(SOLO.stage >= 4 ? 0 : SOLO.stage + 1));
     setTimeout(() => result(won, won ? (SOLO.stage >= 4 ? 'Башня пройдена! Все пятеро побеждены.' : 'Этаж ' + (SOLO.stage + 1) + ' из 5 пройден.') : 'Этаж ' + (SOLO.stage + 1) + ' из 5. Попробуй ещё раз.', won ? (SOLO.stage >= 4 ? 'Сначала' : 'Дальше') : 'Ещё раз', soloStart), 900); } }
-// A rematch straight from the result. Against a bot: the same opponent again, won or lost. Against a person: this one
+// A rematch straight from the result. Against a bot: the same opponent again after a win (after a loss the main button
+// already says "once more", so a second one would only repeat it). Against a person: this one
 // is ready at once, and the fight starts as soon as the other presses it too (or "ready" in the room).
 let REMATCH = null;
 $('resRe').onclick = () => { if (REMATCH) REMATCH(); };
-function result(won, sub, go, act) { REMATCH = MODE === 'solo' ? () => soloStart(true) : NET.ws && NET.seat >= 0 ? () => { netSend({ t: 'ready', v: true }); roomDraw(); show('room'); $('roomNote').textContent = 'Ждём, пока соперник согласится на реванш.'; } : null; $('resRe').style.display = REMATCH ? '' : 'none'; $('resRe').textContent = 'Реванш'; $('resT').textContent = won ? 'ПОБЕДА' : 'ПОРАЖЕНИЕ'; $('resS').textContent = sub; $('resGo').textContent = go; $('resGo').onclick = act; show('res'); if (won) SND.bell(3); else boom(90, 40, 0.6, 0.7); }
+function result(won, sub, go, act) { REMATCH = MODE === 'solo' ? (won ? () => soloStart(true) : null) : NET.ws && NET.seat >= 0 ? () => { netSend({ t: 'ready', v: true }); roomDraw(); show('room'); $('roomNote').textContent = 'Ждём, пока соперник согласится на реванш.'; } : null; $('resRe').style.display = REMATCH ? '' : 'none'; $('resRe').textContent = 'Реванш'; $('resT').textContent = won ? 'ПОБЕДА' : 'ПОРАЖЕНИЕ'; $('resS').textContent = sub; $('resGo').textContent = go; $('resGo').onclick = act; show('res'); if (won) SND.bell(3); else boom(90, 40, 0.6, 0.7); }
 $('goSolo').onclick = soloStart; $('resMenu').onclick = () => { netBye(); MODE = 'menu'; show('menu'); };
 
 // ---- a fight against a person ------------------------------------------------------
