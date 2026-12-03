@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.51';
+import * as F from './sim.js?v=0.52';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.51';
-import * as MD from './models.js?v=0.51';
+import { sculpt, figure, bend, R } from './body.js?v=0.52';
+import * as MD from './models.js?v=0.52';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -136,7 +136,7 @@ const matTex = (() => { const c = document.createElement('canvas'); c.width = c.
   ring(500, 34, '#101115'); ring(452, 4, 'rgba(20,22,28,.6)'); x.strokeStyle = 'rgba(20,22,28,.55)'; x.lineWidth = 6; x.beginPath(); x.arc(512, 512, 150, 0, 7); x.stroke();
   x.fillStyle = 'rgba(20,22,28,.66)'; x.font = '900 86px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('MAYDON', 512, 518);
   // partners' marks around the centre, each facing its own side of the cage: the other games of the same bot, nobody else's names
-  const marks = ['POYGA', 'ГЛУБИНА', 'ЗАЛП', 'ILONCHA', 'POYGA', 'ГЛУБИНА', 'ЗАЛП', 'ILONCHA']; x.font = '800 34px system-ui, sans-serif';
+  const marks = ['POYGA', 'ГЛУБИНА', 'SIYOH', 'ILONCHA', 'POYGA', 'ГЛУБИНА', "KO'PRIK", 'ILONCHA']; x.font = '800 34px system-ui, sans-serif';
   marks.forEach((w, k) => { const a = k*45*Math.PI/180; x.save(); x.translate(512 + 330*Math.cos(a), 512 + 330*Math.sin(a)); x.rotate(a + Math.PI/2); x.fillStyle = k % 2 ? 'rgba(20,22,28,.5)' : 'rgba(150,30,24,.55)'; x.fillText(w, 0, 0); x.restore(); });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })();
 const floorMat = new THREE.MeshStandardMaterial({ map: matTex, roughness: 0.62, metalness: 0 }), floor = new THREE.Mesh(new THREE.CircleGeometry(OCT, 8, 22.5*Math.PI/180), floorMat); floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);

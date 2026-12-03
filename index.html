@@ -104,7 +104,7 @@
   <div class="foot" id="foot"></div>
 </main>
 <script type="module">
-import { GAMES, linkOf } from './games.js?v=5';
+import { GAMES, linkOf } from './games.js?v=6';
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null, Q = new URLSearchParams(location.search);
 // A link to the bot can name a game: "glubina", or "glubina-<something for the game itself>". Then the list is skipped.
 const sp = (TG && TG.initDataUnsafe && TG.initDataUnsafe.start_param) || Q.get('tgWebAppStartParam') || Q.get('g') || '', cut = sp.indexOf('-'), slug = cut < 0 ? sp : sp.slice(0, cut), rest = cut < 0 ? '' : sp.slice(cut + 1);
