@@ -6,7 +6,7 @@
 import * as THREE from '../glubina/lib/three.module.js';
 import { GLTFLoader } from './lib/loaders/GLTFLoader.js';
 import { clone as cloneRig } from './lib/utils/SkeletonUtils.js';
-import * as F from './sim.js?v=0.45';
+import * as F from './sim.js?v=0.46';
 
 export const M = { ready: false, failed: false };
 const BASE = {}, HAIR = {}, CLIPS = { male: {}, female: {} }; let HEAD = null, FIST = null;
@@ -26,16 +26,26 @@ const LOOKS = [
 const NZ = 6;
 function dress(mat, look) {
   const za = [], zb = [], zc = []; for (let i = 0; i < NZ; i++) { const z = look.zones[i]; za.push(z ? new THREE.Vector4(z[0], z[1], z[2], z[3]) : new THREE.Vector4(9, 9, 9, 9)); const c = new THREE.Color(z ? z[4] : 0); zb.push(new THREE.Vector4(c.r, c.g, c.b, z ? z[5] : 1)); zc.push(z && z[6] != null ? z[6] : -9); }
-  mat.color.set(look.skin); mat.onBeforeCompile = (sh) => { sh.uniforms.uZa = { value: za }; sh.uniforms.uZb = { value: zb }; sh.uniforms.uZc = { value: zc };
+  // (uHurt — how beaten the head, the body and the legs are, uSweat — how wet the skin: both set as the fight goes, see pose)
+  const U = mat.userData.u = { hurt: { value: new THREE.Vector3() }, sweat: { value: 0 } };
+  mat.color.set(look.skin); mat.onBeforeCompile = (sh) => { sh.uniforms.uZa = { value: za }; sh.uniforms.uZb = { value: zb }; sh.uniforms.uZc = { value: zc }; sh.uniforms.uHurt = U.hurt; sh.uniforms.uSweat = U.sweat;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', 'varying vec3 vRest;\n#include <common>').replace('#include <begin_vertex>', '#include <begin_vertex>\n vRest = position;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `varying vec3 vRest; uniform vec4 uZa[${NZ}]; uniform vec4 uZb[${NZ}]; uniform float uZc[${NZ}]; float clothR = -1.;\n#include <common>`)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `varying vec3 vRest; uniform vec4 uZa[${NZ}]; uniform vec4 uZb[${NZ}]; uniform float uZc[${NZ}]; uniform vec3 uHurt; uniform float uSweat; float clothR = -1.;
+ float h31(vec3 p) { p = fract(p*.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y)*p.z); }
+ float vn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return mix(mix(mix(h31(i), h31(i + vec3(1, 0, 0)), f.x), mix(h31(i + vec3(0, 1, 0)), h31(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(h31(i + vec3(0, 0, 1)), h31(i + vec3(1, 0, 1)), f.x), mix(h31(i + vec3(0, 1, 1)), h31(i + vec3(1, 1, 1)), f.x), f.y), f.z); }\n#include <common>`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         { diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11))), .22);
           float ax = abs(vRest.x), e = .006, shade = dot(diffuseColor.rgb, vec3(.33))*1.1 + .25;
           for (int i = 0; i < ${NZ}; i++) { vec4 a = uZa[i]; float w = smoothstep(a.x - e, a.x + e, vRest.y)*(1. - smoothstep(a.y - e, a.y + e, vRest.y))*smoothstep(a.z - e, a.z + e, ax)*(1. - smoothstep(a.w - e, a.w + e, ax))*smoothstep(uZc[i] - e, uZc[i] + e, vRest.z);
-            diffuseColor.rgb = mix(diffuseColor.rgb, uZb[i].rgb*shade, w); clothR = mix(clothR, uZb[i].a, w); } }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n if (clothR >= 0.) roughnessFactor = clothR; else roughnessFactor = roughnessFactor*.8 + .08;'); };
-  mat.customProgramCacheKey = () => 'dress3-' + NZ; mat.side = THREE.FrontSide; mat.needsUpdate = true;
+            diffuseColor.rgb = mix(diffuseColor.rgb, uZb[i].rgb*shade, w); clothR = mix(clothR, uZb[i].a, w); }
+          // what the fight leaves on the skin: reddened patches where the blows landed, darkening into bruises on the face
+          if (clothR < 0.) { float blot = smoothstep(.38, .7, vn(vRest*13. + 4.)), fine = vn(vRest*41.);
+            float head = uHurt.x*smoothstep(1.5, 1.57, vRest.y)*smoothstep(-.02, .05, vRest.z), body = uHurt.y*smoothstep(1.06, 1.12, vRest.y)*(1. - smoothstep(1.4, 1.47, vRest.y))*(1. - smoothstep(.2, .27, ax)), legs = uHurt.z*smoothstep(.3, .36, vRest.y)*(1. - smoothstep(.6, .66, vRest.y));
+            float red = clamp((head + body + legs)*(.35 + .65*blot)*(.7 + .3*fine), 0., 1.);
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*vec3(1.08, .52, .5), red*.75);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .07, .13), smoothstep(.55, 1., head)*smoothstep(.6, .85, vn(vRest*19. + 9.))*.55); } }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n if (clothR >= 0.) roughnessFactor = clothR; else { roughnessFactor = roughnessFactor*.8 + .08; roughnessFactor = mix(roughnessFactor, .16, uSweat*(.3 + .7*smoothstep(.5, .8, vn(vRest*85.)))); }'); };
+  mat.customProgramCacheKey = () => 'dress4-' + NZ; mat.side = THREE.FrontSide; mat.needsUpdate = true;
 }
 
 export async function load(path) {
@@ -262,6 +272,11 @@ export function pose(fig, f, x, y, tt, dt, time, idx) {
   // the winner: turned to the hall, both fists thrown up, one of them punching the air, the head back
   fig.won = (fig.won || 0) + ((f.st === F.WIN ? 1 : 0) - (fig.won || 0))*Math.min(1, dt*5);
   if (fig.won > 0.02) { const pump = Math.sin(time*7.5), wv = fig.won; for (const [sd, sx] of [['l', 1], ['r', -1]]) { const hi = sd === 'r' ? 0.16*pump : 0.04*Math.sin(time*3.1); aim(fig, B['upperarm_' + sd], B['lowerarm_' + sd], armU.set(sx*0.5, 0.82 + hi, 0.08).normalize(), wv); aim(fig, B['lowerarm_' + sd], B['hand_' + sd], armF.set(sx*0.14, 0.98, sd === 'r' ? 0.12 + 0.2*pump : 0.1).normalize(), wv); } B.Head.rotateX(-0.22*wv); B.spine_03.rotateX(-0.1*wv); }
+  // The marks of the fight. Sweat comes with the minutes and with lost breath; where the blows land the skin reddens and stays
+  // red for the round (a new round, when health is whole again, starts clean).
+  { const full = F.CHARS[f.c].hp; if (fig.hpSeen == null || f.hp > fig.hpSeen + 20) { fig.mk = [0, 0, 0]; fig.wet = fig.wet == null ? 0.12 : fig.wet*0.7; } fig.hpSeen = f.hp; const lost = 1 - f.hp/full;
+    fig.mk[0] = Math.max(fig.mk[0], f.hd/100, lost*0.9); fig.mk[1] = Math.max(fig.mk[1], f.bd/70, lost*0.5); fig.mk[2] = Math.max(fig.mk[2], f.lg/80); fig.wet = Math.min(0.65, fig.wet + dt*0.006);
+    const wet = Math.min(1, fig.wet + 0.4*(1 - f.sta/100)); for (const mt of fig.mats) { const u = mt.userData.u; if (u) { u.hurt.value.set(Math.min(1, fig.mk[0]), Math.min(1, fig.mk[1]), Math.min(1, fig.mk[2])); u.sweat.value = wet; } } }
   // 3. the pose shown chases the pose asked for: tighter when a blow lands or is thrown, looser between
   const w = first ? 0 : f.st === F.HIT || f.st === F.FALL ? 55 : f.st === F.ATK ? (f.mv === F.HOOK || f.mv === F.TRIO ? 30 : 38) : f.st === F.BLK || f.st === F.DODGE ? 36 : f.st === F.LIE || f.st === F.KO ? 16 : 22;
   // (the legs and hips, unless they kick or are knocked about, take their time: getting up out of a duck is not as quick as a hand)

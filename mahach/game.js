@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.45';
+import * as F from './sim.js?v=0.46';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.45';
-import * as MD from './models.js?v=0.45';
+import { sculpt, figure, bend, R } from './body.js?v=0.46';
+import * as MD from './models.js?v=0.46';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -111,7 +111,7 @@ const REN = new THREE.WebGLRenderer({ canvas: glc, antialias: true, powerPrefere
 REN.outputColorSpace = THREE.SRGBColorSpace; REN.toneMapping = THREE.ACESFilmicToneMapping; REN.toneMappingExposure = 1.2; REN.shadowMap.enabled = true; REN.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, 1, 0.5, 300), CAM = { x: 0, w: 6 }, PART = [], SHAKE = { t: 0, a: 0 };
 const hemi = new THREE.HemisphereLight(0xbcd0ff, 0x2a1d18, 1), key = new THREE.DirectionalLight(0xffe2c0, 2.8), rim = new THREE.DirectionalLight(0x7fa8ff, 2.2), glow = new THREE.PointLight(0xff8a2a, 0, 7, 1.6);
-key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0006; key.shadow.normalBias = 0.02; { const c = key.shadow.camera; c.left = -6.5; c.right = 6.5; c.top = 5; c.bottom = -1.5; c.near = 1; c.far = 30; }
+key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 3; key.shadow.bias = -0.0006; key.shadow.normalBias = 0.02; { const c = key.shadow.camera; c.left = -6.5; c.right = 6.5; c.top = 5; c.bottom = -1.5; c.near = 1; c.far = 30; }
 scene.add(hemi, key, key.target, rim, rim.target, glow);
 // How sharp the picture is drawn. A phone that cannot keep up gets a softer picture rather than a jerky one (see loop).
 const QUAL = [1.75, 1.35, 1.05, 0.85]; let qual = 0, slowT = 0, seenT = 0;
@@ -139,7 +139,7 @@ const matTex = (() => { const c = document.createElement('canvas'); c.width = c.
   const marks = ['ТУРБО ДРИФТ', 'ГЛУБИНА', 'ЗАЛП', 'НЕОН ЗМЕЙКИ', 'ТУРБО ДРИФТ', 'ГЛУБИНА', 'ЗАЛП', 'НЕОН ЗМЕЙКИ']; x.font = '800 34px system-ui, sans-serif';
   marks.forEach((w, k) => { const a = k*45*Math.PI/180; x.save(); x.translate(512 + 330*Math.cos(a), 512 + 330*Math.sin(a)); x.rotate(a + Math.PI/2); x.fillStyle = k % 2 ? 'rgba(20,22,28,.5)' : 'rgba(150,30,24,.55)'; x.fillText(w, 0, 0); x.restore(); });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })();
-const floorMat = new THREE.MeshStandardMaterial({ map: matTex, roughness: 0.86, metalness: 0 }), floor = new THREE.Mesh(new THREE.CircleGeometry(OCT, 8, 22.5*Math.PI/180), floorMat); floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);
+const floorMat = new THREE.MeshStandardMaterial({ map: matTex, roughness: 0.62, metalness: 0 }), floor = new THREE.Mesh(new THREE.CircleGeometry(OCT, 8, 22.5*Math.PI/180), floorMat); floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);
 const padMat = new THREE.MeshStandardMaterial({ color: 0x16171c, roughness: 0.7 }), accMat = new THREE.MeshStandardMaterial({ color: 0x2a6fd6, roughness: 0.6 }), hallMat = new THREE.MeshStandardMaterial({ color: 0x0b0c10, roughness: 1 });
 { const skirt = new THREE.Mesh(new THREE.CylinderGeometry(OCT + 0.95, OCT + 1.1, 0.9, 8, 1, true, -22.5*Math.PI/180 + Math.PI/2), padMat); skirt.position.y = -0.45; scene.add(skirt);
   const apron = new THREE.Mesh(new THREE.RingGeometry(OCT - 0.02, OCT + 0.95, 8, 1, 22.5*Math.PI/180), padMat); apron.rotation.x = -Math.PI/2; apron.position.y = 0.004; scene.add(apron);
@@ -198,6 +198,17 @@ function setArena(a) { if (ARENA === a) return; ARENA = a; const c = document.cr
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; if (scene.background) scene.background.dispose(); scene.background = t; scene.fog = new THREE.Fog(new THREE.Color(a.sky[1]), 26, 85);
   accMat.color.set(a.acc); key.color.set(a.key); rim.color.set(a.rim); hemi.color.set(a.air); floorMat.color.set(a.mat); crowdMat.color.set(a.hall); coneMat.color.set(a.key); }
 setArena(ARENAS[0]);
+// What the hall gives back as light: a dark room with a ring of bright lamps overhead and a pale floor below. Skin, canvas
+// and pads take their shine from it, so wet skin glistens under the lamps and nothing looks like plastic in a void.
+{ const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, '#0a0c12'); gr.addColorStop(0.45, '#12151d'); gr.addColorStop(0.62, '#3a3d44'); gr.addColorStop(1, '#8b8d92'); x.fillStyle = gr; x.fillRect(0, 0, 256, 128);
+  for (let k = 0; k < 8; k++) { const px = (k + 0.5)*32, g2 = x.createRadialGradient(px, 16, 1, px, 16, 15); g2.addColorStop(0, 'rgba(255,250,240,1)'); g2.addColorStop(0.4, 'rgba(255,240,220,.6)'); g2.addColorStop(1, 'rgba(255,240,220,0)'); x.fillStyle = g2; x.fillRect(px - 16, 0, 32, 34); }
+  const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; const pm = new THREE.PMREMGenerator(REN); scene.environment = pm.fromEquirectangular(t).texture; scene.environmentIntensity = 0.55; t.dispose(); pm.dispose(); }
+// A soft dark patch under each foot: it ties a fighter to the canvas where the cast shadow is too thin or switched off.
+const SOLE = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(0.5, 'rgba(0,0,0,.25)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c), mat = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }), out = []; for (let n = 0; n < 4; n++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.34), mat); m.rotation.x = -Math.PI/2; m.position.y = 0.006; m.renderOrder = 1; m.visible = false; scene.add(m); out.push(m); } return out; })(), soleV = new THREE.Vector3();
+// dust hanging in the light of the lamps
+const DUST = (() => { const n = 90, p = new Float32Array(n*3); for (let i = 0; i < n; i++) { p[i*3] = (Math.random() - 0.5)*14; p[i*3 + 1] = 0.4 + Math.random()*5; p[i*3 + 2] = (Math.random() - 0.5)*9 - 1; } const g3 = new THREE.BufferGeometry(); g3.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  const pts = new THREE.Points(g3, new THREE.PointsMaterial({ color: 0xfff2dc, size: 0.035, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false })); pts.frustumCulled = false; scene.add(pts); return pts; })();
 // the two fighters on the stage; each is rebuilt only when another character takes the place
 const FIG = [null, null], iceMat = new THREE.MeshStandardMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.5, roughness: 0.15, metalness: 0.1, flatShading: true }), iceG = new THREE.IcosahedronGeometry(1, 1);
 // (real models once they have loaded; until then, and if they never do, the bodies sculpted here)
@@ -298,6 +309,8 @@ function events(S) {
     if (MODE !== 'menu') SND.swing(F.MOVES[f.mv].kind === 'k' || f.mv === F.HOOK || f.mv === F.TAKE); }
   for (const e of S.ev) { const key = S.tick*64 + e[0]*4 + e[3]; if (SEEN.has(key)) continue; SEEN.add(key); if (SEEN.size > 600) SEEN.clear();
     const at = toScreen(e[1], e[2]), x = at[0], y = at[1], mine = e[3] === VIEW.me; if ((e[0] === 1 || e[0] === 3) && FIG[1 - e[3]]) FIG[1 - e[3]].flash = e[0] === 3 ? 1 : 0.6;
+    // (a blow to the head knocks the sweat off it)
+    if ((e[0] === 1 || e[0] === 3) && e[2] > 1.25) spark(x, y, 'rgba(225,240,255,.9)', e[0] === 3 ? 16 : 8, 380);
     if (e[0] === 1 || e[0] === 3) { spark(x, y, e[0] === 3 ? '#ffcf3f' : '#ffffff', e[0] === 3 ? 26 : 12, e[0] === 3 ? 520 : 340); SND.hit(e[2], e[0] === 3, e[5]); FLASH.hype += e[0] === 3 || e[5] ? 0.7 : 0.3; SHAKE.t = e[0] === 3 ? 0.28 : 0.12; SHAKE.a = e[0] === 3 ? 10 : 4; haptic(mine ? 'light' : 'heavy'); if (e[5]) { combo = { t: 1.5, text: e[5] === 3 ? 'ИДЕАЛЬНАЯ КОНТРАТАКА!' : e[5] === 2 ? 'КОНТРАТАКА!' : 'КОНТРУДАР!', who: e[3] }; spark(x, y, '#ff7a1a', 16, 420); } else if (e[4] >= 2) combo = { t: 1.4, text: e[4] + ' подряд!', who: e[3] }; }
     else if (e[0] === 2) { spark(x, y, '#7fd0ff', 8, 260); SND.block(); }
     else if (e[0] === 4) { spark(x, y, '#bfeaff', 22, 300); SND.ice(); }
@@ -335,7 +348,8 @@ function draw(dt, time) {
     const f = S.f[i], d = DRAWN[i], look = LOOK[f.c], fig = stand(i, f.c);
     // how far into its state the fighter is, between the two ticks (it stands still while a blow that landed holds both for a moment)
     const fa = A.f[i], tt = fa.st === f.st && fa.mv === f.mv && f.t >= fa.t ? fa.t + (f.t - fa.t)*k : f.t*k;
-    if (fig.real) { MD.pose(fig, f, xs[i], ys[i], tt, dt, time, i); fig.ice.visible = f.st === F.ICE; continue; }
+    if (fig.real) { MD.pose(fig, f, xs[i], ys[i], tt, dt, time, i); fig.ice.visible = f.st === F.ICE;
+      for (let n = 0; n < 2; n++) { const sm = SOLE[i*2 + n], b = fig.bones[n ? 'foot_r' : 'foot_l']; b.getWorldPosition(soleV); sm.visible = fig.root.visible; sm.position.x = soleV.x; sm.position.z = soleV.z; sm.material.opacity = 1; sm.scale.setScalar(Math.max(0.3, 1 - soleV.y*1.6)); } continue; }
     const want = poseOf(f, time), quick = f.st === F.ATK || f.st === F.HIT || f.st === F.BLK, rate = Math.min(1, dt*(quick ? 38 : 16)); if (f.st !== F.ICE) for (let n = 0; n < 10; n++) d.p[n] += (want[n] - d.p[n])*rate;
     const loose = f.st === F.IDLE || f.st === F.WIN || f.st === F.JUMP || f.st === F.DIZZY, sway = f.st === F.DIZZY ? Math.sin(time*4)*9 : f.st === F.IDLE && !f.cr ? Math.sin(time*2.2 + i*2)*1.2 : 0; d.turn += ((loose ? -24 : f.st === F.BLK ? -12 : 0) - d.turn)*Math.min(1, dt*10);
     const b = bones(d.p, sway); fig.root.visible = !f.gone && !(f.inv > 0 && f.st !== F.LIE && Math.floor(time*20) % 2 === 0); fig.root.position.set(xs[i], (-b.low*look.size + ys[i])*0.985, i ? -0.08 : 0.08); fig.root.scale.set(look.size*f.f, look.size, look.size);
@@ -343,8 +357,11 @@ function draw(dt, time) {
     fig.flash = Math.max(0, fig.flash - dt*5); fig.mat.emissive.setScalar(fig.flash*0.55); fig.ice.visible = f.st === F.ICE; }
   // what was thrown lights up whoever it flies past
   glow.intensity = 0; for (const p of S.pr) { const q = A.pr.find((v) => v.id === p.id), px = q ? lerp(q.x, p.x, k) : p.x, py = p.k === 1 ? 0.25 : p.k === 2 ? 1.3 : 0.95; glow.position.set(px, py, 0.5); glow.color.set(p.k === 1 ? 0xffcf3f : p.k === 2 ? 0xff7a1a : 0xbfe8ff); glow.intensity = 14; }
+  { const a = DUST.geometry.attributes.position; for (let n = 0; n < a.count; n++) { let y = a.getY(n) + dt*0.05, x = a.getX(n) + dt*0.03*Math.sin(time*0.4 + n); if (y > 5.6) y = 0.4; a.setXY(n, x, y); } a.needsUpdate = true; }
   if (window.__mh && window.__mh.look) window.__mh.look(cam);
   REN.render(scene, cam);
+  // the edges of the picture fall off into the dark, as through a lens
+  { if (!draw.vg || draw.vgW !== W || draw.vgH !== VH) { draw.vgW = W; draw.vgH = VH; const gr = g.createRadialGradient(W/2, VH*0.5, Math.min(W, VH)*0.45, W/2, VH*0.5, Math.hypot(W, VH)*0.62); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.5)'); draw.vg = gr; } g.fillStyle = draw.vg; g.fillRect(0, 0, W, VH); }
   g.save(); g.beginPath(); g.rect(0, 0, W, VH); g.clip();
   for (const p of S.pr) { const q = A.pr.find((v) => v.id === p.id), px = q ? lerp(q.x, p.x, k) : p.x, at = toScreen(px, p.k === 1 ? 0.05 : p.k === 2 ? 1.3 : 0.95), x = at[0], y = at[1], u = Math.abs(toScreen(px + 1, 0)[0] - toScreen(px, 0)[0]);
     if (p.k === 1) { g.strokeStyle = '#ffcf3f'; g.lineWidth = 5; g.lineCap = 'round'; for (let n = 0; n < 3; n++) { g.globalAlpha = 1 - n*0.3; g.beginPath(); g.arc(x - p.d*n*u*0.22, y, u*(0.42 - n*0.08), Math.PI, Math.PI*2); g.stroke(); } g.globalAlpha = 1; }
@@ -524,7 +541,7 @@ let lastT = performance.now();
 let fakeT = 0;
 function loop(now) { requestAnimationFrame(loop); if (window.__mh && window.__mh.manual) return; const dt = Math.min(0.1, (now - lastT)/1000); lastT = now;
   // smoothness first: if frames keep taking longer than a forty-fifth of a second, draw fewer pixels (and at the last step, no shadows)
-  if (dt < 0.1 && MD.M.ready && (seenT += dt) > 3) { slowT = dt > 0.022 ? slowT + dt : Math.max(0, slowT - dt*2); if (slowT > 1.2 && qual < QUAL.length - 1) { qual++; slowT = 0; seenT = 1.5; if (qual === QUAL.length - 1) key.castShadow = false; resize(); } }
+  if (dt < 0.1 && MD.M.ready && (seenT += dt) > 3) { slowT = dt > 0.022 ? slowT + dt : Math.max(0, slowT - dt*2); if (slowT > 1.2 && qual < QUAL.length - 1) { qual++; slowT = 0; seenT = 1.5; if (qual === 1 && key.shadow.map) { key.shadow.mapSize.set(1024, 1024); key.shadow.map.dispose(); key.shadow.map = null; } if (qual === QUAL.length - 1) key.castShadow = false; resize(); } }
   orient(); if (MODE === 'solo') { if (!TURN) soloFrame(dt); } else if (MODE === 'net') netFrame(); else if (MODE !== 'hold') demoFrame(dt);
   hall(dt); draw(dt, now/1000); }
 requestAnimationFrame(loop);
