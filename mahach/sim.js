@@ -2,7 +2,7 @@
 // for a fight against a bot, and in the page during an online fight to show the present before the server confirms it.
 // Nothing here knows about drawing, sockets or time: a fight is a state and step(state, input of one, input of the other).
 // Everything is counted in ticks, thirty to a second, and only with plain arithmetic, so every device gets the same result.
-export const VERSION = '0.48';
+export const VERSION = '0.49';
 export const TPS = 30, TICK_MS = 1000/TPS, DT = 1/TPS, HALF = 7, MAXD = 6.2, ROUND_T = 90*TPS, WINS = 2;
 // breath: every blow spends it, it comes back while one is not swinging; WHIFF — how much longer a blow that met nothing takes to recover
 export const STA = 100, WHIFF = 4, TIRED = 25, CHARGE = 15, SPRING = 8;   // (SPRING: a hold shorter than this — an ordinary tap — winds up nothing)
@@ -18,7 +18,7 @@ const HANDS = P | P2, LEGS = K | K2, ATKS = HANDS | LEGS;
 // pun/kik/thr — what their school adds to the hands, the legs, the throw; ctrb — to blows at the right moment.
 export const CHARS = [
   { id: 'grom', name: 'Polvon', style: 'Борец', spd: 2.1, hp: 215, arm: 0.88, pow: 1, gas: 0.8, pun: 1, kik: 1, thr: 1.4, ctrb: 1, about: 'Борец. Крепче всех держит удар и больнее бросает (БЛОК + рука), но медленный и быстро выдыхается.' },
-  { id: 'iskra', name: 'Uchqun', style: 'Кикбоксер', spd: 3.15, hp: 200, arm: 1.02, pow: 0.98, gas: 1.3, pun: 0.95, kik: 1.15, thr: 1, ctrb: 1, about: 'Кикбоксер. Самая быстрая и выносливая, ногами бьёт сильнее, но удар держит хуже всех.' },
+  { id: 'iskra', name: 'Barchin', style: 'Кикбоксер', spd: 3.15, hp: 200, arm: 1.02, pow: 0.98, gas: 1.3, pun: 0.95, kik: 1.15, thr: 1, ctrb: 1, about: 'Кикбоксер. Самая быстрая и выносливая, ногами бьёт сильнее, но удар держит хуже всех.' },
   { id: 'moroz', name: 'Ayoz', style: 'Боксёр', spd: 2.4, hp: 200, arm: 1, pow: 1.22, gas: 0.95, pun: 1.1, kik: 0.9, thr: 1, ctrb: 1, about: 'Боксёр. Бьёт сильнее всех, особенно руками, и быстро «трясёт» голову; в остальном средний.' },
   { id: 'ten', name: 'Soya', style: 'Контрудар', spd: 2.75, hp: 195, arm: 1.05, pow: 0.97, gas: 1.12, pun: 1, kik: 1, thr: 1, ctrb: 1.35, about: 'Мастер контрудара: быстрый, удар «в момент» и ответ после уклона у него больнее всех; удар держит чуть хуже среднего.' },
 ];
