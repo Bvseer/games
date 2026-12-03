@@ -3,7 +3,8 @@
 // a grid, a test of it is a state and advance(state, seconds). The same file runs in the page and in the tests that prove
 // every crossing can be bridged within its budget.
 // Lengths are in cells of the grid, y grows upward, time in seconds. The left bank ends at (0, 0), the right one at (gap, rise).
-export const VERSION = '0.1';
+import { CROSSINGS } from './levels.js?v=0.2';
+export const VERSION = '0.2';
 export const G = 6, H = 1/960, WHEEL = 0.25, SPEED = 1.5;
 // What a bridge is made of. cost and mass — per cell of length; ea — stiffness; str — the force it breaks at;
 // max — the longest piece; road — the train rides on it; rope — holds only when pulled.
@@ -13,21 +14,13 @@ export const MATS = {
   s: { name: 'Сталь', cost: 340, mass: 3.5, ea: 130000, str: 1250, max: 2.9 },
   c: { name: 'Трос', cost: 110, mass: 0.4, ea: 50000, str: 800, max: 5.2, rope: true },
 };
-// A crossing: gap — how wide; rise — how much higher the far bank is; cars — the length of the train; anchors — rock and piers
-// that hold fast besides the two banks; mats — what may be built with; area — the building site [x0, y0, x1, y1];
-// budget — what may be spent; par — what a plain sound bridge costs (the tests build it): spend less for more stars.
-export const LEVELS = [
-  { name: 'Ручей', gap: 4, cars: 2, anchors: [[0, -2], [4, -2]], mats: 'rw', area: [0, -3, 4, 2], par: 1860, budget: 2300 },
-  { name: 'Овраг', gap: 6, cars: 2, anchors: [[0, -2], [6, -2]], mats: 'rw', area: [0, -3, 6, 2], par: 2920, budget: 3600 },
-  { name: 'Каньон', gap: 8, cars: 2, anchors: [[0, -3], [8, -3]], mats: 'rw', area: [0, -4, 8, 2], par: 4860, budget: 5900 },
-  { name: 'Опора', gap: 12, cars: 2, anchors: [[6, -2]], mats: 'rws', area: [0, -3, 12, 2], par: 8100, budget: 9800 },
-  { name: 'Подъём', gap: 6, rise: 1, cars: 2, anchors: [[0, -2], [6, -1]], mats: 'rws', area: [0, -3, 6, 3], par: 3470, budget: 4200 },
-  { name: 'Ванты', gap: 8, cars: 2, anchors: [[0, 3], [8, 3]], mats: 'rwsc', area: [0, -3, 8, 4], par: 3660, budget: 4400 },
-  { name: 'Тяжёлый состав', gap: 8, cars: 4, anchors: [[0, -3], [8, -3]], mats: 'rwsc', area: [0, -4, 8, 2], par: 9880, budget: 11900 },
-  { name: 'Большая вода', gap: 12, cars: 3, anchors: [[4, -3], [8, -3]], mats: 'rwsc', area: [0, -4, 12, 2], par: 8140, budget: 9800 },
-];
-// how well it was done: one star for getting the train across, two for doing it at par, three for well under
-export const stars = (L, spent) => spent <= L.par*0.9 ? 3 : spent <= L.par*1.02 ? 2 : 1;
+// A crossing: gap — how wide; rise — how much higher (or lower) the far bank is; cars — the length of the train; anchors — rock,
+// piers and pylons that hold fast besides the two banks; flood — the water stands high, nothing can be built under the deck;
+// mats — what may be built with; area — the building site [x0, y0, x1, y1]; budget — what may be spent; par — what a plain
+// sound bridge costs (the tests build it). They stand in order of that cost: each is dearer to cross than the one before.
+export const LEVELS = CROSSINGS;
+// how well it was done: one mark for getting the train across, two for coming near the plain sound bridge, three for matching it
+export const stars = (L, spent) => spent <= L.par ? 3 : spent <= L.par*1.1 ? 2 : 1;
 export const len = (b) => Math.hypot(b.b[0] - b.a[0], b.b[1] - b.a[1]);
 export const price = (b) => Math.round(MATS[b.t].cost*len(b)/10)*10;
 export const cost = (beams) => beams.reduce((n, b) => n + price(b), 0);
