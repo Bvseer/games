@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Ko'prik</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Onest:wght@500;700&display=swap" rel="stylesheet">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  /* An engineer's evening at the site: a grey valley, rock, water, timber and steel. The controls are a quiet dark strip. */
+  :root { --bg: #17191c; --panel: #1f2226; --line: #ffffff22; --ink: #ece8df; --mute: #9aa0a6; --brass: #c79a3c; --red: #c2453a; --ok: #7fb58a; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); color: var(--ink); font: 500 14px/1.35 Onest, -apple-system, "Segoe UI", Roboto, sans-serif; touch-action: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #top { position: fixed; left: 0; right: 0; top: 0; padding: calc(env(safe-area-inset-top) + var(--tg-top, 0px) + 6px) 14px 10px; display: flex; align-items: center; gap: 12px; background: linear-gradient(180deg, #17191cee 60%, #17191c00); pointer-events: none; }
+  #top a, #top button { pointer-events: auto; }
+  #hub { color: var(--mute); text-decoration: none; font-size: 13px; white-space: nowrap; }
+  #title { flex: 1; min-width: 0; font: 600 23px/1 "Cormorant Garamond", Georgia, serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #money { text-align: right; flex: none; } #money small { display: block; font-size: 11px; color: var(--mute); } #money b { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; } #money.over b { color: var(--red); }
+  #snd { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: #17191c99; color: var(--mute); font-size: 14px; flex: none; }
+  #dock { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 12px calc(env(safe-area-inset-bottom) + 12px); background: linear-gradient(0deg, #17191cf5 75%, #17191c00); }
+  #mats { display: flex; gap: 6px; margin-bottom: 8px; }
+  #mats button { flex: 1; min-width: 0; height: 50px; padding: 4px 4px 4px 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); font: 500 13px/1.15 Onest, sans-serif; display: flex; align-items: center; gap: 0; text-align: left; }
+  #mats button i { width: 26px; height: 6px; margin: 0 7px; border-radius: 2px; flex: none; } #mats button span { min-width: 0; } #mats button small { display: block; color: var(--mute); font-size: 11px; font-variant-numeric: tabular-nums; }
+  #mats button.on { border-color: var(--ink); background: #2c3036; } #mats button.hide { display: none; }
+  #bar { display: flex; gap: 6px; }
+  #bar button { height: 52px; min-width: 52px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); font: 500 15px Onest, sans-serif; }
+  #bar button:active, #mats button:active { background: #34383f; } #bar button[disabled] { opacity: .35; }
+  #go { flex: 1; background: var(--ink) !important; color: #17191c !important; border-color: var(--ink) !important; font-weight: 700 !important; } #go.stop { background: transparent !important; color: var(--ink) !important; }
+  button:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+  #hint { position: fixed; left: 18px; right: 18px; bottom: calc(env(safe-area-inset-bottom) + 136px); text-align: center; font-size: 14px; color: var(--ink); text-shadow: 0 1px 6px #000c; pointer-events: none; min-height: 20px; }
+  .scr { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #0c0d0fd9; padding: 20px; z-index: 5; } .scr.on { display: flex; }
+  .sheet { width: min(350px, 100%); max-height: 86%; overflow: auto; padding: 26px 22px 20px; border-radius: 4px; color: #17191c; background: #ece8df; box-shadow: 0 20px 60px #000c; }
+  .sheet h2 { margin: 0 0 10px; font: 600 34px/1 "Cormorant Garamond", Georgia, serif; } .sheet p { margin: 0 0 12px; color: #4a4843; }
+  .sheet .stars { display: flex; gap: 10px; margin: 2px 0 14px; } .sheet .stars b, .sheet .stars i { width: 22px; height: 22px; border-radius: 50%; } .sheet .stars b { background: linear-gradient(135deg, #f1d58a, #b88a2e 55%, #7c5a17); box-shadow: 0 1px 3px #0005; } .sheet .stars i { border: 1.5px solid #b9b3a4; }
+  .sheet .row { display: flex; gap: 8px; margin-top: 6px; } .sheet button { flex: 1; height: 48px; border: 1px solid #17191c; border-radius: 8px; background: transparent; color: #17191c; font: 500 15px Onest, sans-serif; } .sheet button.main { background: #17191c; color: #ece8df; font-weight: 700; }
+  #list { display: grid; gap: 6px; margin: 4px 0 10px; } #list button { display: flex; align-items: center; justify-content: space-between; height: 50px; padding: 0 14px; flex: none; border-color: #b9b3a4; text-align: left; } #list button small { font-size: 10px; letter-spacing: 3px; color: #9a7420; } #list button[disabled] { opacity: .4; } #list button[disabled] small { letter-spacing: 0; color: #6d6a63; }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="top"><a id="hub" href="/?menu">‹ Игры</a><div id="title"></div><div id="money"><small>Осталось</small><b id="left"></b></div><button id="snd" aria-label="Звук">🔊</button></div>
+<div id="hint"></div>
+<div id="dock"><div id="mats"></div><div id="bar"><button id="lv" aria-label="Переправы">☰</button><button id="undo" aria-label="Отменить последнее">↶</button><button id="go">▶ Пустить поезд</button><button id="wipe" aria-label="Снести весь мост">✕</button></div></div>
+<div class="scr" id="won"><div class="sheet"><h2 id="wonh"></h2><div class="stars" id="wons"></div><p id="wonp"></p><div class="row"><button id="again">Улучшить</button><button class="main" id="next">Дальше</button></div></div></div>
+<div class="scr" id="lvs"><div class="sheet"><h2>Переправы</h2><p>Построй мост, который выдержит поезд, и уложись в смету. Тяни от узла к узлу — появится балка. Нажми на балку — уберёшь её.</p><div id="list"></div><div class="row"><button class="main" id="lvclose">Закрыть</button></div></div></div>
+<script type="module" src="./game.js?v=0.1"></script>
+</body>
+</html>
