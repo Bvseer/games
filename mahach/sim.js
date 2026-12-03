@@ -2,7 +2,7 @@
 // for a fight against a bot, and in the page during an online fight to show the present before the server confirms it.
 // Nothing here knows about drawing, sockets or time: a fight is a state and step(state, input of one, input of the other).
 // Everything is counted in ticks, thirty to a second, and only with plain arithmetic, so every device gets the same result.
-export const VERSION = '0.49';
+export const VERSION = '0.50';
 export const TPS = 30, TICK_MS = 1000/TPS, DT = 1/TPS, HALF = 7, MAXD = 6.2, ROUND_T = 90*TPS, WINS = 2;
 // breath: every blow spends it, it comes back while one is not swinging; WHIFF — how much longer a blow that met nothing takes to recover
 export const STA = 100, WHIFF = 4, TIRED = 25, CHARGE = 15, SPRING = 8;   // (SPRING: a hold shorter than this — an ordinary tap — winds up nothing)
@@ -164,9 +164,12 @@ function act(S, i, k) {
     // right leg, left leg, right leg. Tapped with a pause between, every blow is the first one again.
     const hand = m.kind === 'p' && !m.multi, leg = m.kind === 'k' && !m.multi && f.mv !== SPIN;
     if ((hand || leg) && press & ATKS) f.ch = limbOf(press);
-    if (f.y <= 0 && f.ch && (hand || leg) && f.t >= m.su + m.ac + 2 + f.xr) {
+    // One hand after the other is the fastest thing there is: the second hand is already on its way while the first comes
+    // home, so it starts sooner and with part of its wind-up behind it. The same hand twice has to come home first.
+    const swap = hand && f.ch && f.ch <= 2 && f.ch !== f.lh && f.lh > 0;
+    if (f.y <= 0 && f.ch && (hand || leg) && f.t >= (swap ? (f.hit ? m.su + 1 : m.su + m.ac) : m.su + m.ac + 2) + f.xr) {
       const b = BTN[f.ch], nx = blowOf(b, k & ~B, toward), next = nx === SPIN ? KICK : nx;
-      f.ch = 0; if (f.sta >= MOVES[next].sta) { start(f, next, b); return move(S, f, i); } }
+      f.ch = 0; if (f.sta >= MOVES[next].sta) { start(f, next, b); if (swap && MOVES[next].kind === 'p') f.t = Math.min(4, MOVES[next].su - 4); return move(S, f, i); } }
     // a blow that met nothing: more breath gone, and longer before one is ready again
     const missed = m.dmg > 0 && !f.hit && f.mv !== AIRK; if (missed && f.t === m.su + m.ac + 1) f.sta = Math.max(0, f.sta - (m.sta >> 1));
     // The way home of a blow can be cut short: a quarter of the way back (a little more after a miss, or after one's blow was
