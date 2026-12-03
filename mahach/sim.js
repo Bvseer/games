@@ -2,7 +2,7 @@
 // for a fight against a bot, and in the page during an online fight to show the present before the server confirms it.
 // Nothing here knows about drawing, sockets or time: a fight is a state and step(state, input of one, input of the other).
 // Everything is counted in ticks, thirty to a second, and only with plain arithmetic, so every device gets the same result.
-export const VERSION = '0.46';
+export const VERSION = '0.47';
 export const TPS = 30, TICK_MS = 1000/TPS, DT = 1/TPS, HALF = 7, MAXD = 6.2, ROUND_T = 90*TPS, WINS = 2;
 // breath: every blow spends it, it comes back while one is not swinging; WHIFF — how much longer a blow that met nothing takes to recover
 export const STA = 100, WHIFF = 4, TIRED = 25, CHARGE = 15, SPRING = 8;   // (SPRING: a hold shorter than this — an ordinary tap — winds up nothing)
@@ -16,7 +16,7 @@ export const L = 1, R = 2, U = 4, D = 8, P = 16, K = 32, B = 64, X = 128;
 // pun/kik/thr — what their school adds to the hands, the legs, the throw; ctrb — to blows at the right moment.
 export const CHARS = [
   { id: 'grom', name: 'Polvon', style: 'Борец', spd: 2.1, hp: 215, arm: 0.88, pow: 1, gas: 0.8, pun: 1, kik: 1, thr: 1.4, ctrb: 1, about: 'Борец. Крепче всех держит удар и больнее бросает (БЛОК + УДАР), но медленный и быстро выдыхается.' },
-  { id: 'iskra', name: 'Uchqun', style: 'Кикбоксер', spd: 3.15, hp: 195, arm: 1.08, pow: 0.95, gas: 1.3, pun: 0.95, kik: 1.15, thr: 1, ctrb: 1, about: 'Кикбоксер. Самая быстрая и выносливая, ногами бьёт сильнее, но удар держит хуже всех.' },
+  { id: 'iskra', name: 'Uchqun', style: 'Кикбоксер', spd: 3.15, hp: 200, arm: 1.02, pow: 0.98, gas: 1.3, pun: 0.95, kik: 1.15, thr: 1, ctrb: 1, about: 'Кикбоксер. Самая быстрая и выносливая, ногами бьёт сильнее, но удар держит хуже всех.' },
   { id: 'moroz', name: 'Ayoz', style: 'Боксёр', spd: 2.4, hp: 200, arm: 1, pow: 1.22, gas: 0.95, pun: 1.1, kik: 0.9, thr: 1, ctrb: 1, about: 'Боксёр. Бьёт сильнее всех, особенно руками, и быстро «трясёт» голову; в остальном средний.' },
   { id: 'ten', name: 'Soya', style: 'Контрудар', spd: 2.75, hp: 195, arm: 1.05, pow: 0.97, gas: 1.12, pun: 1, kik: 1, thr: 1, ctrb: 1.35, about: 'Мастер контрудара: быстрый, удар «в момент» и ответ после уклона у него больнее всех; удар держит чуть хуже среднего.' },
 ];
@@ -33,20 +33,20 @@ export const IDLE = 0, JUMP = 1, ATK = 2, HIT = 3, BLK = 4, FALL = 5, LIE = 6, U
 // The timings are those of real blows: a jab takes a sixth of a second to arrive, a kick to the head — two fifths.
 export const MOVES = [null,
   { n: 'jab', su: 5, ac: 2, rc: 9, dmg: 6, rng: 0.7, step: 0.8, lvl: 'h', hs: 8, bs: 9, push: 2.2, stop: 2, sta: 7, kind: 'p' },
-  { n: 'kick', su: 9, ac: 3, rc: 12, dmg: 11, rng: 0.82, step: 1.2, lvl: 'm', hs: 10, bs: 10, push: 3.4, stop: 3, sta: 12, kind: 'k' },
+  { n: 'kick', su: 9, ac: 3, rc: 12, dmg: 11, rng: 0.67, rf: 0.81, step: 1.2, lvl: 'm', hs: 10, bs: 10, push: 3.4, stop: 3, sta: 12, kind: 'k' },
   { n: 'hook', su: 9, ac: 3, rc: 16, dmg: 13, rng: 0.95, step: 1.4, lvl: 'm', hs: 10, bs: 11, push: 2.4, stop: 4, sta: 14, kind: 'p' },
-  { n: 'lowk', su: 7, ac: 3, rc: 12, dmg: 7, rng: 0.66, step: 1.8, lvl: 'l', hs: 8, bs: 9, push: 1.2, stop: 2, sta: 10, kind: 'k' },
+  { n: 'lowk', su: 7, ac: 3, rc: 12, dmg: 7, rng: 0.7, rf: 0.78, step: 1.8, lvl: 'l', hs: 8, bs: 9, push: 1.2, stop: 2, sta: 10, kind: 'k' },
   { n: 'airk', su: 4, ac: 30, rc: 0, dmg: 9, rng: 0.8, lvl: 'h', hs: 9, bs: 8, push: 2.6, stop: 3, air: 1, sta: 9, kind: 'k' },
   { n: 'throw', su: 6, ac: 2, rc: 14, dmg: 12, rng: 0.6, step: 1.2, lvl: 't', hs: 0, bs: 0, push: 0, stop: 4, kd: [3.4, 6], sta: 14 },
   // a step off the line (the counter-striker's own): no blow, but nothing can touch it for a moment and the next blow counts as a counter
   { n: 'step', su: 1, ac: 1, rc: 9, dmg: 0, rng: 0, lvl: 'x', sta: 8 },
   // a kick with a full turn (back + kick): slow to start and slow to recover, but it hits hard and knocks down
-  { n: 'spin', su: 13, ac: 3, rc: 16, dmg: 18, rng: 1.06, step: 1.0, lvl: 'm', hs: 0, bs: 12, push: 3, stop: 6, kd: [3.2, 4.6], sta: 20, kind: 'k' },
+  { n: 'spin', su: 13, ac: 3, rc: 16, dmg: 18, rng: 0.89, step: 1.0, lvl: 'm', hs: 0, bs: 12, push: 3, stop: 6, kd: [3.2, 4.6], sta: 20, kind: 'k' },
   // the super: a dash and three blows in a row (jab, cross, a kick with a turn); the last one knocks down
   { n: 'super', su: 6, ac: 24, rc: 16, dmg: 8, rng: 0.9, lvl: 'm', hs: 11, bs: 13, push: 1, stop: 4, multi: [1, 9, 22], dm: [8, 9, 17], lv: ['h', 'h', 'm'], kn: ['p', 'p', 'k'], last: [3.6, 5.6], sta: 0 },
   // up + punch: the rear hand, slower than a jab and much harder; up + kick: a kick to the head, the hardest single blow
   { n: 'cross', su: 8, ac: 2, rc: 13, dmg: 11, rng: 0.78, step: 1.6, lvl: 'h', hs: 10, bs: 10, push: 3, stop: 3, sta: 11, kind: 'p' },
-  { n: 'highk', su: 12, ac: 3, rc: 16, dmg: 16, rng: 0.86, step: 1.2, lvl: 'h', hs: 12, bs: 12, push: 3, stop: 5, sta: 17, kind: 'k' },
+  { n: 'highk', su: 12, ac: 3, rc: 16, dmg: 16, rng: 0.66, rf: 0.59, step: 1.2, lvl: 'h', hs: 12, bs: 12, push: 3, stop: 5, sta: 17, kind: 'k' },
   // the signatures: the wrestler's shot at the legs (a grab at the end of a low dash), the boxer's three, the kickboxer's low-high
   { n: 'take', su: 10, ac: 3, rc: 16, dmg: 12, rng: 0.6, lvl: 't', hs: 0, bs: 0, push: 0, stop: 4, kd: [2.6, 4.5], sta: 16 },
   { n: 'trio', su: 5, ac: 21, rc: 14, dmg: 8, rng: 0.85, lvl: 'h', hs: 10, bs: 11, push: 1, stop: 2, multi: [1, 9, 20], dm: [5, 9, 11], lv: ['h', 'h', 'm'], sta: 22, kind: 'p' },
@@ -194,7 +194,7 @@ function strike(S, ai) {
   if (helpless(d)) return;
   // one who dodged: a step back slips anything for a moment; a duck slips all but what comes low
   if (d.st === DODGE && (d.dk === 1 ? d.t <= 8 : d.dk === 2 ? lvl === 'h' && a.mv !== UPPER : (m.kn ? m.kn[nth] : m.kind) === 'p')) return;
-  const dx = (d.x - a.x)*a.f; if (dx < -0.3 || dx > m.rng + TORSO) return;
+  const dx = (d.x - a.x)*a.f; if (dx < -0.3 || dx > (a.lh === 4 && m.rf ? m.rf : m.rng) + TORSO) return;   // (rf — the reach of the same kick with the front leg)
   const dAir = d.y > 0.45;
   if (a.mv === AIRK) { if (a.y - d.y > 1.5 || a.y - d.y < -1) return; }
   else if (lvl === 't') { if (dAir || d.st === HIT || d.st === BLK || d.st === FALL) return; }
@@ -279,8 +279,9 @@ export function step(S, k0, k1) {
   if (S.ph === PH_FIGHT) {
     const d0 = a.hp <= 0, d1 = b.hp <= 0; S.time--;
     if (d0 || d1) { const w = d0 && d1 ? -1 : d0 ? 1 : 0;
-      if (w >= 0 && S.f[w].wins === WINS - 1) { const l = S.f[1 - w]; S.ph = PH_FINISH; S.pt = 150; S.last = w; S.ev.push([11, 0, 0, w]); if (l.y <= 0) { l.st = DIZZY; l.t = 0; l.vx = 0; l.blk = 0; l.cr = 0; } }
-      else over(S, w); }
+      // (There used to be a pause here in the deciding round, the loser left swaying to be finished off. It is gone: one who is
+      // out is out, and until then everybody can fight.)
+      over(S, w); }
     else if (S.time <= 0) { const r0 = a.hp/CHARS[a.c].hp, r1 = b.hp/CHARS[b.c].hp; over(S, r0 === r1 ? -1 : r0 > r1 ? 0 : 1); }
   } else if (S.ph === PH_FINISH) {
     const l = S.f[1 - S.last]; if (l.st === IDLE) { l.st = DIZZY; l.t = 0; l.vx = 0; l.blk = 0; l.cr = 0; l.inv = 0; }
@@ -332,12 +333,12 @@ function bot0(S, i, m) {
   // attack: by distance
   const calm = 8 + lv*2.5;   // (a sharper one waits for its moment longer)
   if (d > 2.4) return toward;
-  if (d > 1.0) return toward;
+  if (d > 0.9) return toward;
   m.wait = Math.floor(r()*calm) + 2;
   // where to aim: under or over the guard that is up, at the head that is already shaken, at the legs that are nearly gone;
   // and what reaches: the hands only from close in, the short hooks from closer still
-  const q = r(), think = r() < 0.05 + lv*0.19, hands = d < 0.84, tight = d < 0.66, low = d < 0.8;
-  if (!hands && d > 0.98 && !(d < 1.4 && r() < 0.5 - lv*0.1)) return toward;
+  const q = r(), think = r() < 0.05 + lv*0.19, hands = d < 0.84, tight = d < 0.66, low = d < 0.84;
+  if (!hands && d > 0.82 && !(d < 1.4 && r() < 0.5 - lv*0.1)) return toward;
   if (think && o.blk) { if (o.cr) return hands ? (q < 0.5 ? P : U | P) : U | K; return tight && q > 0.6 ? B | P : low ? D | K : toward; }
   if (think && (o.cr || (o.st === DODGE && o.dk === 2)) && tight) return away | P;
   if (think && o.hd > 60) return hands ? (q < 0.5 ? U | P : P) : U | K;
