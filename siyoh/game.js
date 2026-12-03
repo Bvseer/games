@@ -1,5 +1,5 @@
 // «Siyoh»: the page — the notebook sheet, the finger that draws, the ball that rolls. The rules are in sim.js.
-import * as F from './sim.js?v=0.1';
+import * as F from './sim.js?v=0.2';
 const $ = (id) => document.getElementById(id), TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
 const cv = $('cv'), c = cv.getContext('2d'), haptic = (k) => { if (TG && TG.HapticFeedback) try { k === 'ok' ? TG.HapticFeedback.notificationOccurred('success') : TG.HapticFeedback.impactOccurred(k); } catch (e) {} };
 if (TG) { try { TG.ready(); TG.expand(); TG.disableVerticalSwipes && TG.disableVerticalSwipes(); TG.setHeaderColor && TG.setHeaderColor('#1b1b1d'); TG.setBackgroundColor && TG.setBackgroundColor('#1b1b1d');
@@ -23,7 +23,8 @@ function setHint(t, secs) { $('hint').textContent = t || ''; hintT = secs ? perf
 function load(i) { LV = Math.max(0, Math.min(F.LEVELS.length - 1, i)); L = F.LEVELS[LV]; strokes = []; used = 0; cur = null; S = null; mode = 'draw'; FX = []; trail = []; $('title').textContent = (LV + 1) + '. ' + L.name; setHint(HINTS[LV] || ''); ui(); }
 function ui() { const left = inkLeft(), q = left/L.ink; $('inkbar').firstChild.style.width = (q*100).toFixed(1) + '%'; $('inkbar').classList.toggle('low', q < 0.2); $('go').textContent = mode === 'run' ? '↺ Заново' : '▶ Пуск'; $('go').classList.toggle('stop', mode === 'run'); $('undo').disabled = !strokes.length; $('wipe').disabled = !strokes.length; }
 function start() { S = F.newRun(L, strokes); mode = 'run'; trail = []; setHint(''); ui(); tone(520, 0.08, 'triangle', 0.1, 780); haptic('light'); }
-function reset() { S = null; mode = 'draw'; trail = []; ui(); }
+// back to the start of the sheet. A try that did not work takes its lines with it: the sheet is clean for the next one.
+function reset(clean) { S = null; mode = 'draw'; trail = []; if (clean) { strokes.length = 0; used = 0; cur = null; pid = null; } ui(); }
 function win() { const n = S.got.filter(Boolean).length, best = Math.max(SAVE.stars[LV] || 0, n); SAVE.stars[LV] = best; keep(); mode = 'won'; haptic('ok'); [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.25, 'triangle', 0.14), i*90));
   $('wonh').textContent = n === 3 ? 'Безупречно' : 'Лист пройден'; $('wons').innerHTML = [0, 1, 2].map((k) => k < n ? '<b></b>' : '<i></i>').join(''); const last = LV === F.LEVELS.length - 1;
   $('wonp').textContent = (n < 3 ? 'Меток собрано: ' + n + ' из 3. ' : 'Все три метки. ') + 'Чернил осталось: ' + Math.round(inkLeft()/L.ink*100) + '%.' + (last ? ' Это был последний лист — новые скоро.' : ''); $('next').textContent = last ? 'К уровням' : 'Дальше'; setTimeout(() => $('won').classList.add('on'), 650); }
@@ -35,10 +36,10 @@ cv.addEventListener('pointermove', (e) => { if (e.pointerId !== pid || !cur) ret
   const k = Math.min(1, left/d), np = [q[0] + (p[0] - q[0])*k, q[1] + (p[1] - q[1])*k]; if (!F.canInk(L, np[0], np[1])) return endStroke(); cur.push(np); scratch(); ui(); if (k < 1) { setHint('Чернила кончились', 1.6); haptic('rigid'); endStroke(); } });
 function endStroke() { if (cur && cur.length > 1) { used += F.strokeLen(cur); strokes.push(cur); } cur = null; pid = null; ui(); }
 cv.addEventListener('pointerup', (e) => { if (e.pointerId === pid) endStroke(); }); cv.addEventListener('pointercancel', (e) => { if (e.pointerId === pid) endStroke(); });
-$('go').onclick = () => { audio(); if (mode === 'run') reset(); else if (mode === 'draw') start(); };
+$('go').onclick = () => { audio(); if (mode === 'run') reset(true); else if (mode === 'draw') start(); };
 $('undo').onclick = () => { const s = strokes.pop(); if (s) { used -= F.strokeLen(s); haptic('light'); if (mode === 'run') reset(); ui(); } };
 $('wipe').onclick = () => { strokes.length = 0; used = 0; haptic('light'); if (mode === 'run') reset(); ui(); };
-$('again').onclick = () => { $('won').classList.remove('on'); reset(); };
+$('again').onclick = () => { $('won').classList.remove('on'); reset(true); };
 $('next').onclick = () => { $('won').classList.remove('on'); if (LV === F.LEVELS.length - 1) { reset(); levels(); } else load(LV + 1); };
 $('snd').onclick = () => { SAVE.mute = !SAVE.mute; keep(); $('snd').textContent = SAVE.mute ? '🔇' : '🔊'; if (!SAVE.mute) tone(660, 0.1, 'triangle', 0.1); }; $('snd').textContent = SAVE.mute ? '🔇' : '🔊';
 const open = (i) => i === 0 || (SAVE.stars[i - 1] !== undefined && SAVE.stars[i - 1] !== null);
@@ -97,9 +98,9 @@ let last = performance.now(), acc = 0;
 function frame(now) { requestAnimationFrame(frame); const dt = Math.min(0.05, (now - last)/1000); last = now; const t = now/1000;
   if (mode === 'run' && S) { acc += dt; let n = 0; while (acc >= F.DT && n++ < 30) { acc -= F.DT; F.step(S); if (S.done) break; } if (n >= 30) acc = 0; trail.push([S.x, S.y]); if (trail.length > 90) trail.shift();
     for (const e of S.ev) { if (e[0] === 'star') { fx(e[1], e[2], '#d9b25a', 8, 7, 0.6, 0, 0.45); tone(880 + e[3]*180, 0.18, 'triangle', 0.13); haptic('light'); } else if (e[0] === 'pad') { tone(180, 0.22, 'sine', 0.2, 520); haptic('medium'); } else if (e[0] === 'knock') tone(140, 0.05, 'square', Math.min(0.08, e[3]/2000)); else if (e[0] === 'port') { fx(e[1], e[2], '#1b1b1d', 8, 7, 0.5); tone(900, 0.16, 'sine', 0.1, 300); } else if (e[0] === 'win') { fx(e[1], e[2], '#d9b25a', 14, 12, 0.7, 0, 0.7); tone(160, 0.25, 'sine', 0.22, 70); } else if (e[0] === 'pop') { fx(e[1], e[2], '#8a8f98', 12, 11, 0.8, 8, 0.6); tone(300, 0.2, 'sawtooth', 0.12, 60); haptic('heavy'); } else if (e[0] === 'lost') tone(260, 0.3, 'sine', 0.1, 90); } S.ev.length = 0;
-    if (S.done) { if (S.won) win(); else { mode = 'lost'; lostT = now + 750; setHint(S.why === 'spikes' ? 'Шар попал на зубья. Нужен другой путь' : 'Шар ушёл с листа. Поправь линию', 2.4); } }
-    else if (S.still > 2.2 && !hintT) setHint('Шар остановился. Дорисуй линию или нажми «Заново»', 2.5); }
-  if (mode === 'lost' && now > lostT) reset();
+    if (S.done) { if (S.won) win(); else { mode = 'lost'; lostT = now + 750; setHint(S.why === 'spikes' ? 'Шар попал на зубья. Лист чист — попробуй иначе' : 'Шар ушёл с листа. Лист чист — попробуй иначе', 2.4); } }
+    else if (S.still > 2.2 && !hintT) setHint('Шар остановился. Дорисуй линию — или «Заново» с чистого листа', 2.5); }
+  if (mode === 'lost' && now > lostT) reset(true);
   if (hintT && now > hintT) { hintT = 0; $('hint').textContent = ''; }
   for (const f of FX) f.t += dt; FX = FX.filter((f) => f.t < f.d);
   c.setTransform(DPR, 0, 0, DPR, 0, 0); paper(); scene(t); }
