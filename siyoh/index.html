@@ -13,6 +13,8 @@
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--desk); color: var(--paper); font: 500 14px/1.35 Onest, -apple-system, "Segoe UI", Roboto, sans-serif; touch-action: none; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  /* (a button pressed right after a touch on the picture must not be taken for half of a double tap and swallowed) */
+  button, a { touch-action: manipulation; }
   #top { position: fixed; left: 0; right: 0; top: calc(env(safe-area-inset-top) + var(--tg-top, 0px)); height: 50px; padding: 0 14px; display: flex; align-items: center; gap: 12px; pointer-events: none; }
   #top a, #top button { pointer-events: auto; }
   #hub { color: var(--mute); text-decoration: none; font-size: 13px; white-space: nowrap; }
@@ -42,6 +44,6 @@
 <div id="bar"><button id="lv" aria-label="Листы">☰</button><button id="undo" aria-label="Убрать последнюю линию">↶</button><button id="go">▶ Пуск</button><button id="wipe" aria-label="Стереть все линии">✕</button></div>
 <div class="scr" id="won"><div class="sheet"><h2 id="wonh"></h2><div class="stars" id="wons"></div><p id="wonp"></p><div class="row"><button id="again">Ещё раз</button><button class="main" id="next">Дальше</button></div></div></div>
 <div class="scr" id="lvs"><div class="sheet"><h2>Листы</h2><p>Проведи линии так, чтобы стальной шар докатился до лунки. Чернил в обрез. По дороге собери три латунные метки.</p><div id="grid"></div><div class="row"><button class="main" id="lvclose">Закрыть</button></div></div></div>
-<script type="module" src="./game.js?v=0.3"></script>
+<script type="module" src="./game.js?v=0.4"></script>
 </body>
 </html>

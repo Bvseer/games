@@ -1,11 +1,15 @@
 // «Siyoh»: the page — the notebook sheet, the finger that draws, the ball that rolls. The rules are in sim.js.
-import * as F from './sim.js?v=0.3';
+import * as F from './sim.js?v=0.4';
 const $ = (id) => document.getElementById(id), TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
 const cv = $('cv'), c = cv.getContext('2d'), haptic = (k) => { if (TG && TG.HapticFeedback) try { k === 'ok' ? TG.HapticFeedback.notificationOccurred('success') : TG.HapticFeedback.impactOccurred(k); } catch (e) {} };
 if (TG) { try { TG.ready(); TG.expand(); TG.disableVerticalSwipes && TG.disableVerticalSwipes(); TG.setHeaderColor && TG.setHeaderColor('#1b1b1d'); TG.setBackgroundColor && TG.setBackgroundColor('#1b1b1d');
   const top = () => { document.documentElement.style.setProperty('--tg-top', ((TG.contentSafeAreaInset && TG.contentSafeAreaInset.top) || 0) + ((TG.safeAreaInset && TG.safeAreaInset.top) || 0) + 'px'); fit(); }; setTimeout(top, 0); TG.onEvent && TG.onEvent('contentSafeAreaChanged', top); TG.onEvent && TG.onEvent('safeAreaChanged', top); } catch (e) {} }
 // what is kept between visits: the best stars of every level, and whether the sound is off
 let SAVE = { stars: [], mute: false }; try { SAVE = Object.assign(SAVE, JSON.parse(localStorage.getItem('siyoh') || '{}')); } catch (e) {} const keep = () => { try { localStorage.setItem('siyoh', JSON.stringify(SAVE)); } catch (e) {} };
+// A button answers when the finger lifts from it, not when the browser decides that it was a click: straight after a touch
+// on the picture a phone may swallow the click. The click that follows a touch already answered is dropped.
+{ let tapped = 0; document.addEventListener('pointerup', (e) => { const b = e.target.closest && e.target.closest('button'); if (!b || b.disabled || !b.onclick) return; const r = b.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return; tapped = performance.now(); b.onclick(e); }, true);
+  document.addEventListener('click', (e) => { if (performance.now() - tapped < 600) { e.stopImmediatePropagation(); e.preventDefault(); } }, true); }
 // ---- sound: a pen scratching, a ding for a star, a plop into the inkwell — all made here, no files
 let AC = null; const audio = () => { if (SAVE.mute) return null; if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } } if (AC.state === 'suspended') AC.resume(); return AC; };
 const tone = (f, d, type, vol, slide) => { const a = audio(); if (!a) return; const o = a.createOscillator(), g = a.createGain(), t = a.currentTime; o.type = type || 'sine'; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + d); g.gain.setValueAtTime(vol || 0.15, t); g.gain.exponentialRampToValueAtTime(0.001, t + d); o.connect(g).connect(a.destination); o.start(t); o.stop(t + d); };

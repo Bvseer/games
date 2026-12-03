@@ -13,6 +13,8 @@
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); color: var(--ink); font: 500 14px/1.35 Onest, -apple-system, "Segoe UI", Roboto, sans-serif; touch-action: none; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  /* (a button pressed right after a touch on the picture must not be taken for half of a double tap and swallowed) */
+  button, a { touch-action: manipulation; }
   #top { position: fixed; left: 0; right: 0; top: 0; padding: calc(env(safe-area-inset-top) + var(--tg-top, 0px) + 6px) 14px 10px; display: flex; align-items: center; gap: 12px; background: linear-gradient(180deg, #17191cee 60%, #17191c00); pointer-events: none; }
   #top a, #top button { pointer-events: auto; }
   #hub { color: var(--mute); text-decoration: none; font-size: 13px; white-space: nowrap; }
@@ -45,6 +47,6 @@
 <div id="dock"><div id="mats"></div><div id="bar"><button id="lv" aria-label="Переправы">☰</button><button id="undo" aria-label="Отменить последнее">↶</button><button id="go">▶ Пустить поезд</button><button id="wipe" aria-label="Снести весь мост">✕</button></div></div>
 <div class="scr" id="won"><div class="sheet"><h2 id="wonh"></h2><div class="stars" id="wons"></div><p id="wonp"></p><div class="row"><button id="again">Улучшить</button><button class="main" id="next">Дальше</button></div></div></div>
 <div class="scr" id="lvs"><div class="sheet"><h2>Переправы</h2><p>Построй мост, который выдержит поезд, и уложись в смету. Тяни от узла к узлу — появится балка. Нажми на балку — уберёшь её.</p><div id="list"></div><div class="row"><button class="main" id="lvclose">Закрыть</button></div></div></div>
-<script type="module" src="./game.js?v=0.3"></script>
+<script type="module" src="./game.js?v=0.4"></script>
 </body>
 </html>

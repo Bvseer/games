@@ -2,8 +2,8 @@
 // Nothing here knows about drawing on the screen or about fingers: a run is a state and step(state). The same file is used
 // by the page and by the tests that prove every level can be finished with all three stars within its ink.
 // The world is 100 wide and 150 tall, y grows downward; lengths are in these units, time in seconds.
-import { MORE } from './levels.js?v=0.3';
-export const VERSION = '0.3';
+import { MORE } from './levels.js?v=0.4';
+export const VERSION = '0.4';
 export const W = 100, H = 150, R = 3, GOAL_R = 5.5, STAR_R = 3.2, G = 95, DT = 1/240, MAXV = 330;
 // A level: ball — where the ball waits; goal — the cup; ink — how much line may be drawn; walls — fixed segments [x1, y1, x2, y2];
 // pads — springy segments that throw the ball back harder than it came; spikes — boxes [x, y, w, h] that end the run;

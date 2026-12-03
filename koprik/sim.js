@@ -3,8 +3,8 @@
 // a grid, a test of it is a state and advance(state, seconds). The same file runs in the page and in the tests that prove
 // every crossing can be bridged within its budget.
 // Lengths are in cells of the grid, y grows upward, time in seconds. The left bank ends at (0, 0), the right one at (gap, rise).
-import { CROSSINGS } from './levels.js?v=0.3';
-export const VERSION = '0.3';
+import { CROSSINGS } from './levels.js?v=0.4';
+export const VERSION = '0.4';
 export const G = 6, H = 1/960, WHEEL = 0.25, SPEED = 1.5;
 // What a bridge is made of. cost and mass — per cell of length; ea — stiffness; str — the force it breaks at;
 // max — the longest piece; road — the train rides on it; rope — holds only when pulled.
