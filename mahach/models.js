@@ -6,7 +6,7 @@
 import * as THREE from '../glubina/lib/three.module.js';
 import { GLTFLoader } from './lib/loaders/GLTFLoader.js';
 import { clone as cloneRig } from './lib/utils/SkeletonUtils.js';
-import * as F from './sim.js?v=0.47';
+import * as F from './sim.js?v=0.48';
 
 export const M = { ready: false, failed: false };
 const BASE = {}, HAIR = {}, CLIPS = { male: {}, female: {} }; let HEAD = null, FIST = null;
@@ -111,7 +111,7 @@ const strike = (m, clip, tt, from, hit, back, tail, warp, cap) => { const t = ah
 function plan(fig, f, tt) {
   const C = CLIPS[fig.kind], s = f.st, since = fig.since;
   if (s === F.ATK) { const m = F.MOVES[f.mv];
-    if (f.mv === F.JAB) return [['Punch_Jab', strike(m, C.Punch_Jab, tt, 0.13, 0.25, 0.42)]];
+    if (f.mv === F.JAB || (f.mv === F.OVER && f.lh !== 2)) return [['Punch_Jab', strike(m, C.Punch_Jab, tt, 0.13, 0.25, 0.42)]];
     // the super: a jab on the run, a cross, then the kick with a turn (led by hand over the stance)
     if (f.mv === F.SUPER) { const t = ahead(tt), s1 = m.su + 3, s2 = m.su + 12; if (t < s1) return [['Punch_Jab', (0.13 + 0.12*Math.min(1, Math.max(0, t)/m.su))*C.Punch_Jab.duration]]; if (t < s2) return [['Punch_Cross', Math.min(0.98, 0.14 + Math.min(1, (t - s1)/5)*0.16 + Math.max(0, t - s1 - 6)/F.TPS*TAIL/C.Punch_Cross.duration)*C.Punch_Cross.duration]]; return [['guard', 0]]; }
     // a hook from below, and the way back from it, which the library keeps as a movement of its own
@@ -125,8 +125,8 @@ function plan(fig, f, tt) {
     // a low kick: the same turn of the hips as the kick to the head, the leg brought down to the height of a thigh (see pose)
     if (M.mocap && rear && f.mv === F.LOWK) return [['mcRound', strike(m, C.mcRound, tt, 0.12, 0.5, 0.52, 1.05, null, 0.78)], ['guardArms', 0]];
     if (M.mocap && f.mv === F.LOHI && ahead(tt) >= 10) return [['mcRound', strike(F.MOVES[F.HIGHK], C.mcRound, tt - 9, 0.12, 0.5, 0.52, 0.9, null, 0.78)], ['guardArms', 0]];
-    if (M.box && (f.mv === F.CROSS || f.mv === F.HOOKH || f.mv === F.UPPER)) { const c = f.mv === F.CROSS ? 'mcCross' : f.mv === F.HOOKH ? (M.both && f.lh === 2 ? 'mcHookR' : 'mcHook') : M.both && f.lh === 1 ? 'mcUpperL' : 'mcUpper'; return [[c, strike(m, C[c], tt, 0.15, 0.47, 0.5, 1, null, 0.92)], ['guardLow', 0]]; }
-    if (f.mv === F.CROSS || f.mv === F.UPPER) return [['Punch_Cross', strike(m, C.Punch_Cross, tt, 0.14, 0.3, 0.5)]];
+    if (M.box && (f.mv === F.CROSS || f.mv === F.HOOKH || f.mv === F.UPPER || f.mv === F.OVER)) { const c = f.mv === F.CROSS ? 'mcCross' : f.mv === F.OVER ? (f.lh === 2 ? 'mcCross' : 'mcHook') : f.mv === F.HOOKH ? (M.both && f.lh === 2 ? 'mcHookR' : 'mcHook') : M.both && f.lh === 1 ? 'mcUpperL' : 'mcUpper'; return [[c, strike(m, C[c], tt, 0.15, 0.47, 0.5, 1, null, 0.92)], ['guardLow', 0]]; }
+    if (f.mv === F.CROSS || f.mv === F.UPPER || f.mv === F.OVER) return [['Punch_Cross', strike(m, C.Punch_Cross, tt, 0.14, 0.3, 0.5)]];
     if (f.mv === F.HOOKH) return [['Punch_Jab', strike(m, C.Punch_Jab, tt, 0.13, 0.25, 0.42)]];
     if (f.mv === F.HOOK) { const at = strike(m, C.Melee_Hook, tt, 0, 0.6, 0.6, 1, (u) => u < 0.45 ? u/0.45*0.833 : 0.833 + (u - 0.45)/0.55*0.167), over = (ahead(tt) - m.su - m.ac*0.6)/F.TPS - C.Melee_Hook.duration*0.38; return over > 0 ? [['Melee_Hook_Rec', Math.min(C.Melee_Hook_Rec.duration*0.98, over)]] : [['Melee_Hook', at]]; }
     if (f.mv === F.THROW) return [['Push_Loop', since]];
@@ -239,9 +239,13 @@ export function pose(fig, f, x, y, tt, dt, time, idx) {
   // The hook to the head and the blow from below, made plain to see over whatever the clip does with the arm:
   // a hook — the elbow swings out to the side at the height of the shoulder and the forearm, bent square, sweeps across
   // with the turn of the chest; from below — the fist drops to the waist with the knees, then drives straight up to the chin.
-  if (m && (f.mv === F.HOOKH || f.mv === F.UPPER)) { const t = ahead(tt), u = Math.max(0, Math.min(1, t/m.su)), end = m.su + m.ac, back = t > end ? 1 - ease((t - end)/(m.rc*0.6)) : 1, w = ease(t/1.5)*back,
+  if (m && (f.mv === F.HOOKH || f.mv === F.UPPER || f.mv === F.OVER)) { const t = ahead(tt), u = Math.max(0, Math.min(1, t/m.su)), end = m.su + m.ac, back = t > end ? 1 - ease((t - end)/(m.rc*0.6)) : 1, w = ease(t/1.5)*back,
       sd = f.lh === 2 ? 'r' : 'l', sx = sd === 'l' ? 1 : -1, ua = B['upperarm_' + sd], la = B['lowerarm_' + sd], hd = B['hand_' + sd], strike = ease((u - 0.45)/0.55);
-    if (w > 0.02) { if (f.mv === F.HOOKH) { const out = ease(u/0.45)*(1 - strike); armU.set(sx*(0.35 + 0.55*out - 0.1*strike), 0.12 + 0.05*out, 0.9 - 0.6*out).normalize(); armF.set(-sx*(0.25 + 0.75*strike), 0.12, 0.95 - 0.55*strike).normalize(); aim(fig, ua, la, armU, w); aim(fig, la, hd, armF, w); B.spine_01.rotateY(sx*(0.25*out - 0.55*strike)*w); }
+    if (w > 0.02) { if (f.mv === F.HOOKH) { const out = ease(u/0.45)*(1 - strike); const lf = sd === 'l' ? 1 : 0; armU.set(sx*(0.35 + 0.55*out - (0.1 + 0.15*lf)*strike), 0.22 + 0.1*out, 0.9 - 0.6*out + 0.1*lf*strike).normalize(); armF.set(-sx*(0.25 + (0.6 - 0.1*lf)*strike), 0.18, 0.95 - (0.4 - 0.1*lf)*strike).normalize(); aim(fig, ua, la, armU, w); aim(fig, la, hd, armF, w); B.spine_01.rotateY(sx*(0.25*out - (lf ? 0.2 : 0.55)*strike)*w); }
+      // (The left shoulder already leads in the stance, so the chest turns less behind the left hand than behind the right.)
+      // over the top: the elbow goes up and out behind the ear, the fist above the head; then the whole arm comes round and
+      // down on the other's head, the chest turning in and falling forward after it
+      else if (f.mv === F.OVER) { const a = ease(u/0.45); armU.set(sx*0.35, -0.3, 0.7).lerp(tV.set(sx*0.75, 0.6, -0.15), a).lerp(tV.set(sx*0.1, 0.75, 0.65), strike).normalize(); armF.set(-sx*0.2, 0.85, 0.4).lerp(tV.set(-sx*0.1, 0.9, 0.3), a).lerp(tV.set(-sx*0.4, 0, 0.9), strike).normalize(); aim(fig, ua, la, armU, w); aim(fig, la, hd, armF, w); const lf = sd === 'l'; B.spine_01.rotateY(sx*(0.3*a*(1 - strike) - (lf ? 0.12 : 0.5)*strike)*w); B.spine_01.rotateX((lf ? 0.28 : 0.05)*strike*w); }
       else { const low = ease(u/0.5)*(1 - strike); armU.set(sx*0.2, -0.85*low - 0.32*strike - 0.3*(1 - low - strike), 0.35 + 0.6*strike).normalize(); armF.set(-sx*0.08*strike, 0.2 + 0.75*strike, 0.95 - 0.6*strike).normalize(); aim(fig, ua, la, armU, w); aim(fig, la, hd, armF, w); B.pelvis.position.z -= 0.07*low*w; B.spine_01.rotateZ(-sx*SIDE*0.18*low*w); B.spine_01.rotateX((0.15*low - 0.12*strike)*w); }
       B.pelvis.updateMatrixWorld(true); } }
   // The low kick of the rear leg: the clip lifts and turns the leg as for the head; here, as much as it is lifted, it is laid

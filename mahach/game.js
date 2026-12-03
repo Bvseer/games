@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.47';
+import * as F from './sim.js?v=0.48';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.47';
-import * as MD from './models.js?v=0.47';
+import { sculpt, figure, bend, R } from './body.js?v=0.48';
+import * as MD from './models.js?v=0.48';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -276,21 +276,26 @@ const SND = {
 let bigT = 0; function big(html, ms) { const el = $('big'); el.innerHTML = html; el.classList.add('on'); clearTimeout(bigT); bigT = setTimeout(() => el.classList.remove('on'), ms || 1100); }
 
 // ---- the controller ---------------------------------------------------------------
-let HELD = 0, TAPPED = 0;
+let HELD = 0, TAPPED = 0, SWIPE = 0, SWIPE_T = 0;
 const press = (b) => { HELD |= b; TAPPED |= b; audio(); }, release = (b) => { HELD &= ~b; };
-const sample = () => { const k = HELD | TAPPED; TAPPED = 0; return k; };
+const sample = () => { if (SWIPE && performance.now() > SWIPE_T) SWIPE = 0; const k = HELD | TAPPED | SWIPE; TAPPED = 0; return k; };
 { const pad = $('pad'), knob = $('knob'); let id = null;
   const read = (e) => { const r = pad.getBoundingClientRect(), sx = e.clientX - (r.left + r.width/2), sy = e.clientY - (r.top + r.height/2), dx = ROT ? sy : sx, dy = ROT ? -sx : sy, d = Math.hypot(dx, dy), lim = r.width*0.34, kx = d > lim ? dx/d*lim : dx, ky = d > lim ? dy/d*lim : dy;
     knob.style.transform = 'translate(' + kx + 'px,' + ky + 'px)'; HELD &= ~(F.L | F.R | F.U | F.D); const dead = r.width*0.11; let b = 0; if (dx < -dead) b |= F.L; if (dx > dead) b |= F.R; if (dy < -dead*1.5) b |= F.U; if (dy > dead*1.5) b |= F.D; press(b); };
   const end = (e) => { if (e.pointerId !== id) return; id = null; HELD &= ~(F.L | F.R | F.U | F.D); knob.style.transform = ''; };
   pad.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; try { pad.setPointerCapture(id); } catch (x) {} read(e); });
   pad.addEventListener('pointermove', (e) => { if (e.pointerId === id) read(e); }); pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end);
-  for (const [el, bit] of [['bP', F.P], ['bK', F.K], ['bB', F.B]]) { const b = $(el); const up = (e) => { release(bit); b.classList.remove('dn'); };
-    b.addEventListener('pointerdown', (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) {} press(bit); b.classList.add('dn'); haptic('light'); }); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); }
-  const KEY = { KeyA: F.L, ArrowLeft: F.L, KeyD: F.R, ArrowRight: F.R, KeyW: F.U, ArrowUp: F.U, KeyS: F.D, ArrowDown: F.D, KeyJ: F.P, KeyF: F.P, KeyZ: F.P, KeyK: F.K, KeyG: F.K, KeyX: F.K, KeyL: F.B, KeyH: F.B, KeyC: F.B };
+  // Six buttons: a hand and a leg of each side, the guard, the slip. A swipe up or down on a button of a blow is the same as
+  // the pad held up or down for a moment: it turns the blow that has just begun into the one over the top or the one from below.
+  for (const [el, bit] of [['bP', F.P], ['bP2', F.P2], ['bK', F.K], ['bK2', F.K2], ['bB', F.B], ['bX', F.X]]) { const b = $(el), blow = bit & (F.P | F.P2 | F.K | F.K2); let x0 = 0, y0 = 0, done = true; const up = (e) => { release(bit); b.classList.remove('dn'); done = true; };
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) {} press(bit); b.classList.add('dn'); haptic('light'); x0 = e.clientX; y0 = e.clientY; done = !blow; }); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+    b.addEventListener('pointermove', (e) => { if (done) return; const sx = e.clientX - x0, sy = e.clientY - y0, dy = ROT ? -sx : sy; if (Math.abs(dy) > 12) { done = true; SWIPE = dy < 0 ? F.U : F.D; SWIPE_T = performance.now() + 200; } }); }
+  // (A and D walk, W and S choose the blow; U and I — the hands, J and K — the legs, L — the guard, the space bar — the slip.
+  // For those who walk with the arrows: Z and X — the hands, C and V — the legs, the left Shift — the guard.)
+  const KEY = { KeyA: F.L, ArrowLeft: F.L, KeyD: F.R, ArrowRight: F.R, KeyW: F.U, ArrowUp: F.U, KeyS: F.D, ArrowDown: F.D, KeyU: F.P, KeyI: F.P2, KeyJ: F.K, KeyK: F.K2, KeyL: F.B, Space: F.X, KeyZ: F.P, KeyX: F.P2, KeyC: F.K, KeyV: F.K2, ShiftLeft: F.B };
   // on a computer the keys are written on the buttons, and a pressed key lights its button up
-  const BTN = { [F.P]: 'bP', [F.K]: 'bK', [F.B]: 'bB' }, lit = (b, on) => { if (BTN[b]) $(BTN[b]).classList.toggle('dn', on); };
-  if (!TOUCH) { for (const [id, k] of [['bP', 'J'], ['bK', 'K'], ['bB', 'L']]) $(id).insertAdjacentHTML('beforeend', '<small>' + k + '</small>'); const map = { u: 'W', d: 'S', l: 'A', r: 'D' }; for (const i of $('pad').querySelectorAll('i')) i.textContent = map[i.className]; }
+  const BTN = { [F.P]: 'bP', [F.P2]: 'bP2', [F.K]: 'bK', [F.K2]: 'bK2', [F.B]: 'bB', [F.X]: 'bX' }, lit = (b, on) => { if (BTN[b]) $(BTN[b]).classList.toggle('dn', on); };
+  if (!TOUCH) { for (const [id, k] of [['bP', 'U'], ['bP2', 'I'], ['bK', 'J'], ['bK2', 'K'], ['bB', 'L'], ['bX', '␣']]) $(id).insertAdjacentHTML('beforeend', '<small>' + k + '</small>'); const map = { u: 'W', d: 'S', l: 'A', r: 'D' }; for (const i of $('pad').querySelectorAll('i')) i.textContent = map[i.className]; }
   addEventListener('keydown', (e) => { const b = KEY[e.code]; if (b) { if (!e.repeat) { press(b); lit(b, true); } e.preventDefault(); } }); addEventListener('keyup', (e) => { const b = KEY[e.code]; if (b) { release(b); lit(b, false); } });
   addEventListener('blur', () => { HELD = 0; }); }
 
@@ -324,7 +329,7 @@ function events(S) {
     else if (e[0] === 15) { FLASH.hype += 1.2; big(mine ? 'ПОПЛЫЛ!' : 'ТЫ ПОПЛЫЛ…', 1100); SND.rumble(); SHAKE.t = 0.3; SHAKE.a = 9; haptic('heavy'); }
     else if (e[0] === 16) { FLASH.hype += 1.4; big(e[4] === 2 ? 'НОГА ОТБИТА!' : 'НОКДАУН!', 1100); SND.hit(1.05, true, 1); haptic('heavy'); }
     // a perfect slip: the moment is held (against a bot time itself slows for a breath), the hall gasps
-    else if (e[0] === 12) { combo = { t: e[5] ? 1.5 : 1, text: e[5] ? 'ИДЕАЛЬНЫЙ УКЛОН!' : e[4] === 3 ? 'УХОД!' : 'УКЛОН!', who: e[3] }; SND.slip(); if (e[5]) { SLOWT = 0.5; flashT = 0.22; FLASH.hype += 0.8; boom(70, 40, 0.5, 0.5); hiss('bandpass', 2600, 400, 1.2, 0.45, 0.5, 0, 0.02); } if (mine) haptic(e[5] ? 'heavy' : 'light'); }
+    else if (e[0] === 12) { if (e[6]) combo = { t: e[5] ? 1.5 : 1, text: e[5] ? 'ИДЕАЛЬНЫЙ УКЛОН!' : 'УКЛОН!', who: e[3] }; SND.slip(); if (e[5]) { SLOWT = 0.5; flashT = 0.22; FLASH.hype += 0.8; boom(70, 40, 0.5, 0.5); hiss('bandpass', 2600, 400, 1.2, 0.45, 0.5, 0, 0.02); } if (mine && e[6]) haptic(e[5] ? 'heavy' : 'light'); }
     else if (e[0] === 17) { if (mine && MODE !== 'menu' && e[4]) combo = { t: 0.8, text: 'ПОЗДНО', who: e[3] }; }
     else if (e[0] === 14) { combo = { t: 1.3, text: 'БЛОК ПРОБИТ!', who: e[3] }; spark(x, y, '#7fd0ff', 22, 420); SND.block(); hiss('bandpass', 3000, 1500, 0.8, 0.06, 1.6); }
     else if (e[0] === 13) { big('СУПЕР!', 900); flashT = 0.45; SND.sup(); haptic('heavy'); } }
@@ -399,7 +404,7 @@ function draw(dt, time) {
   const me = S.f[VIEW.me], sup = me.en >= 100;
   // the ring of the pad lights up while a blow can be slipped, and turns white in the last moment, when the slip would be perfect
   { const o = S.f[1 - VIEW.me], om = o.st === F.ATK ? F.MOVES[o.mv] : null, nh = om ? F.nextHit(om, o.t) : -1, can = MODE !== 'menu' && nh >= 0 && me.st === F.IDLE && o.t <= nh && Math.abs(o.x - me.x) < om.rng + (o.mv === F.TAKE ? 1.77 : 0.67), cue = can ? (nh - o.t <= 2 ? 2 : 1) : 0;
-    if (cue !== padCue) { padCue = cue; $('pad').classList.toggle('dw', cue === 1); $('pad').classList.toggle('pf', cue === 2); } } if (!!me.wk !== wkShown) { wkShown = !!me.wk; if (wkShown && MODE !== 'menu') combo = { t: 1.2, text: 'НЕТ ДЫХАЛКИ', who: VIEW.me }; }
+    if (cue !== padCue) { padCue = cue; $('bX').classList.toggle('dw', cue === 1); $('bX').classList.toggle('pf', cue === 2); } } if (!!me.wk !== wkShown) { wkShown = !!me.wk; if (wkShown && MODE !== 'menu') combo = { t: 1.2, text: 'НЕТ ДЫХАЛКИ', who: VIEW.me }; }
   if (S.ph !== lastPh || S.round !== lastRound) { if (S.ph === F.PH_INTRO) { if (MODE !== 'menu') big('РАУНД ' + S.round, 1200); DRAWN[0].hp = DRAWN[1].hp = 1; } lastPh = S.ph; lastRound = S.round; }
 }
 

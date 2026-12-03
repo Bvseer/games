@@ -141,7 +141,7 @@ export class Duel {
   async settle(won, p, stake) { if (p[0].id === p[1].id) return; const r = await this.bank('/settle', { p, won, stake }).catch(() => null); if (!r || !r.ok) return; const msg = JSON.stringify({ t: 'res', won, stake, d: r.d });
     for (const v of this.seats) if (v && v.ws) this.send(v.ws, msg); for (const ws of this.watch) this.send(ws, msg); }
   onMessage(v, ws, data) { if (v.ws !== ws || typeof data !== 'string' || data.length > 200) return; let m; try { m = JSON.parse(data); } catch (e) { return; } v.seen = Date.now();
-    if (m.t === 'in') { if (this.S && v.q.length < 60) v.q.push([m.n | 0, m.k & 255]); }
+    if (m.t === 'in') { if (this.S && v.q.length < 60) v.q.push([m.n | 0, m.k & 1023]); }
     else if (m.t === 'p') this.send(ws, { t: 'q', c: m.c });
     else if (m.t === 'pick' && !this.S) { v.c = Math.max(0, Math.min(F.CHARS.length - 1, m.c | 0)); v.ready = false; this.tell(); }
     else if (m.t === 'ready' && !this.S) { v.ready = !!m.v; if (this.seats[0] && this.seats[1] && this.seats[0].ready && this.seats[1].ready && this.seats[0].ws && this.seats[1].ws) this.tryBegin(); else this.tell(); }
