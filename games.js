@@ -9,8 +9,8 @@ export const GAMES = [
   { id: 'siyoh', tag: 'головоломка', fresh: true, name: 'Siyoh', emoji: '🖋️', hue: 228, about: 'Проведи шар к лунке — чернил в обрез', path: '/siyoh/' },
   { id: 'koprik', tag: 'головоломка', fresh: true, name: "Ko'prik", emoji: '🌉', hue: 205, about: 'Построй мост для поезда и уложись в смету', path: '/koprik/' },
   { id: 'perdezh', tag: 'кооператив', name: 'Пердёж-балдёж', emoji: '💨', hue: 96, about: 'Сплав по реке на одном плоту', bot: 'PerdezhBaldezhBot' },
-  { id: 'snakes', tag: 'арена', name: 'Неон Змейки', emoji: '🐍', hue: 300, about: 'Арена светящихся змей', bot: 'NeonSnakesGameBot' },
-  { id: 'drift', tag: 'гонки', name: 'Turbo Drift', emoji: '🏎️', hue: 18, about: 'Гонки с дрифтом и комнаты с друзьями', bot: 'TurboDriftBot', app: 'play' },
+  { id: 'snakes', tag: 'арена', name: 'Iloncha', emoji: '🐍', hue: 300, about: 'Арена светящихся змей', bot: 'NeonSnakesGameBot' },
+  { id: 'drift', tag: 'гонки', name: 'Poyga', emoji: '🏎️', hue: 18, about: 'Гонки с дрифтом и комнаты с друзьями', bot: 'TurboDriftBot', app: 'play' },
   { id: 'zalp', tag: 'дуэль', name: 'Залп', emoji: '💥', hue: 46, about: 'Артиллерийская дуэль танков', bot: 'tankDuelBot' },
   { id: 'sosed', tag: 'вдвоём', name: 'Пакостники', emoji: '🏠', hue: 262, about: 'Вдвоём пакостите соседу', bot: 'annoyNeighborBot' },
 ];

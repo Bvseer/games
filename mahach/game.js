@@ -1,9 +1,9 @@
 // «Махач» — the page: draws the fight, reads the controller, plays against a bot here in the page or against a person
 // through the server. The rules are all in sim.js; this file never decides who hit whom.
-import * as F from './sim.js?v=0.50';
+import * as F from './sim.js?v=0.51';
 import * as THREE from '../glubina/lib/three.module.js';
-import { sculpt, figure, bend, R } from './body.js?v=0.50';
-import * as MD from './models.js?v=0.50';
+import { sculpt, figure, bend, R } from './body.js?v=0.51';
+import * as MD from './models.js?v=0.51';
 
 const $ = (id) => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
@@ -136,7 +136,7 @@ const matTex = (() => { const c = document.createElement('canvas'); c.width = c.
   ring(500, 34, '#101115'); ring(452, 4, 'rgba(20,22,28,.6)'); x.strokeStyle = 'rgba(20,22,28,.55)'; x.lineWidth = 6; x.beginPath(); x.arc(512, 512, 150, 0, 7); x.stroke();
   x.fillStyle = 'rgba(20,22,28,.66)'; x.font = '900 86px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('MAYDON', 512, 518);
   // partners' marks around the centre, each facing its own side of the cage: the other games of the same bot, nobody else's names
-  const marks = ['ТУРБО ДРИФТ', 'ГЛУБИНА', 'ЗАЛП', 'НЕОН ЗМЕЙКИ', 'ТУРБО ДРИФТ', 'ГЛУБИНА', 'ЗАЛП', 'НЕОН ЗМЕЙКИ']; x.font = '800 34px system-ui, sans-serif';
+  const marks = ['POYGA', 'ГЛУБИНА', 'ЗАЛП', 'ILONCHA', 'POYGA', 'ГЛУБИНА', 'ЗАЛП', 'ILONCHA']; x.font = '800 34px system-ui, sans-serif';
   marks.forEach((w, k) => { const a = k*45*Math.PI/180; x.save(); x.translate(512 + 330*Math.cos(a), 512 + 330*Math.sin(a)); x.rotate(a + Math.PI/2); x.fillStyle = k % 2 ? 'rgba(20,22,28,.5)' : 'rgba(150,30,24,.55)'; x.fillText(w, 0, 0); x.restore(); });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })();
 const floorMat = new THREE.MeshStandardMaterial({ map: matTex, roughness: 0.62, metalness: 0 }), floor = new THREE.Mesh(new THREE.CircleGeometry(OCT, 8, 22.5*Math.PI/180), floorMat); floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);
@@ -149,7 +149,7 @@ const padMat = new THREE.MeshStandardMaterial({ color: 0x16171c, roughness: 0.7 
 const wireTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); for (const [col, w] of [['rgba(8,9,11,.95)', 4.4], ['rgba(120,124,134,.9)', 1.5]]) { x.strokeStyle = col; x.lineWidth = w; for (const d of [-64, 0, 64]) { x.beginPath(); x.moveTo(d, 0); x.lineTo(d + 64, 64); x.stroke(); x.beginPath(); x.moveTo(d + 64, 0); x.lineTo(d, 64); x.stroke(); } }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })();
 const bandTex = (() => { const c = document.createElement('canvas'); c.width = 1024; c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#0d0e12'; x.fillRect(0, 0, 1024, 64); x.font = '900 34px system-ui, sans-serif'; x.textBaseline = 'middle'; x.textAlign = 'center';
-  ['MAYDON', 'ТУРБО ДРИФТ', 'MAYDON', 'ГЛУБИНА'].forEach((w, k) => { x.fillStyle = k % 2 ? '#c9ccd4' : '#ffffff'; x.fillText(w, 128 + k*256, 34); }); const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })();
+  ['MAYDON', 'POYGA', 'MAYDON', 'ГЛУБИНА'].forEach((w, k) => { x.fillStyle = k % 2 ? '#c9ccd4' : '#ffffff'; x.fillText(w, 128 + k*256, 34); }); const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })();
 const bandMat = new THREE.MeshStandardMaterial({ map: bandTex, roughness: 0.55 }), wireMat = new THREE.MeshBasicMaterial({ map: wireTex, transparent: true, side: THREE.DoubleSide, depthWrite: false, color: 0xb8bcc6 });
 { const pos = [], uv = [], idx = [], FH = 1.85; let n = 0;
   const post = (px, pz, mat, r) => { const p = new THREE.Mesh(new THREE.CylinderGeometry(r, r, FH + 0.16, 14), mat); p.position.set(px, (FH + 0.16)/2, pz); p.castShadow = true; scene.add(p); const cap = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 8, 0, 7, 0, 1.6), mat); cap.position.set(px, FH + 0.16, pz); scene.add(cap); };
