@@ -2,14 +2,17 @@
 // Nothing here knows about drawing on the screen or about fingers: a run is a state and step(state). The same file is used
 // by the page and by the tests that prove every level can be finished with all three stars within its ink.
 // The world is 100 wide and 150 tall, y grows downward; lengths are in these units, time in seconds.
-export const VERSION = '0.2';
+import { MORE } from './levels.js?v=0.3';
+export const VERSION = '0.3';
 export const W = 100, H = 150, R = 3, GOAL_R = 5.5, STAR_R = 3.2, G = 95, DT = 1/240, MAXV = 330;
 // A level: ball — where the ball waits; goal — the cup; ink — how much line may be drawn; walls — fixed segments [x1, y1, x2, y2];
 // pads — springy segments that throw the ball back harder than it came; spikes — boxes [x, y, w, h] that end the run;
 // boost — boxes that push the ball along [ax, ay]; nodraw — boxes where ink does not hold; portals — pairs of rings
 // [x1, y1, x2, y2]: in through one, out of the other, speed kept; stars — three to pick up on the way.
 // (The stars of every level lie on the path of a solution that the tests replay: see test/siyoh.test.mjs.)
-export const LEVELS = [
+// (The first ten sheets are drawn by hand and teach the things one by one; the forty after them are made by a tool that
+// designs each backwards from a solution — see tools/siyoh_levels.mjs — and are put in order of how hard they are.)
+const FIRST = [
   { name: 'Горка', ball: [18, 22], goal: [84, 121], ink: 170, stars: [[27, 54], [47, 78], [67, 101]] },
   { name: 'Мостик', ball: [8, 42], goal: [88, 66], ink: 35, walls: [[0, 50, 38, 58], [62, 70, 100, 70], [100, 40, 100, 70]], stars: [[27, 53], [48, 60], [68, 67]] },
   { name: 'Через стену', ball: [14, 30], goal: [86, 80], ink: 70, walls: [[50, 62, 50, 150], [50, 62, 54, 62]], stars: [[29, 47], [51, 52], [72, 62]] },
@@ -27,6 +30,7 @@ export const inBox = (b, x, y, pad) => x > b[0] - (pad || 0) && x < b[0] + b[2] 
 // may ink be put here: not inside a "no ink" box
 export const canInk = (L, x, y) => !(L.nodraw || []).some((b) => inBox(b, x, y)) && x >= 0 && x <= W && y >= 0 && y <= H;
 
+export const LEVELS = FIRST.concat(MORE);
 // a run: the ball let go on a level, with the lines drawn so far (the list may grow while the ball is rolling)
 export function newRun(L, strokes) { return { L, strokes, x: L.ball[0], y: L.ball[1], vx: 0, vy: 0, t: 0, rot: 0, got: [false, false, false], done: false, won: false, why: '', still: 0, tp: 0, ev: [] }; }
 function hit(S, x1, y1, x2, y2, e, pad) {

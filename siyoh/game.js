@@ -1,5 +1,5 @@
 // «Siyoh»: the page — the notebook sheet, the finger that draws, the ball that rolls. The rules are in sim.js.
-import * as F from './sim.js?v=0.2';
+import * as F from './sim.js?v=0.3';
 const $ = (id) => document.getElementById(id), TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null;
 const cv = $('cv'), c = cv.getContext('2d'), haptic = (k) => { if (TG && TG.HapticFeedback) try { k === 'ok' ? TG.HapticFeedback.notificationOccurred('success') : TG.HapticFeedback.impactOccurred(k); } catch (e) {} };
 if (TG) { try { TG.ready(); TG.expand(); TG.disableVerticalSwipes && TG.disableVerticalSwipes(); TG.setHeaderColor && TG.setHeaderColor('#1b1b1d'); TG.setBackgroundColor && TG.setBackgroundColor('#1b1b1d');
@@ -20,7 +20,7 @@ let LV = 0, L = F.LEVELS[0], strokes = [], S = null, mode = 'draw', cur = null, 
 const inkLeft = () => Math.max(0, L.ink - used - (cur ? F.strokeLen(cur) : 0));
 const HINTS = ['Проведи линию от шара к лунке и нажми «Пуск»', 'Достаточно закрыть провал', 'Рисовать можно и пока шар катится', 'Медная пластина пружинит', 'На зубья шару нельзя', 'На стекле чернила не держатся', 'Полоса со стрелками разгоняет шар', 'В одно кольцо вошёл — из другого вышел'];
 function setHint(t, secs) { $('hint').textContent = t || ''; hintT = secs ? performance.now() + secs*1000 : 0; }
-function load(i) { LV = Math.max(0, Math.min(F.LEVELS.length - 1, i)); L = F.LEVELS[LV]; strokes = []; used = 0; cur = null; S = null; mode = 'draw'; FX = []; trail = []; $('title').textContent = (LV + 1) + '. ' + L.name; setHint(HINTS[LV] || ''); ui(); }
+function load(i) { LV = Math.max(0, Math.min(F.LEVELS.length - 1, i)); L = F.LEVELS[LV]; strokes = []; used = 0; cur = null; S = null; mode = 'draw'; FX = []; trail = []; $('title').textContent = L.name ? (LV + 1) + '. ' + L.name : 'Лист ' + (LV + 1); setHint(HINTS[LV] || ''); ui(); }
 function ui() { const left = inkLeft(), q = left/L.ink; $('inkbar').firstChild.style.width = (q*100).toFixed(1) + '%'; $('inkbar').classList.toggle('low', q < 0.2); $('go').textContent = mode === 'run' ? '↺ Заново' : '▶ Пуск'; $('go').classList.toggle('stop', mode === 'run'); $('undo').disabled = !strokes.length; $('wipe').disabled = !strokes.length; }
 function start() { S = F.newRun(L, strokes); mode = 'run'; trail = []; setHint(''); ui(); tone(520, 0.08, 'triangle', 0.1, 780); haptic('light'); }
 // back to the start of the sheet. A try that did not work takes its lines with it: the sheet is clean for the next one.
