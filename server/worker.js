@@ -177,6 +177,8 @@ async function telegram(env, request, origin) {
   const cmd = m.text.trim().split(/[\s@]/)[0].toLowerCase(), who = m.from ? cleanName(m.from) : '', solo = m.chat.type === 'private', hub = await botName(env);
   const btn = (g) => solo && g.path ? { text: g.emoji + ' ' + g.name, web_app: { url: origin + g.path } } : { text: g.emoji + ' ' + g.name, url: linkOf(g, hub) };
   const rows = []; GAMES.forEach((g, i) => { if (i % 2) rows[rows.length - 1].push(btn(g)); else rows.push([btn(g)]); });
+  // the menu of all the games: a page in a private chat, a link to the bot's app in a group (Telegram allows nothing else there)
+  const menu = [solo ? { text: '🎮 Открыть игры', web_app: { url: origin + '/' } } : { text: '🎮 Открыть игры', url: 'https://t.me/' + hub + '?startapp' }];
   const sea = GAMES.find((g) => g.id === 'glubina'), ring = GAMES.find((g) => g.id === 'mahach');
   // /titan KEY [rung]: for whoever holds the key (the owner), in a private chat only. The message with the key is deleted.
   // Rungs are counted from 1: 25 is the titan, the last creature of the ocean; 26 and up are in the abyss east of it.
@@ -189,8 +191,8 @@ async function telegram(env, request, origin) {
   if (cmd === '/dive') await tg(env, 'sendMessage', { chat_id: m.chat.id, text: '🦈 ' + who + ' зовёт в океан! Все ныряют в одно море: начинаешь мальком, ешь тех, кто меньше, и растёшь — или садишься в лодку и ловишь остальных.', reply_markup: { inline_keyboard: [[btn(sea)]] } });
   // /fight: a room of its own for this call — the first two to tap the button fight each other
   else if (cmd === '/fight' && ring) await tg(env, 'sendMessage', { chat_id: m.chat.id, text: '🥊 ' + who + ' зовёт на бой в Maydon! Кто первый нажмёт — тот и дерётся.', reply_markup: { inline_keyboard: [[{ text: '🥊 Принять вызов', url: linkOf(ring, hub, rid()) }]] } });
-  else if (cmd === '/games' || cmd === '/game' || cmd === '/play' || (cmd === '/start' && !solo)) await tg(env, 'sendMessage', { chat_id: m.chat.id, text: (solo ? 'Во что играем?' : '🎮 ' + who + ' зовёт играть! Выбирайте игру:'), reply_markup: { inline_keyboard: rows } });
-  else if (cmd === '/start' || cmd === '/help') await tg(env, 'sendMessage', { chat_id: m.chat.id, text: 'Здесь все игры сразу — выбирай любую.\n\nС друзьями: добавь меня в группу и напиши /games. Сразу в океан — /dive, подраться один на один — /fight.', reply_markup: { inline_keyboard: rows } });
+  else if (cmd === '/games' || cmd === '/game' || cmd === '/play' || (cmd === '/start' && !solo)) await tg(env, 'sendMessage', { chat_id: m.chat.id, text: (solo ? 'Все игры — в одном меню:' : '🎮 ' + who + ' зовёт играть! Все игры — в меню:'), reply_markup: { inline_keyboard: [menu] } });
+  else if (cmd === '/start' || cmd === '/help') await tg(env, 'sendMessage', { chat_id: m.chat.id, text: 'Здесь все игры сразу — выбирай любую.\n\nС друзьями: добавь меня в группу и напиши /games. Сразу в океан — /dive, подраться один на один — /fight.', reply_markup: { inline_keyboard: [menu, ...rows] } });
   return new Response('ok');
 }
 async function setup(env, origin) {
