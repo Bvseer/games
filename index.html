@@ -4,55 +4,112 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="color-scheme" content="dark">
-<title>Игры</title>
+<title>Ещё одну!</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;900&family=Onest:wght@500;700&display=swap" rel="stylesheet">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
+  /* The menu of the arcade: a wall of posters, each a small living scene of its game. */
+  :root { --night: #1b1436; --deep: #120d26; --paper: #fff4dc; --sun: #ffd23f; --ink: #1b1436; --mute: #b9add9; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; min-height: 100%; background: #0e1116; color: #eef1f5; font: 16px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
-  body { visibility: hidden; }
+  html, body { margin: 0; min-height: 100%; background: var(--deep); color: var(--paper); font: 500 15px/1.35 Onest, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  body { visibility: hidden; background: radial-gradient(120% 60% at 15% 0%, #3a2470 0%, transparent 60%), radial-gradient(90% 50% at 100% 30%, #5a1f52 0%, transparent 65%), linear-gradient(180deg, var(--night), var(--deep)); background-attachment: fixed; }
   body.on { visibility: visible; }
-  main { max-width: 560px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + var(--tg-top, 0px) + 22px) 16px calc(env(safe-area-inset-bottom) + 28px); }
-  h1 { margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.02em; }
-  .sub { margin: 4px 0 20px; color: #98a2b0; font-size: 15px; }
-  #list { display: grid; gap: 12px; }
-  .game { display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 14px; width: 100%; padding: 12px 14px 12px 12px; border: 1px solid #ffffff12; border-radius: 18px; background: #171b22; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: transform .08s ease, background .15s ease; }
-  .game:active { transform: scale(0.985); background: #1c212a; }
-  .game.first { border-color: hsl(var(--h) 70% 55% / .55); background: linear-gradient(120deg, hsl(var(--h) 60% 22% / .55), #171b22 70%); }
-  .tile { width: 64px; height: 64px; border-radius: 16px; display: grid; place-items: center; font-size: 34px; background: linear-gradient(140deg, hsl(var(--h) 72% 46%), hsl(calc(var(--h) + 28) 70% 30%)); box-shadow: inset 0 1px 0 #ffffff30; }
-  .name { font-size: 18px; font-weight: 750; }
-  .about { margin-top: 2px; color: #a3adba; font-size: 14px; }
-  .go { padding: 9px 14px; border-radius: 999px; background: #ffffff14; font-size: 14px; font-weight: 700; white-space: nowrap; }
-  .game.first .go { background: hsl(var(--h) 80% 60%); color: #06202c; }
-  #call { display: block; width: 100%; margin-top: 18px; padding: 14px; border: 0; border-radius: 16px; background: #2b7fff; color: #fff; font: inherit; font-size: 16px; font-weight: 750; cursor: pointer; }
-  #call:active { background: #2168d6; }
+  main { max-width: 560px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + var(--tg-top, 0px) + 14px) 14px calc(env(safe-area-inset-bottom) + 26px); }
+  /* who is playing */
+  .me { display: flex; align-items: center; gap: 10px; min-height: 36px; color: var(--mute); font-weight: 700; }
+  .me img, .me b { width: 36px; height: 36px; border-radius: 50%; flex: none; }
+  .me b { display: grid; place-items: center; background: var(--sun); color: var(--ink); font: 900 15px Unbounded, sans-serif; }
+  /* the name of the place: set like a sticker slapped on the wall */
+  h1 { position: relative; margin: 10px 0 20px; font: 900 clamp(44px, 15.5vw, 78px)/0.9 Unbounded, "Arial Black", sans-serif; letter-spacing: -0.045em; color: var(--paper); text-shadow: 0 2px 0 #ff5d8f, 0 4px 0 #ff5d8f, 0 6px 0 #7a3cff, 0 8px 0 #7a3cff, 0 14px 24px #0008; transform: rotate(-2.5deg); transform-origin: 0 100%; }
+  h1 span { display: block; } h1 span + span { margin-left: 0.42em; }
+  h1 i { position: absolute; right: 2px; top: 2px; padding: 9px 13px 8px; border-radius: 999px; background: var(--sun); color: var(--ink); font: 900 14px/1 Unbounded, sans-serif; letter-spacing: 0; text-shadow: none; transform: rotate(11deg); box-shadow: 0 4px 0 #c98a00, 0 10px 18px #0006; }
+  /* the posters */
+  #wall { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .poster { position: relative; display: block; width: 100%; padding: 0; border: 0; border-radius: 22px; overflow: hidden; background: var(--a); color: #fff; font: inherit; text-align: left; cursor: pointer; display: flex; flex-direction: column; box-shadow: 0 5px 0 var(--b), 0 14px 22px #0007; transition: transform .09s ease, box-shadow .09s ease; }
+  .poster.big { grid-column: 1 / -1; aspect-ratio: 1/0.62; border-radius: 26px; }
+  .poster:active { transform: translateY(4px) scale(.985); box-shadow: 0 1px 0 var(--b), 0 6px 10px #0007; }
+  .poster:focus-visible { outline: 3px solid var(--sun); outline-offset: 3px; }
+  /* a small poster: the scene on top, whole, and the words under it on the poster's own paper; the big one: the words over the scene */
+  .poster svg { display: block; width: 100%; aspect-ratio: 160/100; flex: none; }
+  .poster.big svg { position: absolute; inset: 0; height: 100%; aspect-ratio: auto; }
+  .poster .txt { flex: 1; padding: 10px 12px 14px; background: var(--b); }
+  .poster.big .txt { position: absolute; left: 0; right: 0; bottom: 0; padding: 40px 15px 14px; background: linear-gradient(180deg, transparent, var(--sh) 70%); }
+  .poster .name { font: 900 16px/1.08 Unbounded, "Arial Black", sans-serif; letter-spacing: -0.02em; text-wrap: balance; }
+  .poster.big .name { font-size: 27px; }
+  .poster .about { margin-top: 4px; font-size: 13px; line-height: 1.25; color: #ffffffd9; }
+  .poster.big .about { font-size: 14.5px; max-width: 26em; }
+  .poster .tag { position: absolute; left: 10px; top: 10px; padding: 5px 9px; border-radius: 999px; background: #0000005c; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); font-size: 12px; font-weight: 700; }
+  .poster .new { position: absolute; right: 10px; top: 10px; padding: 6px 10px 5px; border-radius: 999px; background: var(--sun); color: var(--ink); font: 900 11px/1 Unbounded, sans-serif; transform: rotate(6deg); }
+  .poster .last { position: absolute; right: 10px; top: 10px; padding: 5px 9px; border-radius: 999px; background: var(--paper); color: var(--ink); font-size: 12px; font-weight: 700; }
+  /* the one moment of the page: the posters are pinned to the wall one after another */
+  @keyframes pin { from { opacity: 0; transform: translateY(26px) rotate(var(--r)) scale(.94); } to { opacity: 1; transform: none; } }
+  .poster { animation: pin .5s cubic-bezier(.2, 1.3, .4, 1) both; animation-delay: calc(var(--n) * 55ms + 80ms); }
+  /* the scenes move a little, each in its own way */
+  @keyframes drift { from { transform: translateX(-6px); } to { transform: translateX(6px); } }
+  @keyframes bob { from { transform: translateY(-2px) rotate(-2deg); } to { transform: translateY(2px) rotate(2deg); } }
+  @keyframes rise { from { transform: translateY(0); opacity: .8; } to { transform: translateY(-46px); opacity: 0; } }
+  @keyframes dash { to { stroke-dashoffset: -260; } }
+  @keyframes blink { 0%, 44%, 100% { opacity: 1; } 48%, 56% { opacity: .15; } }
+  @keyframes jabL { 0%, 60%, 100% { transform: translateX(0); } 72% { transform: translateX(9px); } }
+  @keyframes jabR { 0%, 10%, 100% { transform: translateX(0); } 22% { transform: translateX(-9px); } }
+  @keyframes pop { 0%, 60%, 100% { transform: scale(0); } 72% { transform: scale(1); } 84% { transform: scale(0); } }
+  @keyframes shell { from { offset-distance: 0%; } to { offset-distance: 100%; } }
+  @keyframes puff { from { transform: translate(0, 0) scale(.5); opacity: .9; } to { transform: translate(-22px, -8px) scale(1.5); opacity: 0; } }
+  .s-drift { animation: drift 5s ease-in-out infinite alternate; } .s-bob { animation: bob 2.2s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
+  .s-rise { animation: rise 3.4s linear infinite; } .s-dash { animation: dash 3.2s linear infinite; } .s-blink { animation: blink 4.5s linear infinite; }
+  .s-jl { animation: jabL 1.9s ease-in-out infinite; } .s-jr { animation: jabR 1.9s ease-in-out infinite; } .s-pop { animation: pop 1.9s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+  .s-shell { offset-path: path('M34 64 Q 80 4 128 62'); animation: shell 2.6s cubic-bezier(.3, 0, .7, 1) infinite; } .s-puff { animation: puff 1.3s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+  #call { display: block; width: 100%; margin-top: 22px; padding: 16px; border: 0; border-radius: 18px; background: var(--paper); color: var(--ink); font: 900 15px Unbounded, sans-serif; cursor: pointer; box-shadow: 0 5px 0 #c9b78f, 0 14px 22px #0006; transition: transform .09s ease, box-shadow .09s ease; }
+  #call:active { transform: translateY(4px); box-shadow: 0 1px 0 #c9b78f; }
   .hide { display: none !important; }
-  .foot { margin-top: 16px; color: #6f7986; font-size: 13px; text-align: center; }
+  .foot { margin-top: 18px; color: var(--mute); font-size: 13px; text-align: center; }
+  @media (prefers-reduced-motion: reduce) { .poster, .poster * { animation: none !important; } }
 </style>
 </head>
 <body>
 <main>
-  <h1>Игры</h1>
-  <div class="sub">Выбирай игру и зови друзей</div>
-  <div id="list"></div>
+  <div class="me" id="me"></div>
+  <h1><span>Ещё</span><span>одну!</span><i id="count"></i></h1>
+  <div id="wall"></div>
   <button id="call" class="hide">Позвать друзей</button>
   <div class="foot" id="foot"></div>
 </main>
 <script type="module">
-import { GAMES, linkOf } from './games.js?v=1';
+import { GAMES, linkOf } from './games.js?v=2';
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null, Q = new URLSearchParams(location.search);
 // A link to the bot can name a game: "glubina", or "glubina-<something for the game itself>". Then the list is skipped.
 const sp = (TG && TG.initDataUnsafe && TG.initDataUnsafe.start_param) || Q.get('tgWebAppStartParam') || Q.get('g') || '', cut = sp.indexOf('-'), slug = cut < 0 ? sp : sp.slice(0, cut), rest = cut < 0 ? '' : sp.slice(cut + 1);
 const named = GAMES.find((g) => g.id === slug), inside = (g, r) => g.path + (r ? '?sp=' + encodeURIComponent(r) : '');
+// The poster of each game: its two colours (a — the paper, b — the edge it stands on, sh — the shade behind the words) and a
+// scene drawn for it, 160 by 100. The drawings are ours, made of plain shapes.
+const ART = {
+  glubina: { a: '#0b6fb8', b: '#063a66', sh: '#04284aee', svg: `<defs><linearGradient id="gA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#35c3e8"/><stop offset="1" stop-color="#062a55"/></linearGradient></defs><rect width="160" height="100" fill="url(#gA)"/><path d="M30 0l14 0-34 100-22 0zM92 0l10 0-20 100-18 0z" fill="#fff" opacity=".08"/><g class="s-drift"><path d="M40 46c18-12 46-13 66-2l16-11-4 15 5 13-17-8c-20 9-48 8-66-7z" fill="#0a2748"/><path d="M78 37l8-15 6 16z" fill="#0a2748"/><circle cx="52" cy="45" r="1.6" fill="#bfefff"/><path d="M44 50c5 3 11 4 17 3" stroke="#bfefff" stroke-width="1" fill="none" opacity=".7"/></g><g fill="#ffd23f"><path d="M118 70l9-4 0 8zM108 71a6 3.4 0 1 0 12 0a6 3.4 0 1 0-12 0z"/><path d="M134 80l7-3 0 6zM126 80a5 2.8 0 1 0 10 0a5 2.8 0 1 0-10 0z" opacity=".8"/></g><g fill="none" stroke="#dff7ff" stroke-width="1.2"><circle class="s-rise" cx="24" cy="78" r="3"/><circle class="s-rise" style="animation-delay:-1.2s" cx="31" cy="70" r="2"/><circle class="s-rise" style="animation-delay:-2.3s" cx="140" cy="60" r="2.5"/></g>` },
+  mahach: { a: '#c2261c', b: '#6d100b', sh: '#4a0906ee', svg: `<defs><radialGradient id="mA" cx=".5" cy=".1" r=".9"><stop offset="0" stop-color="#ff8a4a"/><stop offset=".55" stop-color="#c2261c"/><stop offset="1" stop-color="#4a0906"/></radialGradient></defs><rect width="160" height="100" fill="url(#mA)"/><path d="M56 0l48 0 34 100-116 0z" fill="#fff" opacity=".1"/><path d="M52 58l56 0 22 14-10 22-80 0-10-22z" fill="#2a0705" opacity=".55" stroke="#ffd23f" stroke-width="1.5"/><g class="s-jl"><rect x="32" y="33" width="26" height="22" rx="10" fill="#fff4dc"/><rect x="26" y="38" width="12" height="13" rx="4" fill="#ffd23f"/><rect x="48" y="27" width="10" height="12" rx="5" fill="#fff4dc"/></g><g class="s-jr"><rect x="102" y="33" width="26" height="22" rx="10" fill="#1b1436"/><rect x="122" y="38" width="12" height="13" rx="4" fill="#35c3e8"/><rect x="102" y="27" width="10" height="12" rx="5" fill="#1b1436"/></g><path class="s-pop" d="M80 30l3 9 9-3-6 8 8 5-10 1 1 10-6-8-7 7 2-10-10-2 9-4-5-9 9 4z" fill="#ffd23f"/>` },
+  perdezh: { a: '#3f9c35', b: '#1f5a1b', sh: '#123d10ee', svg: `<rect width="160" height="100" fill="#8fd16a"/><path d="M0 0h160v30c-30 10-50-6-80 2s-50 4-80-4z" fill="#3f9c35"/><path d="M0 44c30-10 50 8 80 0s50-8 80 2v54H0z" fill="#2aa7c9"/><g stroke="#dff7ff" stroke-width="2" fill="none" stroke-linecap="round" stroke-dasharray="14 22" class="s-dash"><path d="M-10 58c30-8 50 6 80 0s60-6 100 2"/><path d="M-10 84c30-8 50 6 80 0s60-6 100 2" opacity=".6"/></g><g class="s-bob"><rect x="56" y="62" width="52" height="7" rx="3.5" fill="#a5672b"/><rect x="56" y="70" width="52" height="7" rx="3.5" fill="#8a5220"/><path d="M82 62V36" stroke="#5a3413" stroke-width="2.5"/><path d="M84 37l20 9-20 9z" fill="#ffd23f"/><circle cx="68" cy="56" r="5" fill="#fff4dc"/><circle cx="96" cy="57" r="5" fill="#ff5d8f"/></g><g fill="#fff4dc"><circle class="s-puff" cx="52" cy="66" r="5"/><circle class="s-puff" style="animation-delay:-.6s" cx="50" cy="72" r="4"/></g>` },
+  snakes: { a: '#3a0f5c', b: '#1c0530', sh: '#170428ee', svg: `<rect width="160" height="100" fill="#2a0b47"/><g stroke="#ff4fd8" stroke-width=".5" opacity=".28"><path d="M0 20h160M0 40h160M0 60h160M0 80h160M20 0v100M40 0v100M60 0v100M80 0v100M100 0v100M120 0v100M140 0v100"/></g><path d="M-6 66C24 20 40 84 66 52S106 16 122 46s20 30 46 6" fill="none" stroke="#39ffb6" stroke-width="9" stroke-linecap="round" opacity=".25"/><path class="s-dash" d="M-6 66C24 20 40 84 66 52S106 16 122 46s20 30 46 6" fill="none" stroke="#39ffb6" stroke-width="5" stroke-linecap="round" stroke-dasharray="90 40"/><path class="s-dash" style="animation-duration:4.4s" d="M170 20C130 30 120 70 92 76S50 60 30 84" fill="none" stroke="#ff4fd8" stroke-width="4" stroke-linecap="round" stroke-dasharray="60 70"/><g fill="#ffd23f" class="s-blink"><circle cx="50" cy="30" r="3"/><circle cx="132" cy="72" r="3"/><circle cx="96" cy="46" r="2.4"/></g>` },
+  drift: { a: '#f0711f', b: '#8a3407', sh: '#5e2203ee', svg: `<defs><linearGradient id="dA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd23f"/><stop offset=".6" stop-color="#f0711f"/><stop offset="1" stop-color="#b3350e"/></linearGradient></defs><rect width="160" height="100" fill="url(#dA)"/><circle cx="118" cy="26" r="15" fill="#fff4dc" opacity=".85"/><path d="M-10 100C20 50 90 44 170 60v40z" fill="#2b2140"/><path class="s-dash" d="M-4 96C30 62 96 56 170 76" fill="none" stroke="#fff4dc" stroke-width="2.5" stroke-dasharray="12 14"/><g fill="#fff4dc"><circle class="s-puff" cx="62" cy="76" r="6"/><circle class="s-puff" style="animation-delay:-.45s" cx="58" cy="82" r="5"/><circle class="s-puff" style="animation-delay:-.9s" cx="66" cy="84" r="4"/></g><g transform="rotate(-16 88 72)" class="s-bob"><rect x="66" y="62" width="46" height="17" rx="6" fill="#e0245e"/><path d="M76 62l6-9h16l8 9z" fill="#1b1436"/><rect x="72" y="76" width="10" height="7" rx="3.5" fill="#120d26"/><rect x="97" y="76" width="10" height="7" rx="3.5" fill="#120d26"/><rect x="107" y="66" width="5" height="5" rx="2" fill="#ffd23f"/></g>` },
+  zalp: { a: '#d9a514', b: '#7a5a05', sh: '#4f3a02ee', svg: `<rect width="160" height="100" fill="#ffd97a"/><circle cx="26" cy="22" r="12" fill="#fff4dc"/><path d="M0 70c20-14 40-12 58 0s34 10 50-4 34-12 52 2v32H0z" fill="#c9861a"/><path d="M0 82c30-10 60 6 90 0s50-8 70-2v20H0z" fill="#8a5a0c"/><path d="M34 64Q80 4 128 62" fill="none" stroke="#1b1436" stroke-width="1.5" stroke-dasharray="3 5" opacity=".55"/><circle class="s-shell" r="3.5" fill="#1b1436"/><g fill="#2f6b3a"><rect x="16" y="64" width="26" height="10" rx="4"/><rect x="22" y="57" width="13" height="8" rx="3"/><path d="M33 60l14-9 2 3-13 9z"/></g><g fill="#b3263a"><rect x="118" y="62" width="26" height="10" rx="4"/><rect x="125" y="55" width="13" height="8" rx="3"/><path d="M127 58l-14-9-2 3 13 9z"/></g><path class="s-pop" style="animation-duration:2.6s;animation-delay:-.45s" d="M128 50l3 7 7-2-4 6 6 4-8 1 1 8-5-6-6 5 2-8-8-1 7-4-4-7 7 3z" fill="#ff5d8f"/>` },
+  sosed: { a: '#5a3cc4', b: '#2c1a70', sh: '#1d1050ee', svg: `<defs><linearGradient id="sA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c1a70"/><stop offset="1" stop-color="#7a4fe0"/></linearGradient></defs><rect width="160" height="100" fill="url(#sA)"/><circle cx="130" cy="22" r="11" fill="#fff4dc"/><circle cx="125" cy="19" r="10" fill="#2c1a70" opacity=".9"/><g fill="#fff4dc" class="s-blink"><circle cx="24" cy="16" r="1.3"/><circle cx="58" cy="10" r="1"/><circle cx="92" cy="22" r="1.2"/></g><path d="M46 52l34-26 34 26v48H46z" fill="#1b1436"/><path d="M40 54l40-31 40 31-6 6-34-26-34 26z" fill="#ff5d8f"/><rect class="s-blink" x="58" y="60" width="16" height="16" rx="2" fill="#ffd23f"/><rect x="88" y="60" width="16" height="16" rx="2" fill="#3a2a66"/><rect x="88" y="84" width="14" height="16" rx="2" fill="#3a2a66"/><path d="M0 100c4-22 22-26 34-12 6-10 20-8 22 12z" fill="#123d2a"/><g class="s-bob"><circle cx="16" cy="86" r="3.2" fill="#fff4dc"/><circle cx="27" cy="86" r="3.2" fill="#fff4dc"/><circle cx="17" cy="86" r="1.4" fill="#120d26"/><circle cx="28" cy="86" r="1.4" fill="#120d26"/></g>` },
+};
+const PLAIN = { a: '#3a2470', b: '#1b1436', sh: '#120d26ee', svg: '<rect width="160" height="100" fill="#3a2470"/>' };
 if (named && named.path && !Q.has('menu')) location.replace(inside(named, rest));
 else {
-  if (TG) { try { TG.ready(); TG.expand(); const top = () => document.documentElement.style.setProperty('--tg-top', ((TG.contentSafeAreaInset && TG.contentSafeAreaInset.top) || 0) + ((TG.safeAreaInset && TG.safeAreaInset.top) || 0) + 'px'); top(); TG.onEvent && TG.onEvent('contentSafeAreaChanged', top); TG.onEvent && TG.onEvent('safeAreaChanged', top); TG.setHeaderColor && TG.setHeaderColor('#0e1116'); TG.setBackgroundColor && TG.setBackgroundColor('#0e1116'); } catch (e) {} }
-  let hub = '';
+  if (TG) { try { TG.ready(); TG.expand(); const top = () => document.documentElement.style.setProperty('--tg-top', ((TG.contentSafeAreaInset && TG.contentSafeAreaInset.top) || 0) + ((TG.safeAreaInset && TG.safeAreaInset.top) || 0) + 'px'); top(); TG.onEvent && TG.onEvent('contentSafeAreaChanged', top); TG.onEvent && TG.onEvent('safeAreaChanged', top); TG.setHeaderColor && TG.setHeaderColor('#1b1436'); TG.setBackgroundColor && TG.setBackgroundColor('#120d26'); } catch (e) {} }
+  let hub = '', last = ''; try { last = localStorage.getItem('hub_last') || ''; } catch (e) {}
   const out = (url) => { if (TG && TG.openTelegramLink) { try { TG.openTelegramLink(url); return; } catch (e) {} } location.href = url; };
-  const play = (g) => { if (TG && TG.HapticFeedback) try { TG.HapticFeedback.impactOccurred('light'); } catch (e) {} if (g.path) location.href = inside(g, ''); else out(linkOf(g, hub)); };
-  const list = document.getElementById('list');
-  GAMES.forEach((g, i) => { const b = document.createElement('button'); b.className = 'game' + (i ? '' : ' first'); b.style.setProperty('--h', g.hue);
-    const tile = document.createElement('div'); tile.className = 'tile'; tile.textContent = g.emoji; const mid = document.createElement('div'), name = document.createElement('div'), about = document.createElement('div'), go = document.createElement('div');
-    name.className = 'name'; name.textContent = g.name; about.className = 'about'; about.textContent = g.about; mid.append(name, about); go.className = 'go'; go.textContent = 'Играть'; b.append(tile, mid, go); b.onclick = () => play(g); list.appendChild(b); });
+  const play = (g) => { if (TG && TG.HapticFeedback) try { TG.HapticFeedback.impactOccurred('medium'); } catch (e) {} try { localStorage.setItem('hub_last', g.id); } catch (e) {} if (g.path) location.href = inside(g, ''); else out(linkOf(g, hub)); };
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  // who came in: the name and the picture Telegram gives
+  { const u = TG && TG.initDataUnsafe && TG.initDataUnsafe.user, me = document.getElementById('me'); if (u && u.first_name) { const face = u.photo_url ? Object.assign(el('img'), { src: u.photo_url, alt: '' }) : el('b', '', u.first_name.slice(0, 1).toUpperCase()); if (u.photo_url) face.onerror = () => face.replaceWith(el('b', '', u.first_name.slice(0, 1).toUpperCase())); me.append(face, el('span', '', 'Привет, ' + u.first_name)); } }
+  { const n = GAMES.length, m10 = n % 10, m100 = n % 100; document.getElementById('count').textContent = n + (m10 === 1 && m100 !== 11 ? ' игра' : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? ' игры' : ' игр'); }
+  // the wall: the game marked hot gets the big poster on top, the rest hang in two columns in their own order
+  const wall = document.getElementById('wall'), order = [...GAMES].sort((x, y) => (y.hot ? 1 : 0) - (x.hot ? 1 : 0));
+  order.forEach((g, i) => { const art = ART[g.id] || PLAIN, b = el('button', 'poster' + (g.hot ? ' big' : '')); b.type = 'button'; b.style.setProperty('--a', art.a); b.style.setProperty('--b', art.b); b.style.setProperty('--sh', art.sh); b.style.setProperty('--n', i); b.style.setProperty('--r', (i % 2 ? 3 : -3) + 'deg');
+    b.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + art.svg + '</svg>');
+    const txt = el('div', 'txt'); txt.append(el('div', 'name', g.name), el('div', 'about', g.about)); b.append(txt); if (g.tag) b.append(el('div', 'tag', g.tag));
+    if (g.id === last) b.append(el('div', 'last', 'недавно')); else if (g.hot) b.append(el('div', 'new', 'NEW'));
+    b.onclick = () => play(g); wall.appendChild(b); });
   document.body.classList.add('on');
   // the bot's own name is known to the server only; with it, friends can be called here
   fetch('/health').then((r) => r.json()).then((h) => { if (!h || !h.bot) return; hub = h.bot; const c = document.getElementById('call'); c.classList.remove('hide');
