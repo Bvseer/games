@@ -41,6 +41,8 @@
   .poster.held::after { animation: none; background: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), #ffffff66, transparent 55%); background-size: auto; }
   @keyframes gloss { 0%, 70% { background-position: 130% 0; } 100% { background-position: -40% 0; } }
   .poster svg { transition: transform .25s ease-out; }
+  /* an odd one at the end of the wall takes the whole row: the scene beside the words */
+  .poster:not(.big):last-child:nth-child(even) { grid-column: 1 / -1; flex-direction: row; } .poster:not(.big):last-child:nth-child(even) svg { width: 46%; aspect-ratio: auto; height: auto; min-height: 96px; } .poster:not(.big):last-child:nth-child(even) .txt { display: flex; flex-direction: column; justify-content: center; }
   .poster:focus-visible { outline: 3px solid var(--sun); outline-offset: 3px; }
   /* a small poster: the scene on top, whole, and the words under it on the poster's own paper; the big one: the words over the scene */
   .poster svg { display: block; width: 100%; aspect-ratio: 160/100; flex: none; }
@@ -60,6 +62,8 @@
   /* the scenes move a little, each in its own way */
   @keyframes sweepA { from { transform: rotate(-16deg); } to { transform: rotate(14deg); } } @keyframes sweepB { from { transform: rotate(15deg); } to { transform: rotate(-13deg); } }
   @keyframes flash { 0%, 100% { opacity: 0; transform: scale(.3); } 4% { opacity: 1; transform: scale(1.4); } 12% { opacity: 0; transform: scale(.6); } }
+  @keyframes inkdraw { 0%, 8% { stroke-dashoffset: 150; } 40%, 100% { stroke-dashoffset: 0; } } @keyframes roll { 0%, 40% { offset-distance: 0%; opacity: 1; } 88% { offset-distance: 100%; opacity: 1; } 92%, 100% { offset-distance: 100%; opacity: 0; } }
+  .s-ink { animation: inkdraw 4.6s ease-in-out infinite; } .s-roll { offset-path: path('M24 22C50 26 60 62 84 64s34-18 46-6l4 2'); offset-rotate: 0deg; animation: roll 4.6s ease-in infinite; }
   .s-swa { animation: sweepA 3.6s ease-in-out infinite alternate; transform-origin: 36px -6px; } .s-swb { animation: sweepB 4.3s ease-in-out infinite alternate; transform-origin: 124px -6px; }
   .s-fl { animation: flash 3.1s linear infinite; transform-box: fill-box; transform-origin: center; }
   /* a game is opened: its colour floods the screen from under the finger, with its name on it */
@@ -99,7 +103,7 @@
   <div class="foot" id="foot"></div>
 </main>
 <script type="module">
-import { GAMES, linkOf } from './games.js?v=2';
+import { GAMES, linkOf } from './games.js?v=3';
 const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? window.Telegram.WebApp : null, Q = new URLSearchParams(location.search);
 // A link to the bot can name a game: "glubina", or "glubina-<something for the game itself>". Then the list is skipped.
 const sp = (TG && TG.initDataUnsafe && TG.initDataUnsafe.start_param) || Q.get('tgWebAppStartParam') || Q.get('g') || '', cut = sp.indexOf('-'), slug = cut < 0 ? sp : sp.slice(0, cut), rest = cut < 0 ? '' : sp.slice(cut + 1);
@@ -115,6 +119,7 @@ const ART = {
   zalp: { a: '#d9a514', b: '#7a5a05', sh: '#4f3a02ee', svg: `<rect width="160" height="100" fill="#ffd97a"/><circle cx="26" cy="22" r="12" fill="#fff4dc"/><path d="M0 70c20-14 40-12 58 0s34 10 50-4 34-12 52 2v32H0z" fill="#c9861a"/><path d="M0 82c30-10 60 6 90 0s50-8 70-2v20H0z" fill="#8a5a0c"/><path d="M34 64Q80 4 128 62" fill="none" stroke="#1b1436" stroke-width="1.5" stroke-dasharray="3 5" opacity=".55"/><circle class="s-shell" r="3.5" fill="#1b1436"/><g fill="#2f6b3a"><rect x="16" y="64" width="26" height="10" rx="4"/><rect x="22" y="57" width="13" height="8" rx="3"/><path d="M33 60l14-9 2 3-13 9z"/></g><g fill="#b3263a"><rect x="118" y="62" width="26" height="10" rx="4"/><rect x="125" y="55" width="13" height="8" rx="3"/><path d="M127 58l-14-9-2 3 13 9z"/></g><path class="s-pop" style="animation-duration:2.6s;animation-delay:-.45s" d="M128 50l3 7 7-2-4 6 6 4-8 1 1 8-5-6-6 5 2-8-8-1 7-4-4-7 7 3z" fill="#ff5d8f"/>` },
   sosed: { a: '#5a3cc4', b: '#2c1a70', sh: '#1d1050ee', svg: `<defs><linearGradient id="sA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c1a70"/><stop offset="1" stop-color="#7a4fe0"/></linearGradient></defs><rect width="160" height="100" fill="url(#sA)"/><circle cx="130" cy="22" r="11" fill="#fff4dc"/><circle cx="125" cy="19" r="10" fill="#2c1a70" opacity=".9"/><g fill="#fff4dc" class="s-blink"><circle cx="24" cy="16" r="1.3"/><circle cx="58" cy="10" r="1"/><circle cx="92" cy="22" r="1.2"/></g><path d="M46 52l34-26 34 26v48H46z" fill="#1b1436"/><path d="M40 54l40-31 40 31-6 6-34-26-34 26z" fill="#ff5d8f"/><rect class="s-blink" x="58" y="60" width="16" height="16" rx="2" fill="#ffd23f"/><rect x="88" y="60" width="16" height="16" rx="2" fill="#3a2a66"/><rect x="88" y="84" width="14" height="16" rx="2" fill="#3a2a66"/><path d="M0 100c4-22 22-26 34-12 6-10 20-8 22 12z" fill="#123d2a"/><g class="s-bob"><circle cx="16" cy="86" r="3.2" fill="#fff4dc"/><circle cx="27" cy="86" r="3.2" fill="#fff4dc"/><circle cx="17" cy="86" r="1.4" fill="#120d26"/><circle cx="28" cy="86" r="1.4" fill="#120d26"/></g>` },
 };
+ART.siyoh = { a: '#3a3a40', b: '#161618', sh: '#0c0c0dee', svg: `<defs><radialGradient id="yB" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#c9ced6"/><stop offset="1" stop-color="#22252b"/></radialGradient><linearGradient id="yR" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f1d58a"/><stop offset="1" stop-color="#6b4c12"/></linearGradient></defs><rect width="160" height="100" fill="#e9e5dc"/><g fill="#1b1b1d" opacity=".25"><circle cx="20" cy="20" r=".8"/><circle cx="60" cy="20" r=".8"/><circle cx="100" cy="20" r=".8"/><circle cx="140" cy="20" r=".8"/><circle cx="20" cy="50" r=".8"/><circle cx="60" cy="50" r=".8"/><circle cx="100" cy="50" r=".8"/><circle cx="140" cy="50" r=".8"/><circle cx="20" cy="80" r=".8"/><circle cx="60" cy="80" r=".8"/><circle cx="100" cy="80" r=".8"/><circle cx="140" cy="80" r=".8"/></g><path d="M24 30C50 34 60 70 84 72s34-18 46-6" fill="none" stroke="#0e0e10" stroke-width="3.6" stroke-linecap="round" stroke-dasharray="150" class="s-ink"/><circle cx="58" cy="44" r="4" fill="url(#yR)"/><circle cx="104" cy="50" r="4" fill="url(#yR)"/><circle cx="136" cy="66" r="9" fill="url(#yR)"/><circle cx="136" cy="66" r="6.8" fill="#070708"/><circle class="s-roll" r="6" fill="url(#yB)"/>` };
 const PLAIN = { a: '#3a2470', b: '#1b1436', sh: '#120d26ee', svg: '<rect width="160" height="100" fill="#3a2470"/>' };
 if (named && named.path && !Q.has('menu')) location.replace(inside(named, rest));
 else {
@@ -138,7 +143,7 @@ else {
   order.forEach((g, i) => { const art = ART[g.id] || PLAIN, b = el('button', 'poster' + (g.hot ? ' big' : '')); b.type = 'button'; b.style.setProperty('--a', art.a); b.style.setProperty('--b', art.b); b.style.setProperty('--sh', art.sh); b.style.setProperty('--n', i); b.style.setProperty('--r', (i % 2 ? 3 : -3) + 'deg');
     b.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + art.svg + '</svg>');
     const txt = el('div', 'txt'); txt.append(el('div', 'name', g.name), el('div', 'about', g.about)); b.append(txt); if (g.tag) b.append(el('div', 'tag', g.tag));
-    if (g.id === last) b.append(el('div', 'last', 'недавно')); else if (g.hot) b.append(el('div', 'new', 'NEW'));
+    if (g.fresh) b.append(el('div', 'new', 'NEW')); else if (g.id === last) b.append(el('div', 'last', 'недавно'));
     // under a finger the poster leans toward it
     const lean = (e) => { const r = b.getBoundingClientRect(), u = (e.clientX - r.left)/r.width, v = (e.clientY - r.top)/r.height; b.style.setProperty('--ry', ((u - 0.5)*16).toFixed(1) + 'deg'); b.style.setProperty('--rx', ((0.5 - v)*16).toFixed(1) + 'deg'); b.style.setProperty('--gx', (u*100).toFixed(0) + '%'); b.style.setProperty('--gy', (v*100).toFixed(0) + '%'); };
     b.addEventListener('pointerdown', (e) => { b.classList.add('held'); lean(e); }); b.addEventListener('pointermove', (e) => { if (b.classList.contains('held')) lean(e); }); for (const n of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(n, () => b.classList.remove('held'));

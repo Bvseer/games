@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Siyoh</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,500&family=Onest:wght@500;700&display=swap" rel="stylesheet">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  /* Heavy grey paper on a dark desk, black ink, steel and brass. Quiet type, nothing that plays for laughs. */
+  :root { --paper: #e9e5dc; --ink: #141416; --desk: #1b1b1d; --line: #ffffff24; --mute: #a9a59c; --brass: #c79a3c; --red: #a3261e; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--desk); color: var(--paper); font: 500 14px/1.35 Onest, -apple-system, "Segoe UI", Roboto, sans-serif; touch-action: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #top { position: fixed; left: 0; right: 0; top: calc(env(safe-area-inset-top) + var(--tg-top, 0px)); height: 50px; padding: 0 14px; display: flex; align-items: center; gap: 12px; pointer-events: none; }
+  #top a, #top button { pointer-events: auto; }
+  #hub { color: var(--mute); text-decoration: none; font-size: 13px; white-space: nowrap; }
+  #title { flex: 1; min-width: 0; font: 600 23px/1 "Cormorant Garamond", Georgia, serif; letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #inkbox { width: 104px; flex: none; } #inkbox small { display: block; font-size: 11px; color: var(--mute); margin-bottom: 5px; }
+  #inkbar { height: 3px; background: var(--line); } #inkbar i { display: block; height: 100%; width: 100%; background: var(--paper); transition: width .08s linear; } #inkbar.low i { background: #e0503f; }
+  #snd { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--mute); font-size: 14px; flex: none; }
+  #bar { position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 12px); display: flex; justify-content: center; gap: 8px; padding: 0 14px; }
+  #bar button { height: 52px; min-width: 52px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: #26262a; color: var(--paper); font: 500 15px Onest, sans-serif; transition: background .1s ease; }
+  #bar button:active { background: #34343a; } #bar button[disabled] { opacity: .35; }
+  #go { flex: 1; max-width: 230px; background: var(--paper) !important; color: var(--ink) !important; border-color: var(--paper) !important; font-weight: 700 !important; letter-spacing: .02em; } #go.stop { background: transparent !important; color: var(--paper) !important; }
+  #bar button:focus-visible, .sheet button:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+  #hint { position: fixed; left: 20px; right: 20px; bottom: calc(env(safe-area-inset-bottom) + 76px); text-align: center; font: 500 italic 19px/1.2 "Cormorant Garamond", Georgia, serif; color: var(--mute); pointer-events: none; min-height: 24px; }
+  .scr { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #0c0c0dd9; padding: 20px; z-index: 5; } .scr.on { display: flex; }
+  .sheet { width: min(350px, 100%); max-height: 86%; overflow: auto; padding: 26px 22px 20px; border-radius: 4px; color: var(--ink); background: var(--paper); box-shadow: 0 20px 60px #000c; }
+  .sheet h2 { margin: 0 0 10px; font: 600 34px/1 "Cormorant Garamond", Georgia, serif; } .sheet p { margin: 0 0 14px; color: #4a4843; }
+  .sheet .stars { display: flex; gap: 10px; margin: 2px 0 14px; } .sheet .stars b, .sheet .stars i { width: 22px; height: 22px; border-radius: 50%; } .sheet .stars b { background: linear-gradient(135deg, #f1d58a, #b88a2e 55%, #7c5a17); box-shadow: 0 1px 3px #0005; } .sheet .stars i { border: 1.5px solid #b9b3a4; }
+  .sheet .row { display: flex; gap: 8px; margin-top: 6px; } .sheet button { flex: 1; height: 48px; border: 1px solid var(--ink); border-radius: 8px; background: transparent; color: var(--ink); font: 500 15px Onest, sans-serif; } .sheet button.main { background: var(--ink); color: var(--paper); font-weight: 700; }
+  #grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 4px 0 10px; }
+  #grid button { height: 58px; flex: none; display: block; font: 600 24px/1 "Cormorant Garamond", Georgia, serif; padding: 2px 0 0; border-color: #b9b3a4; } #grid button small { display: block; margin-top: 3px; font: 500 9px/1.2 Onest, sans-serif; letter-spacing: 2px; color: #9a7420; } #grid button[disabled] { opacity: .4; } #grid button[disabled] small { letter-spacing: 0; color: #6d6a63; }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="top"><a id="hub" href="/?menu">‹ Игры</a><div id="title"></div><div id="inkbox"><small id="inktxt">Чернила</small><div id="inkbar"><i></i></div></div><button id="snd" aria-label="Звук">🔊</button></div>
+<div id="hint"></div>
+<div id="bar"><button id="lv" aria-label="Листы">☰</button><button id="undo" aria-label="Убрать последнюю линию">↶</button><button id="go">▶ Пуск</button><button id="wipe" aria-label="Стереть все линии">✕</button></div>
+<div class="scr" id="won"><div class="sheet"><h2 id="wonh"></h2><div class="stars" id="wons"></div><p id="wonp"></p><div class="row"><button id="again">Ещё раз</button><button class="main" id="next">Дальше</button></div></div></div>
+<div class="scr" id="lvs"><div class="sheet"><h2>Листы</h2><p>Проведи линии так, чтобы стальной шар докатился до лунки. Чернил в обрез. По дороге собери три латунные метки.</p><div id="grid"></div><div class="row"><button class="main" id="lvclose">Закрыть</button></div></div></div>
+<script type="module" src="./game.js?v=0.1"></script>
+</body>
+</html>
